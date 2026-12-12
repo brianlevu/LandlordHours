@@ -25,7 +25,10 @@ struct AppGroupDropBox {
     struct Item<Payload: Codable>: Codable {
         var id: UUID
         var createdAt: Date
-        /// The profile the item was made for; the app rejects items for an inactive profile.
+        /// The profile the item was made for, when the writer knows it. Stored only: the drop box
+        /// never checks it, and each consumer decides. The share outbox writes nil (the extension
+        /// can't see who is signed in) and the app files the item under the profile active when
+        /// it drains.
         var profileId: String?
         var payload: Payload
     }
