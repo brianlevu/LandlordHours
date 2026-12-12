@@ -79,9 +79,6 @@ struct SuggestionConfirmSheet: View {
     private var ax: Bool { dynamicTypeSize.isAccessibilitySize }
     /// 0 at rest, 1 once the content has scrolled under the header.
     @State private var topFade: CGFloat = 0
-    /// How far the content has scrolled. At AX the header leaves with the content, so the mask's
-    /// hidden band shrinks with it (a fixed band left ~450pt blank above the rows at AX3).
-    @State private var scrolledBy: CGFloat = 0
     /// The pinned header's height (the scroll view runs under it).
     @State private var headerInset: CGFloat = 0
 
@@ -114,12 +111,14 @@ struct SuggestionConfirmSheet: View {
         // at the header's bottom edge; its fade is 0 at rest, so the first block is never dimmed.
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
             topFade = min(max(offset / 12, 0), 1)
-            scrolledBy = max(0, offset)
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { headerInset = $0 }
         .mask {
             VStack(spacing: 0) {
-                Color.clear.frame(height: ax ? max(0, headerInset - scrolledBy) : headerInset)
+                // No hidden band at AX: the opaque header leaves with the content, so nothing reads
+                // through it. A band there (r1, r2a) collapsed the scroll view to 0pt when the header
+                // and the pinned footer left it a short window, and the body never drew (M7).
+                Color.clear.frame(height: ax ? 0 : headerInset)
                 LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
                     .frame(height: 28 * topFade)
                 Color.black

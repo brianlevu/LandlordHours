@@ -25,6 +25,8 @@ final class IntakeCaptureUITests: XCTestCase {
     private func write(_ name: String, settle: TimeInterval = 1.2) {
         Thread.sleep(forTimeInterval: settle)
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: out.appendingPathComponent("\(name).png"))
+        // The UI tree beside each frame, so a gate can check element frames without guessing.
+        try? app.debugDescription.write(to: out.appendingPathComponent("\(name).txt"), atomically: true, encoding: .utf8)
     }
 
     private func launch(scheme: String, category: String?) {
@@ -60,14 +62,17 @@ final class IntakeCaptureUITests: XCTestCase {
     private func capture(scheme: String) {
         let sizes: [(String, String?)] = [("default", nil), ("xxl", "UICTContentSizeCategoryXXL"),
                                           ("ax3", "UICTContentSizeCategoryAccessibilityXL")]
-        for (size, category) in sizes {
+        // `TEST_RUNNER_LH_ONLY=ax3:share-spouse` captures one state (a quick probe).
+        let only = ProcessInfo.processInfo.environment["LH_ONLY"].map { $0.split(separator: ":").map(String.init) }
+        for (size, category) in sizes where only == nil || only?[0] == size {
             launch(scheme: scheme, category: category)
             XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 30))
             Thread.sleep(forTimeInterval: 6)
             write("inbox-\(size)-\(scheme)")
             app.swipeUp(velocity: .slow)
             write("inbox-\(size)-\(scheme)-scrolled", settle: 3)
-            for (n, name) in [(1, "siri-hours"), (2, "siri-nohours"), (3, "share-spouse")] {
+            for (n, name) in [(1, "siri-hours"), (2, "siri-nohours"), (3, "share-spouse")]
+                where only == nil || only?.last == name {
                 guard reveal(row(n)) else { XCTFail("reveal \(name) \(size) \(scheme)"); continue }
                 row(n).tap()
                 XCTAssertTrue(app.buttons["confirm.log"].waitForExistence(timeout: 8), "sheet \(name) \(size) \(scheme)")
