@@ -361,6 +361,9 @@ struct TimeEntry: Identifiable, Codable {
     /// 2.0 Log time: the short, fact-checked description for the record (from Apple's model,
     /// edited or confirmed by the user). `notes` stays the user's own words. Additive/optional.
     var recordDescription: String?
+    /// The original text a user-sent item arrived with (Siri, share sheet, later an agent), after
+    /// cleaning. Read-only in the app; never copied into `notes`. Additive/optional CloudKit field.
+    var sourceText: String?
 
     init(
         id: UUID = UUID(),
@@ -378,7 +381,8 @@ struct TimeEntry: Identifiable, Codable {
         confirmedAt: Date? = nil,
         sourceDetail: String? = nil,
         sourceKey: String? = nil,
-        recordDescription: String? = nil
+        recordDescription: String? = nil,
+        sourceText: String? = nil
     ) {
         self.id = id
         self.propertyId = propertyId
@@ -396,6 +400,7 @@ struct TimeEntry: Identifiable, Codable {
         self.sourceDetail = sourceDetail
         self.sourceKey = sourceKey
         self.recordDescription = recordDescription
+        self.sourceText = sourceText
         self.createdAt = Date()
         self.modifiedAt = Date()
     }
@@ -420,6 +425,7 @@ struct TimeEntry: Identifiable, Codable {
         sourceDetail = try c.decodeIfPresent(String.self, forKey: .sourceDetail)
         sourceKey = try c.decodeIfPresent(String.self, forKey: .sourceKey)
         recordDescription = try c.decodeIfPresent(String.self, forKey: .recordDescription)
+        sourceText = try c.decodeIfPresent(String.self, forKey: .sourceText)
     }
     
     // Helper to get property name - call this when needed

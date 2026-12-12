@@ -78,6 +78,8 @@ enum InboxLogic {
 
     /// The mute rule offered by "Don't suggest events like this".
     static func muteRule(forTitleOf suggestion: Suggestion) -> CaptureMuteRule? {
+        // Something the user sent on purpose is never muted (mute rules don't apply to it).
+        guard !suggestion.kind.isUserSent else { return nil }
         let title = suggestion.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return nil }
         return CaptureMuteRule(match: .titleContains, value: title)
@@ -158,6 +160,8 @@ enum InboxFormat {
     /// "Plumber at Pine Cabin" (§1.3): the one function for a decision row's title and the confirm
     /// sheet's.
     static func rowTitle(_ suggestion: Suggestion, propertyName: String?) -> String {
+        // A user-sent item's title is their own sentence, which already names the place.
+        if suggestion.kind.isUserSent { return suggestion.title }
         guard let propertyName, !propertyName.isEmpty else { return suggestion.title }
         return String(localized: "inbox.row.title", defaultValue: "\(suggestion.title) at \(propertyName)", table: "Inbox",
                       comment: "A suggestion's title at a rental, e.g. Plumber at Pine Cabin")
@@ -167,6 +171,7 @@ enum InboxFormat {
     /// date). A receipt has no time, so it says "Receipt". Word joiners keep "9–10:30" on one line.
     static func rowMeta(_ suggestion: Suggestion, calendar: Calendar = .current) -> String {
         if suggestion.kind == .receipt { return kindLabel(suggestion.kind) }
+        if suggestion.kind.isUserSent { return sentTime(suggestion, calendar: calendar) }
         return timeRange(start: suggestion.start, end: suggestion.end, calendar: calendar)
             .replacingOccurrences(of: "–", with: "\u{2060}–\u{2060}")
     }
@@ -188,6 +193,8 @@ enum InboxFormat {
         case .receipt: return String(localized: "inbox.kind.receipt", defaultValue: "Receipt", table: "Inbox")
         case .location: return String(localized: "inbox.kind.location", defaultValue: "Location", table: "Inbox")
         case .gmail: return String(localized: "inbox.kind.email", defaultValue: "Email", table: "Inbox")
+        case .intent: return String(localized: "inbox.kind.siri", defaultValue: "Siri", table: "Inbox")
+        case .share: return String(localized: "inbox.kind.shared", defaultValue: "Shared", table: "Inbox")
         }
     }
 
@@ -197,7 +204,41 @@ enum InboxFormat {
         case .receipt: return "doc.text"
         case .location: return "location.fill"
         case .gmail: return "envelope"
+        case .intent: return "mic"
+        case .share: return "square.and.arrow.down"
         }
+    }
+
+    // MARK: User-sent items (Siri, share sheet; later an agent)
+
+    /// Who sent it, for "Sent from …": the source's own label (later "Claude"), else the kind's.
+    static func senderName(_ suggestion: Suggestion) -> String {
+        if let label = suggestion.sourceLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty {
+            return String(label.prefix(40))
+        }
+        switch suggestion.kind {
+        case .share: return String(localized: "inbox.sender.share", defaultValue: "another app", table: "Inbox")
+        default: return kindLabel(suggestion.kind)
+        }
+    }
+
+    /// The row's one tag for a user-sent item: "From Siri", "Shared" (later "From Claude").
+    static func sourceTagText(_ suggestion: Suggestion) -> String {
+        if suggestion.kind == .share && suggestion.sourceLabel == nil {
+            return String(localized: "inbox.tag.shared", defaultValue: "Shared", table: "Inbox")
+        }
+        return String(localized: "inbox.tag.from", defaultValue: "From \(senderName(suggestion))", table: "Inbox")
+    }
+
+    /// The row's meta line: "Sent 2:04" (§6.3: the time sent; the day header carries the day).
+    static func sentTime(_ suggestion: Suggestion, calendar: Calendar = .current) -> String {
+        String(localized: "inbox.row.sent", defaultValue: "Sent \(clockTime(suggestion.detectedAt, calendar: calendar))", table: "Inbox")
+    }
+
+    /// The confirm sheet's source line: "Sent from Siri · Dec 12, 2:04 PM".
+    static func sentFromLine(_ suggestion: Suggestion, calendar: Calendar = .current) -> String {
+        let when = formatter("MMM d, h:mm a", calendar: calendar, locale: Locale(identifier: "en_US")).string(from: suggestion.detectedAt)
+        return String(localized: "confirm.sentFrom", defaultValue: "Sent from \(senderName(suggestion)) · \(when)", table: "Inbox")
     }
 
     /// "Today", "Yesterday", "Tue" (this week), "Oct 3".
@@ -225,6 +266,7 @@ enum InboxFormat {
     static func sourceLine(_ suggestion: Suggestion, now: Date, calendar: Calendar = .current) -> String {
         let when = day(suggestion.start, now: now, calendar: calendar)
         if suggestion.kind == .receipt { return "\(kindLabel(suggestion.kind)) · \(when)" }
+        if suggestion.kind.isUserSent { return "\(kindLabel(suggestion.kind)) · \(when)" }
         return "\(kindLabel(suggestion.kind)) · \(when) \(timeRange(start: suggestion.start, end: suggestion.end, calendar: calendar))"
     }
 

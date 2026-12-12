@@ -16,6 +16,8 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         // The single model exists before any scene, notification response or intent.
         _ = AppModelHost.shared
         startCaptureNotifications()
+        // Text shared to Dormer while the app was closed waits in the App Group outbox.
+        AppModelHost.shared.drainIntakeOutbox()
         return true
     }
 

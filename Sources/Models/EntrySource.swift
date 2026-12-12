@@ -10,7 +10,7 @@ import Foundation
 // - Calendar entries keep the stored value "calendar", whether they came from a 1.x bulk
 //   import or a 2.0 confirmed suggestion. A confirmed suggestion is told apart by
 //   `TimeEntry.confirmedAt != nil`, so 1.1 devices still label it "Calendar import".
-// - New sources (receipt, location, shortcut, gmail) are new stored values. 1.1 builds map
+// - New sources (receipt, location, shortcut, gmail, intent, share) are new stored values. 1.1 builds map
 //   them to Manual (acceptable, see plan risk 9); 2.0+ maps any value it does not know to
 //   `.other`, never to `.manual`, so a future source is never mislabelled as hand-entered.
 enum EntrySource: String, CaseIterable {
@@ -22,6 +22,10 @@ enum EntrySource: String, CaseIterable {
     case location
     case shortcut
     case gmail
+    /// Confirmed from the "Log time" App Intent (Siri, Shortcuts, the Action button). Stored "intent".
+    case intent
+    /// Confirmed from text shared to Dormer from another app. Stored "share".
+    case share
     /// A stored value this build does not recognise (written by a newer build).
     case other
 
@@ -53,6 +57,8 @@ enum EntrySource: String, CaseIterable {
         case .location: return "Location"
         case .shortcut: return "Shortcut"
         case .gmail: return "Gmail"
+        case .intent: return "Siri"
+        case .share: return "Shared"
         case .other: return "Other"
         }
     }

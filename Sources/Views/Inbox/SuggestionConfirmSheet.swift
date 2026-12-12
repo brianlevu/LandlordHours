@@ -44,6 +44,7 @@ struct SuggestionConfirmSheet: View {
         _hours = State(initialValue: max(0, proposed))
         _propertyId = State(initialValue: suggestion.proposedPropertyId)
         _category = State(initialValue: suggestion.proposedCategory)
+        _participant = State(initialValue: suggestion.proposedParticipant ?? .selfParticipant)
         _notes = State(initialValue: suggestion.kind == .calendar ? suggestion.title : "")
     }
 
@@ -56,13 +57,17 @@ struct SuggestionConfirmSheet: View {
             propertyId: propertyId,
             category: category,
             hours: hours > 0 ? hours : nil,
-            participant: model.showsSpousePicker ? participant : .selfParticipant,
+            participant: showsWho ? participant : .selfParticipant,
             // Unchanged calendar notes stay nil so the entry keeps 1.x's title match.
             notes: trimmed == defaultNotes ? nil : trimmed
         )
     }
 
     private var missing: Set<CaptureConfirmField> { model.missingFields(suggestion, edits: edits) }
+
+    /// Me / Spouse shows with spouse tracking on, and for a spouse item with it off: that item
+    /// stays Spouse (and can't be logged) until the user picks. Never moved to Me silently.
+    private var showsWho: Bool { model.showsSpousePicker || suggestion.proposedParticipant == .spouse }
 
     /// Free plan full, item at a new rental, and the user hasn't said it was at their rental.
     private var atLimit: Bool { model.needsNewRental(suggestion) && !model.properties.contains { $0.id == propertyId } }
@@ -80,10 +85,11 @@ struct SuggestionConfirmSheet: View {
                 // At accessibility sizes the free plan's previewing line leads the scroll; the
                 // unlock stays pinned and the back-out scrolls after the content (§1.20 AX policy).
                 if ax && atLimit { limitExplanation }
+                if suggestion.kind.isUserSent { sentFromLine }
                 notice
                 hoursBlock
                 valueRows
-                if model.showsSpousePicker { whoBlock }
+                if showsWho { whoBlock }
                 // One line: the note is a few words, and a 104pt field around one line is 50% empty (D4).
                 LHField(confirmText(.notePlaceholder), text: $notes, multiline: false,
                         accessibilityLabel: confirmText(.noteLabel), identifier: "confirm.notes")
@@ -244,6 +250,15 @@ struct SuggestionConfirmSheet: View {
         }
     }
 
+    /// "Sent from Siri · Dec 12, 2:04 PM" (§6.3). Verbatim: a later source label is outside text.
+    private var sentFromLine: some View {
+        Text(verbatim: InboxFormat.sentFromLine(suggestion))
+            .font(.footnote)
+            .foregroundStyle(colors.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("confirm.sentFrom")
+    }
+
     private var whoBlock: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(confirmText(.who))
@@ -399,7 +414,12 @@ struct SuggestionConfirmSheet: View {
         if missing.contains(.hours) { parts.append(confirmText(.partHours)) }
         if missing.contains(.property) { parts.append(model.properties.isEmpty ? confirmText(.partPropertyAdd) : confirmText(.partProperty)) }
         if missing.contains(.category) { parts.append(confirmText(.partCategory)) }
-        return String(localized: "confirm.missing", defaultValue: "Add \(ListFormatter.localizedString(byJoining: parts)) to log this.", table: "Inbox")
+        let person = missing.contains(.person) ? confirmText(.partPerson) : nil
+        guard !parts.isEmpty else { return person }
+        let add = String(localized: "confirm.missing", defaultValue: "Add \(ListFormatter.localizedString(byJoining: parts)) to log this.", table: "Inbox")
+        guard let person else { return add }
+        return String(localized: "confirm.missing.andPerson", defaultValue: "\(add) \(person)", table: "Inbox",
+                      comment: "Two sentences: what to add, then the spouse-hours line")
     }
 
     private func mute(_ rule: CaptureMuteRule) {
@@ -454,7 +474,7 @@ private enum ConfirmText {
     case notePlaceholder, noteLabel, muteTitle, muteCalendar, cancel, muteMessage
     case mightTitle, mightBody, notSureTitle, notSureBody, needsHoursTitle, needsHoursBody
     case hoursLabel, hoursA11y, property, category, date, choose, who, me, spouse
-    case unlockRental, keep, notWork, nothingCounts, partHours, partProperty, partPropertyAdd, partCategory
+    case unlockRental, keep, notWork, nothingCounts, partHours, partProperty, partPropertyAdd, partCategory, partPerson
 }
 
 private func confirmText(_ key: ConfirmText) -> String {
@@ -488,6 +508,7 @@ private func confirmText(_ key: ConfirmText) -> String {
     case .partProperty: return String(localized: "confirm.part.property", defaultValue: "a property", table: "Inbox")
     case .partPropertyAdd: return String(localized: "confirm.part.propertyAdd", defaultValue: "a property (add one in Rentals)", table: "Inbox")
     case .partCategory: return String(localized: "confirm.part.category", defaultValue: "a category", table: "Inbox")
+    case .partPerson: return String(localized: "confirm.part.person", defaultValue: "Spouse hours are off. Pick Me, or turn them on in Settings.", table: "Inbox")
     }
 }
 

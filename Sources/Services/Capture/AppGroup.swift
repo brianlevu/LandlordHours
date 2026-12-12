@@ -76,6 +76,26 @@ struct AppGroupDropBox {
     }
 }
 
+// MARK: - Coders
+//
+// Here rather than with the store so the share extension, which compiles this file, gets them.
+extension JSONEncoder {
+    static var captureEncoder: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys]
+        return encoder
+    }
+}
+
+extension JSONDecoder {
+    static var captureDecoder: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }
+}
+
 // MARK: - Background task identifiers
 //
 // Declared in Info.plist (`BGTaskSchedulerPermittedIdentifiers`). Registration and scheduling

@@ -130,6 +130,63 @@ struct ReviewLandlordHoursNextActionIntent: AppIntent {
     }
 }
 
+// MARK: - Log time by voice or text (writes to the Inbox only)
+
+/// "Log hours in Dormer": one sentence → the Inbox, through `CaptureIntake`. Runs without opening
+/// the app and works offline (rules, plus Apple's on-device model only within a few seconds). It
+/// never saves hours: the item waits in the Inbox until the user confirms it.
+struct LogRentalWorkIntent: AppIntent {
+    static var title: LocalizedStringResource = "Log rental work"
+    static var description = IntentDescription("Say what you did. It waits in your Inbox until you confirm it.")
+    static var openAppWhenRun = false
+
+    @Parameter(title: "What you did", requestValueDialog: IntentDialog("What did you do, and for how long?"))
+    var text: String
+
+    init() {}
+
+    init(text: String) {
+        self.text = text
+    }
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Log \(\.$text) in Dormer")
+    }
+
+    /// Tests swap in their own intake; the app uses the single model's Inbox.
+    @MainActor static var makeIntake: () -> CaptureIntake = {
+        CaptureIntake.live(reader: ChainIntakeReader.onDeviceOnly())
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let outcome = await Self.run(text: text, intake: Self.makeIntake())
+        return .result(dialog: IntentDialog(stringLiteral: LogRentalWorkCopy.dialog(for: outcome)))
+    }
+
+    /// One intake with a fresh key: each spoken sentence is its own item.
+    @MainActor
+    static func run(text: String, intake: CaptureIntake, id: UUID = UUID(), now: Date = Date()) async -> IntakeOutcome {
+        await intake.submit(IntakeRequest(text: text, source: .logTimeIntent,
+                                          sourceKey: "intent:\(id.uuidString.lowercased())", detectedAt: now))
+    }
+}
+
+enum LogRentalWorkCopy {
+    static func dialog(for outcome: IntakeOutcome) -> String {
+        switch outcome {
+        case .added:
+            return String(localized: "intent.logWork.added", defaultValue: "It’s waiting in your Inbox. It counts after you confirm it.", table: "Inbox")
+        case .duplicate:
+            return String(localized: "intent.logWork.duplicate", defaultValue: "That’s already in your Inbox.", table: "Inbox")
+        case .emptyText:
+            return String(localized: "intent.logWork.empty", defaultValue: "Nothing was sent. Say what you did, then try again.", table: "Inbox")
+        case .noProfile:
+            return String(localized: "intent.logWork.noProfile", defaultValue: "Open Dormer once, then try again.", table: "Inbox")
+        }
+    }
+}
+
 struct LandlordHoursShortcuts: AppShortcutsProvider {
     static var shortcutTileColor: ShortcutTileColor = .navy
 
@@ -142,6 +199,18 @@ struct LandlordHoursShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Log time",
             systemImageName: "square.and.pencil"
+        )
+
+        AppShortcut(
+            intent: LogRentalWorkIntent(),
+            phrases: [
+                "Log hours in \(.applicationName)",
+                "Log rental hours in \(.applicationName)",
+                "Add rental work to \(.applicationName)",
+                "Tell \(.applicationName) what I did"
+            ],
+            shortTitle: "Log hours",
+            systemImageName: "tray.and.arrow.down"
         )
 
         AppShortcut(

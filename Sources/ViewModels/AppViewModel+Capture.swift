@@ -33,6 +33,9 @@ enum CaptureConfirmField: String, Hashable, CaseIterable {
     case hours
     /// The plan does not allow another entry (`canAddTimeEntry()`; WP-P owns the free-tier rules).
     case plan
+    /// The item is the spouse's work but spouse hours are off: the user must pick a person.
+    /// Spouse hours are never moved to Self silently.
+    case person
 }
 
 extension AppViewModel {
@@ -47,6 +50,7 @@ extension AppViewModel {
         edits: SuggestionEdits = SuggestionEdits(),
         store: SuggestionStore? = nil,
         profileId: String? = nil,
+        spouseTracking: Bool? = nil,
         now: Date = Date()
     ) -> CaptureConfirmResult {
         guard let profileId = profileId ?? store?.userId ?? UserScope.userId else {
@@ -74,6 +78,10 @@ extension AppViewModel {
         if propertyId == nil || !properties.contains(where: { $0.id == propertyId }) { missing.insert(.property) }
         if category == nil { missing.insert(.category) }
         if (hours ?? 0) <= 0 { missing.insert(.hours) }
+        let participant = edits.participant ?? suggestion.proposedParticipant ?? .selfParticipant
+        if participant == .spouse, !(spouseTracking ?? TaxProfileManager.shared.spouseTracking) {
+            missing.insert(.person)
+        }
         guard missing.isEmpty, let propertyId, let category, let hours else {
             return .needsInput(missing: missing)
         }
@@ -84,7 +92,7 @@ extension AppViewModel {
         let entry = TimeEntry(
             id: entryId,
             propertyId: propertyId,
-            participant: edits.participant ?? .selfParticipant,
+            participant: participant,
             category: category,
             hours: hours,
             date: edits.date ?? suggestion.start,
@@ -108,8 +116,10 @@ extension AppViewModel {
             importCalendarId: nil,
             detectedAt: suggestion.detectedAt,
             confirmedAt: now,
-            sourceDetail: suggestion.isBackfill ? "backfill" : nil,
-            sourceKey: suggestion.sourceKey
+            sourceDetail: suggestion.sourceDetail ?? (suggestion.isBackfill ? "backfill" : nil),
+            sourceKey: suggestion.sourceKey,
+            // User-sent items keep the text they arrived with, apart from the user's own notes.
+            sourceText: suggestion.kind.isUserSent ? suggestion.sourceText : nil
         )
         timeEntries.append(entry)
         saveData()
