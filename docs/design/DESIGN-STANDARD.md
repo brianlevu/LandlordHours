@@ -306,6 +306,10 @@ Inside sheets and forms, in an inner surface (radius 12, `backgroundTertiary`): 
 
 Single line: inner surface radius 12, height 52, padding 16/14, `.body`. Placeholder in `textTertiary` (#5F6983, 5.5:1), never the system placeholder grey **[measured contrast]**. Focus: 1.5pt `action` stroke, crossfade 0.15. Error: `destructive` stroke + `errorShake` + one `.footnote` line under the field saying what to do. Clear button: 20pt glyph in a 44 frame. Multi-line (Log time note): min 104, same radius; the field is the first thing in the sheet and takes focus on open.
 
+#### 1.7a Capture field `LHCaptureField` and level meter `LHLevelMeter` (amendment, Log time v2 Beam, 2026-12-12)
+
+Log time's note field. `.title3`, min height 104, radius 12, white `backgroundSecondary` on the page with a `border` hairline; 1.5pt `action` stroke when focused or listening. The mic sits inside the field, bottom trailing: a filled `action` circle (44, scaled), `stop.fill` while listening, `textTertiary` ink when the microphone is off in Settings. Return submits (Next) instead of adding a line. While listening, one row under the text: `LHLevelMeter` (5 capsules, still under Reduce Motion) and "Listening". UI only: speech stays in `VoiceEntryService`. **[grep: one `LHCaptureField` in `Sources/Views/LogTime`]**
+
 ### 1.8 Segmented control `LHSegmented`
 
 One struct replaces `BPSegmentedPicker`, `LogWhoPicker` and the picker in `SuggestionConfirmSheet:376`. Capsule track `backgroundTertiary`, height 36, 2–3 segments (more → `LHRow.Value`), labels `.subheadline.semibold`; selected thumb `backgroundSecondary` with hairline, label `textPrimary`; motion `segmentSlide`; haptic `.selection`. Min segment width 64 **[measured]**.
@@ -347,6 +351,8 @@ Press = motion `press`. Disabled = no opacity dim on a button: `textSecondary` i
 
 
 Tab roots: **Fraunces 34/500** via `Font.custom("Fraunces", size: 34, relativeTo: .largeTitle)` (brand doc §3), optional one-line `.subheadline` `textSecondary` subtitle, 20 gutter, 8 below, one trailing `.icon` at most. Sheets: SF `.title2.semibold`, no eyebrow (v2: the drafting eyebrow is retired from sheets; a date goes in a `.subheadline` `textSecondary` subtitle, "Today, Thu Oct 22"). Display (Welcome, milestone): Fraunces 34. **The hero numeral (v2): Fraunces 84/600, opsz 144, tracking −2, `textPrimary`; 54 at AX; 64 when the window is under 700pt tall** (§H.8). It is the one numeral set in Fraunces; every other number stays SF Rounded tabular. **[grep]** Fraunces never under 28pt and never inside a row, card or button.
+
+**Amendment, Log time v2 Beam (Brian approved A1 Beam, 2026-10-27; built 2026-12-12).** Two exceptions, each in one place: (1) the hero numeral style (`LHFont.heroNumeral`) also sets Log time's duration (84; 54 at AX; 56 while "Which rental?" asks), and (2) the Log time record card reads the note back as **one** `LHFont.fraunces(.title)` sentence (28, centred, a pencil glued to the last word). Nothing else in a card is Fraunces. **[grep: `LHFont.fraunces(` in `Sources/Views/LogTime` only in `LogRecordCard.swift` (the sentence) and `LogLoggedMoment.swift` (the logged line)]**
 
 **Titles never truncate at AX (owner ruling, Brian 2026-10-27).** At accessibility sizes every title and subtitle (`LHScreenTitle`, the `LHSheet` header) wraps to as many lines as it needs, `lineLimit(nil)`; the 2-line title cap (D7) applies below AX only. "Never cut text off" beats the line cap. A collection title keeps `minimumScaleFactor(0.6)` so one long word stays whole. **[grep + measured: no `lineLimit(` with a number on a title at AX; AX3 frames show no ellipsis and no mid-word break (`frame_check.py breaks`)]**
 
@@ -397,6 +403,12 @@ System `.sheet`, detents `[.medium, .large]` when content allows, drag indicator
 
 **Focused-entry sheets (Log time, the confirm sheet), decided by Brian 2026-10-23:** an **opaque** `.large` sheet on `backgroundSecondary`, with the system's push-back and dim of the screen behind it, so the task has the whole screen and nothing shows through. Liquid Glass appears only on the Log (`.primary`) button and on the system keyboard; the sheet surface itself is never glass or translucent material. **[grep]** no `.presentationBackground(.thinMaterial/.ultraThinMaterial/.glass…)` on `LogTimeSheet` or `SuggestionConfirmSheet`; `.presentationDetents([.large])` on both; the primary button carries the glass style only inside the `#available(iOS 26, *)` branch.
 
+**Amendment, `surface: .page` (Log time v2 Beam, 2026-12-12).** Log time's own entry (not the timer, not the first rental) sits on the tinted page (`background`) with **one** white card (radius 20, 16 padding) as its hero, so the card reads as the record. The sheet stays opaque, `.large` and never glass; the footer and its fade take the same page colour. `LogSheetChrome(surface:)` carries it. Hero ruling for this sheet:
+- **H-L1 [measured]** the duration numerals, the beam with its presets and the pinned Log button are fully visible without scrolling at default, xxLarge and xxxLarge on iPhone 17 Pro, light and dark.
+- **H-L2 [judgment]** the note is on screen once: the field while typing, the read-back sentence after.
+- **H-L3 [measured]** empty bands inside the card ≤ 35% (`frame_check.py density`, D6).
+- **H-L4 [measured]** at AX3 the duration control is reached in one scroll, and the numerals never touch the ruler.
+
 ### 1.21 Alerts and dialogs
 
 System `.alert` only for irreversible destructive acts (delete all data, remove a rental): title ≤ 6 words, message ≤ 2 sentences, buttons are verbs ("Delete", "Keep"), destructive role set; never "OK"/"Yes". ≥ 3 choices → `.confirmationDialog`. Everything reversible gets a toast with Undo, never an alert **[grep: `.alert(` sites listed in the hand-off]**.
@@ -435,6 +447,18 @@ What this changes elsewhere in this document: "12pt above the tab bar" in §1.3b
 ### 1.26 Widgets and Live Activity
 
 SF Symbols and the mono mark B template only; numbers `.rounded` tabular via `LHFormat.hours`; small: value + label; medium: value + current house render; Lock Screen/Island: mono glyph + hours; checked in accented and tinted modes; ≤ 2 text lines; no tool renders.
+
+### 1.28 Duration beam `LHDurationBeam` (amendment, Log time v2 Beam, round 4, 2026-12-12)
+
+A ruler of timber under a fixed reading line: drag it, the hours follow. 24pt per 15 min (96 per hour), height 80 (grows with the hour labels' Dynamic Type), clipped to the card with 10% edge fades. Quarter and hour ticks in `draftingInk`, the built part in `timber`; one 3pt `action` reading line over the ticks and beam only, so hour labels are never covered. Snaps to 15 min with a selection haptic; range 0–24 h. VoiceOver: one adjustable element, ±15 min. Presets follow the ruler as `LHChip` 30m · 1h · 2h · 4h. Unset reads "0 h 00 m" in `textTertiary`. **[unit: `LHDurationMathTests`]**
+
+### 1.29 Record card (Log time v2 Beam)
+
+Order: the read-back sentence (§1.14 amendment) → one footnote naming what the note didn't say ("Not in your note: You, Today.") → the duration (numerals, beam, presets) → the rental's house (`LHHouseReadback`) with "Pine Cabin · 59 → 60 of 100h" → rental, work, who and day as quiet menus (`action` text + chevron). The menus wrap evenly: when they need two lines they share the items out, so one menu never sits alone under a full line (`LogEvenFlow`). Needs-you states ask only for what is missing, with an `LHTag` "Needs you": "Which rental?" (house tiles; the duration collapses to its numerals) and "How long did it take?" (no hours are ever assumed). The Log button names the first gap ("Pick a rental to log", "Set the time to log").
+
+### 1.30 House read-back `LHHouseReadback` (amendment, 2026-12-12)
+
+The rental's own house at its current stage (`RentalTileHouse`), with the next stage drafted behind it when this log would cross. In the logging moment it grows from its spot in the card (one `matchedGeometryEffect`) to 78% width, ≤ 340pt; the next stage fades in (`stageFade`), the windows light 0.25 s later (`windows`). Reduce Motion: crossfades only. A log that does not cross a stage gets the small win instead: the hours count up and one timber piece slides in (~1 s). A tap skips either. Today never replays a change the sheet already showed (`HouseSeenLedger`).
 
 ### 1.27 Adaptive layout: one model for iPhone, iPad and the iPhone Duo
 
@@ -705,7 +729,7 @@ Code: `Sources/Views/Components/LHScreenScaffold.swift`. `LHScreenTitle`, `Scree
 | S4 | No `LHScreenTitle(`, `ScreenHeader(`, `LongTailHeader(`, `.navigationTitle(`, `.navigationBarTitleDisplayMode(`, `.toolbar(.hidden, for: .navigationBar)` or `.navigationBarHidden(` outside `LHScreenScaffold.swift`; no literal `.padding(.top, N)` / `.contentMargins(.top, N)` in a tab root; every tab root calls `.lhTabScreen(` and the Log time chrome `.lhSheetScreen(` | `hand-header` = 0; others 0 new | grep (`standard_lint.py`) |
 | S5 | At most one trailing action, on the title row; it never makes the row taller below AX (row 44pt). At AX a label action ("Add rental") moves under the title | ≤ 1; row 44 | grep + measured |
 | S6 | A list that opens on a section header uses `LHSectionHeader(…, leadsList: true)`, which takes back the system's 15.5pt first-header padding | S3 holds | measured |
-| S7 | Sheets pin only the primary (§1.20). Log time keeps its recents in one strip above the details line, visible with the keyboard up at default; at AX the prompt is the short question and the field is never cut by the primary | recents above the primary's top edge at default | measured |
+| S7 | Sheets pin only the primary (§1.20). Log time (Beam, 2026-12-12, D3): "Log again" is a short group of `LHRow.Browse` rows, each led by the rental's house, under the capture field; at AX the field is never cut by the primary | the first "Log again" row above the primary's top edge at default | measured |
 | S8 | Subtitles are one line at default and wrap from xLarge (sheet subtitles wrap at every size); tab titles wrap at AX, detail and sheet titles wrap to two lines instead of shrinking, keeping the one-line inset above and below so the first baseline and the gap hold (§1.14) | no ellipsis at XXL or AX | measured |
 | S9 | **Text-first content.** S3 measures a card's edge or a text's cap line. A screen whose first content is text puts `.lhLeadsContent(<style>)` on that text (a List section header uses `LHSectionHeader(…, leadsList: true)`), so its cap line lands where a card edge would. The pull-up is the font's half-leading + ascender − cap height (metrics only). A header with a subtitle adds the title row's one-line inset plus the title's descent minus the subtitle's, so content sits the same distance under the last baseline with or without a subtitle. Every step of one flow uses one structure (the capture setup steps both open on their intro paragraph) | S3 holds per group | grep + measured |
 
