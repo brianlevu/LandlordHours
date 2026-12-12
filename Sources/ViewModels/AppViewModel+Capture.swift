@@ -79,7 +79,10 @@ extension AppViewModel {
         if category == nil { missing.insert(.category) }
         if (hours ?? 0) <= 0 { missing.insert(.hours) }
         let participant = edits.participant ?? suggestion.proposedParticipant ?? .selfParticipant
-        if participant == .spouse, !(spouseTracking ?? TaxProfileManager.shared.spouseTracking) {
+        // A spouse item with spouse hours off waits for the user to pick a person (their pick,
+        // Me or Spouse, is in `edits`). It is never moved to Self on its own.
+        if edits.participant == nil, suggestion.proposedParticipant == .spouse,
+           !(spouseTracking ?? TaxProfileManager.shared.spouseTracking) {
             missing.insert(.person)
         }
         guard missing.isEmpty, let propertyId, let category, let hours else {

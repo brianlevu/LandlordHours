@@ -25,6 +25,9 @@ struct SuggestionConfirmSheet: View {
     @State private var propertyId: UUID?
     @State private var category: ActivityCategory?
     @State private var participant: Participant = .selfParticipant
+    /// The user tapped Me / Spouse. Until then a spouse item with spouse hours off sends no
+    /// person, so it can't be logged (and is never logged as Me on its own).
+    @State private var participantPicked = false
     @State private var notes: String
     @State private var showMuteOptions = false
     /// The free plan is full and this item is at a new rental.
@@ -57,7 +60,7 @@ struct SuggestionConfirmSheet: View {
             propertyId: propertyId,
             category: category,
             hours: hours > 0 ? hours : nil,
-            participant: showsWho ? participant : .selfParticipant,
+            participant: !showsWho ? .selfParticipant : (model.showsSpousePicker || participantPicked ? participant : nil),
             // Unchanged calendar notes stay nil so the entry keeps 1.x's title match.
             notes: trimmed == defaultNotes ? nil : trimmed
         )
@@ -255,7 +258,7 @@ struct SuggestionConfirmSheet: View {
         Text(verbatim: InboxFormat.sentFromLine(suggestion))
             .font(.footnote)
             .foregroundStyle(colors.textSecondary)
-            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("confirm.sentFrom")
     }
 
@@ -269,6 +272,7 @@ struct SuggestionConfirmSheet: View {
                 selection: $participant,
                 accessibilityLabel: confirmText(.who)
             )
+            .onChange(of: participant) { _, _ in participantPicked = true }
             .accessibilityIdentifier("confirm.who")
         }
     }

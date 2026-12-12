@@ -84,7 +84,6 @@ struct ShareConfirmationView: View {
                 Text(body)
                     .font(.subheadline)
                     .foregroundStyle(ShareInk.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

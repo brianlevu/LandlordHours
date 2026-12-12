@@ -188,7 +188,7 @@ final class FunnelAnalyticsTests: XCTestCase {
             XCTAssertEqual(only("entry_logged")?["source"] as? String, source.rawValue)
         }
         XCTAssertEqual(EntrySource.allCases.map(\.rawValue).sorted(),
-                       ["calendar", "gmail", "location", "manual", "other", "receipt", "shortcut", "timer", "voice"])
+                       ["calendar", "gmail", "intent", "location", "manual", "other", "receipt", "share", "shortcut", "timer", "voice"])
     }
 
     func testExportSharedCarriesFormat() {

@@ -540,6 +540,18 @@
         }
       }
     },
+    "confirm.missing.andPerson": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@"
+          }
+        }
+      },
+      "comment": "Two sentences: what to add, then the spouse-hours line"
+    },
     "confirm.mute": {
       "extractionState": "manual",
       "localizations": {
@@ -683,6 +695,17 @@
         }
       }
     },
+    "confirm.part.person": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spouse hours are off. Pick Me, or turn them on in Settings."
+          }
+        }
+      }
+    },
     "confirm.part.property": {
       "extractionState": "manual",
       "localizations": {
@@ -726,6 +749,18 @@
           }
         }
       }
+    },
+    "confirm.sentFrom": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent from %1$@ · %2$@"
+          }
+        }
+      },
+      "comment": "Confirm sheet source line, e.g. Sent from Siri · Dec 12, 2:04 PM"
     },
     "confirm.spouse": {
       "extractionState": "manual",
@@ -1017,6 +1052,28 @@
         }
       }
     },
+    "inbox.kind.shared": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared"
+          }
+        }
+      }
+    },
+    "inbox.kind.siri": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri"
+          }
+        }
+      }
+    },
     "inbox.menu.confirm": {
       "extractionState": "manual",
       "localizations": {
@@ -1057,6 +1114,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not saved. Add the hours for this one."
+          }
+        }
+      }
+    },
+    "inbox.problem.needsPerson": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not saved. Spouse hours are off, so pick who did the work."
           }
         }
       }
@@ -1138,6 +1206,18 @@
         }
       }
     },
+    "inbox.row.sent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent %@"
+          }
+        }
+      },
+      "comment": "Inbox row meta line: the time the item was sent, e.g. Sent 2:04"
+    },
     "inbox.row.title": {
       "extractionState": "manual",
       "localizations": {
@@ -1161,6 +1241,18 @@
         }
       }
     },
+    "inbox.sender.share": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "another app"
+          }
+        }
+      },
+      "comment": "Who sent a shared item, as in: Sent from another app"
+    },
     "inbox.swipe.confirm": {
       "extractionState": "manual",
       "localizations": {
@@ -1182,6 +1274,18 @@
           }
         }
       }
+    },
+    "inbox.tag.from": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From %@"
+          }
+        }
+      },
+      "comment": "Source tag on an Inbox row, e.g. From Siri"
     },
     "inbox.tag.mightBeLogged": {
       "extractionState": "manual",
@@ -1223,6 +1327,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not sure"
+          }
+        }
+      }
+    },
+    "inbox.tag.shared": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared"
           }
         }
       }
@@ -1322,6 +1437,51 @@
           "stringUnit": {
             "state": "translated",
             "value": "Undo"
+          }
+        }
+      }
+    },
+    "intent.logWork.added": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It’s waiting in your Inbox. It counts after you confirm it."
+          }
+        }
+      },
+      "comment": "Siri reply after Log rental work"
+    },
+    "intent.logWork.duplicate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That’s already in your Inbox."
+          }
+        }
+      }
+    },
+    "intent.logWork.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was sent. Say what you did, then try again."
+          }
+        }
+      }
+    },
+    "intent.logWork.noProfile": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Dormer once, then try again."
           }
         }
       }

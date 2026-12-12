@@ -317,7 +317,7 @@ final class InboxViewModel: ObservableObject {
         if property == nil || !properties.contains(where: { $0.id == property }) { missing.insert(.property) }
         if (edits.category ?? suggestion.proposedCategory) == nil { missing.insert(.category) }
         if (edits.hours ?? suggestion.proposedHours ?? 0) <= 0 { missing.insert(.hours) }
-        if (edits.participant ?? suggestion.proposedParticipant) == .spouse, !spouseTracking() { missing.insert(.person) }
+        if edits.participant == nil, suggestion.proposedParticipant == .spouse, !spouseTracking() { missing.insert(.person) }
         return missing
     }
 
