@@ -58,11 +58,13 @@ final class ShareExtensionCaptureUITests: XCTestCase {
         XCTAssertTrue(dormer.tabBars.firstMatch.waitForExistence(timeout: 10))
         let row = dormer.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'inbox.row.share:' AND label CONTAINS 'roofer'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 15), "the shared item is in the Inbox after the drain")
+        // The list is lazy: at AX sizes the row exists only once it is scrolled near the screen.
+        let drained = row.waitForExistence(timeout: 6)
         shot("inbox-after-share-\(size)-\(scheme)", app: dormer, settle: 2.5)
         var n = 0
         let tabTop = dormer.tabBars.firstMatch.frame.minY
-        while (!row.isHittable || row.frame.maxY > tabTop - 8) && n < 12 { dormer.swipeUp(velocity: .slow); n += 1 }
+        while (!row.exists || !row.isHittable || row.frame.maxY > tabTop - 8) && n < 12 { dormer.swipeUp(velocity: .slow); n += 1 }
+        XCTAssertTrue(drained || row.exists, "the shared item is in the Inbox after the drain")
         shot("inbox-after-share-row-\(size)-\(scheme)", app: dormer, settle: 2.5)
     }
 }
