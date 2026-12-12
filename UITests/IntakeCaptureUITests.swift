@@ -1,7 +1,7 @@
 import XCTest
 
 /// Frames for the intake lane's visual gate: Inbox rows with the source tag, the confirm sheet
-/// ("Sent from Siri" line, Me / Spouse for a spouse-off item). One theme per boot: pin the
+/// ("From Siri · …" line, Me / Spouse unpicked for a spouse-off item). One theme per boot: pin the
 /// simulator appearance first, then run `testCaptureLight` or `testCaptureDark` with
 /// `TEST_RUNNER_LH_CAPTURE_DIR` set. PNGs go to that directory.
 final class IntakeCaptureUITests: XCTestCase {
@@ -20,8 +20,10 @@ final class IntakeCaptureUITests: XCTestCase {
     func testCaptureLight() { capture(scheme: "light") }
     func testCaptureDark() { capture(scheme: "dark") }
 
-    private func write(_ name: String) {
-        Thread.sleep(forTimeInterval: 1.2)
+    /// `settle`: after a swipe, long enough for the scroll to stop (r1's AX3 "-scrolled" frames were
+    /// taken mid-deceleration).
+    private func write(_ name: String, settle: TimeInterval = 1.2) {
+        Thread.sleep(forTimeInterval: settle)
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: out.appendingPathComponent("\(name).png"))
     }
 
@@ -63,8 +65,8 @@ final class IntakeCaptureUITests: XCTestCase {
             XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 30))
             Thread.sleep(forTimeInterval: 6)
             write("inbox-\(size)-\(scheme)")
-            app.swipeUp()
-            write("inbox-\(size)-\(scheme)-scrolled")
+            app.swipeUp(velocity: .slow)
+            write("inbox-\(size)-\(scheme)-scrolled", settle: 3)
             for (n, name) in [(1, "siri-hours"), (2, "siri-nohours"), (3, "share-spouse")] {
                 guard reveal(row(n)) else { XCTFail("reveal \(name) \(size) \(scheme)"); continue }
                 row(n).tap()
@@ -72,7 +74,7 @@ final class IntakeCaptureUITests: XCTestCase {
                 write("confirm-\(name)-\(size)-\(scheme)")
                 if size != "default" {
                     app.descendants(matching: .any)["confirm.sheet"].firstMatch.swipeUp(velocity: .slow)
-                    write("confirm-\(name)-\(size)-\(scheme)-scrolled")
+                    write("confirm-\(name)-\(size)-\(scheme)-scrolled", settle: 3)
                 }
                 if name == "share-spouse" && size == "default" {
                     // Pick Me, to show the picked state after the unpicked frame above.

@@ -98,14 +98,19 @@ enum InboxDebugSeed {
                                                       detectedAt: now.addingTimeInterval(-1200)))
             }
             // `-LHDebugShareSheet`: opens the system share sheet with plain text, so the share
-            // extension can be driven on a simulator that has no Notes app.
+            // extension can be driven on a simulator that has no Notes app. The text differs from
+            // the seeded items, so the drained share shows as a new Inbox row.
             if has("-LHDebugShareSheet") {
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 3_000_000_000)
                     guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
                           var top = scene.keyWindow?.rootViewController else { return }
                     while let next = top.presentedViewController { top = next }
-                    let sheet = UIActivityViewController(activityItems: ["2 hours fixing the gutter at Oak St yesterday"], applicationActivities: nil)
+                    // `-LHDebugShareFail`: the extension shows its failure state (DEBUG marker).
+                    let text = has("-LHDebugShareFail")
+                        ? "\(ShareSend.debugFailMarker) Met the roofer at Oak St for 1.5 hours"
+                        : "Met the roofer at Oak St for 1.5 hours"
+                    let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
                     sheet.popoverPresentationController?.sourceView = top.view
                     top.present(sheet, animated: true)
                 }
