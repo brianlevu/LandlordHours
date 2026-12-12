@@ -158,6 +158,7 @@ targets:
           - "Info.plist"
       - path: Sources/Services/Capture/AppGroup.swift
       - path: Sources/Services/Capture/Intake/IntakeOutbox.swift
+      - path: Sources/Services/Capture/Intake/ShareSend.swift
       - path: Sources/Shared/BrandPalette.swift
     entitlements:
       path: LandlordHoursShare.entitlements

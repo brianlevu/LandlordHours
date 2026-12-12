@@ -2,19 +2,20 @@ import SwiftUI
 
 // MARK: - Share confirmation (design standard tokens only; light and dark)
 //
-// One card on the canvas: an SF Symbol, one line saying what happened, one line saying what is
+// One card at content height (not a full-screen page): it sits at the bottom of a clear view, so
+// the sheet is as tall as the card. An SF Symbol, one line saying what happened, one line saying what is
 // next, the shared words (verbatim, untrusted), and one capsule "Done". Gutter 20, card padding
 // 16, card radius 20, inner radius 12. Colours are `BrandHex` tokens resolved per appearance.
 
 private enum ShareInk {
-    static let canvas = Color.brandDynamic(light: BrandHex.canvas, dark: BrandHex.darkCanvas)
+    static let border = Color.brandDynamic(light: BrandHex.border, dark: BrandHex.darkBorder)
     static let card = Color.brandDynamic(light: BrandHex.card, dark: BrandHex.darkCard)
     static let inner = Color.brandDynamic(light: BrandHex.tertiary, dark: BrandHex.darkTertiary)
     static let textPrimary = Color.brandDynamic(light: BrandHex.textPrimary, dark: BrandHex.darkTextPrimary)
     static let textSecondary = Color.brandDynamic(light: BrandHex.textSecondary, dark: BrandHex.darkTextSecondary)
     static let action = Color.brandDynamic(light: BrandHex.brand, dark: BrandHex.darkAction)
     static let onAction = Color.brandDynamic(light: BrandHex.card, dark: BrandHex.darkOnAction)
-    static let positive = Color.brandDynamic(light: BrandHex.positive, dark: BrandHex.darkPositive)
+    static let informational = Color.brandDynamic(light: BrandHex.informational, dark: BrandHex.darkInformational)
     static let caution = Color.brandDynamic(light: BrandHex.caution, dark: BrandHex.darkCaution)
 }
 
@@ -23,7 +24,7 @@ struct ShareConfirmationView: View {
     var onDone: () -> Void
 
     var body: some View {
-        VStack {
+        VStack(spacing: 0) {
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 12) {
                 content
@@ -41,11 +42,11 @@ struct ShareConfirmationView: View {
             }
             .padding(16)
             .background(ShareInk.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(ShareInk.border, lineWidth: 1))
             .padding(.horizontal, 20)
-            Spacer(minLength: 0)
+            .padding(.bottom, 12)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(ShareInk.canvas.ignoresSafeArea())
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 
     @ViewBuilder private var content: some View {
@@ -55,7 +56,7 @@ struct ShareConfirmationView: View {
                 .frame(maxWidth: .infinity, minHeight: 64)
                 .accessibilityLabel(Text(ShareCopy.reading))
         case .sent(let text):
-            header(symbol: "tray.and.arrow.down.fill", tint: ShareInk.positive, title: ShareCopy.sentTitle, body: ShareCopy.sentBody)
+            header(symbol: "tray.and.arrow.down.fill", tint: ShareInk.informational, title: ShareCopy.sentTitle, body: ShareCopy.sentBody)
             Text(verbatim: text)
                 .font(.subheadline)
                 .foregroundStyle(ShareInk.textPrimary)
