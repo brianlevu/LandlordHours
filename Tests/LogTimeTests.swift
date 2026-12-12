@@ -56,7 +56,7 @@ final class LogFormFillTests: XCTestCase {
         XCTAssertFalse(parsed.hoursAreExplicit)
         XCTAssertFalse(parsed.categoryMatched)
         form.apply(parsed, source: .note, spouseTracking: false)
-        XCTAssertEqual(form.hours, 1, "the default stays; an estimate is a guess")
+        XCTAssertEqual(form.hours, 0, "no hours are assumed (Beam D1); an estimate is a guess")
         XCTAssertNil(form.category, "no fake Management fill")
     }
 

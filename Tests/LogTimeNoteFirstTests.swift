@@ -18,23 +18,34 @@ private func entry(_ property: RentalProperty, _ category: ActivityCategory = .r
 }
 
 final class LogFormProvenanceTests: XCTestCase {
-    func testHoursStartAsADefaultAndAFillOrAHandEditClearsIt() {
+    /// Beam D1: hours are never assumed. They start unset; a fill or a hand edit sets them.
+    func testHoursStartUnsetAndAFillOrAHandEditSetsThem() {
         var form = LogForm.starting(properties: [pine, oak], entries: [])
-        XCTAssertTrue(form.hoursIsDefault)
+        XCTAssertEqual(form.hours, 0)
+        XCTAssertFalse(form.hoursIsDefault)
         form.apply(rules("fixed the sink at Pine Cabin, 1 hour"), source: .note, spouseTracking: false)
+        XCTAssertEqual(form.hours, 1)
         XCTAssertFalse(form.hoursIsDefault, "the note said 1 hour, so it is a fact, not a default")
         XCTAssertTrue(form.filled.contains(.hours))
         form.undoFill()
-        XCTAssertTrue(form.hoursIsDefault, "Undo puts the default back")
+        XCTAssertEqual(form.hours, 0, "Undo puts the unset time back")
         form.setHours(2)
         XCTAssertFalse(form.hoursIsDefault)
+        XCTAssertEqual(form.provenance(.hours), .user)
     }
 
-    func testANoteThatNeverSaysHowLongKeepsTheDefault() {
-        var form = LogForm.starting(properties: [pine, oak], entries: [])
+    func testANoteThatNeverSaysHowLongLeavesTheTimeForTheUser() {
+        var form = LogForm.starting(properties: [pine, oak], entries: [entry(pine)])
         form.apply(rules("met the plumber at Oak St"), source: .note, spouseTracking: false)
-        XCTAssertTrue(form.hoursIsDefault)
+        XCTAssertEqual(form.hours, 0)
+        XCTAssertEqual(form.gap(properties: [pine, oak]), .hours, "how long is the gap the Log button names")
+    }
+
+    /// The first log (no rentals yet) keeps 2.2's rows and their assumed hour.
+    func testTheFirstLogStillAssumesAnHour() {
+        let form = LogForm.starting(properties: [], entries: [], defaultHours: 1)
         XCTAssertEqual(form.hours, 1)
+        XCTAssertTrue(form.hoursIsDefault)
     }
 
     func testProvenanceMatrix() {
@@ -90,7 +101,7 @@ final class LogFormProvenanceTests: XCTestCase {
         XCTAssertEqual(form.hours, start.hours)
         XCTAssertTrue(Calendar.current.isDate(form.date, inSameDayAs: start.date))
         XCTAssertNil(form.recordDescription)
-        XCTAssertTrue(form.hoursIsDefault)
+        XCTAssertEqual(form.hours, 0)
         XCTAssertNil(form.fillSource)
     }
 
@@ -161,12 +172,11 @@ final class LogButtonWordsTests: XCTestCase {
     func testTheButtonNamesTheFirstGapInOrder() {
         var form = LogForm.starting(properties: [pine, oak], entries: [])
         func title() -> String { LogTimeFormat.buttonTitle(form: form, properties: [pine, oak]) }
-        XCTAssertEqual(title(), "Pick a rental")
+        XCTAssertEqual(title(), "Pick a rental to log")
         form.setProperty(pine.id)
         XCTAssertEqual(title(), "Pick the kind of work")
         form.setCategory(.repairs)
-        form.setHours(0)
-        XCTAssertEqual(title(), "Add how long it took")
+        XCTAssertEqual(title(), "Set the time to log", "no hours are assumed (D1)")
         form.setHours(1.5)
         XCTAssertEqual(title().replacingOccurrences(of: "\u{00A0}", with: " "), "Log 1h 30m at Pine Cabin")
     }
@@ -174,6 +184,7 @@ final class LogButtonWordsTests: XCTestCase {
     func testAPastDayRidesOnTheButton() {
         var form = LogForm.starting(properties: [pine], entries: [entry(pine)])
         form.setDate(Calendar.current.date(byAdding: .day, value: -1, to: Date())!)
+        form.setHours(1)
         let text = LogTimeFormat.buttonTitle(form: form, properties: [pine]).replacingOccurrences(of: "\u{00A0}", with: " ")
         XCTAssertEqual(text, "Log 1h at Pine Cabin · Yesterday")
         let ax = LogTimeFormat.buttonTitle(form: form, properties: [pine], ax: true).replacingOccurrences(of: "\u{00A0}", with: " ")
@@ -181,7 +192,7 @@ final class LogButtonWordsTests: XCTestCase {
     }
 
     func testFirstRunNamesBothThings() {
-        var form = LogForm.starting(properties: [], entries: [])
+        var form = LogForm.starting(properties: [], entries: [], defaultHours: 1)
         form.setCategory(.repairs)
         XCTAssertEqual(LogTimeFormat.buttonTitle(form: form, properties: [], firstRunName: "  "), "Name your rental")
         let text = LogTimeFormat.buttonTitle(form: form, properties: [], firstRunName: "Pine Cabin").replacingOccurrences(of: "\u{00A0}", with: " ")

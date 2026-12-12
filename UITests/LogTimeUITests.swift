@@ -35,7 +35,7 @@ final class LogTimeUITests: XCTestCase {
 
     // MARK: Journeys
 
-    /// "+", the note, type, Log: three taps (the brief allows four).
+    /// "+", the note, type and Return, Log: four taps. Return grows the note into the record card.
     func testTypeAutoFillSaveInUnderFourTaps() {
         launch(seed: "four", extra: [])
         var taps = 0
@@ -43,21 +43,19 @@ final class LogTimeUITests: XCTestCase {
         let note = element("log.note")
         XCTAssertTrue(note.waitForExistence(timeout: 8))
         note.tap(); taps += 1
-        note.typeText("Fixed the sink at Pine Cabin, 1 hour")
-        let caption = element("log.fill.caption")
-        XCTAssertTrue(caption.waitForExistence(timeout: 6), "the note fills the fields")
-        XCTAssertTrue(shows("Matched from your words"), caption.label)
-        // The parser runs after each 600ms pause; wait for the read of the whole note.
+        note.typeText("Fixed the sink at Pine Cabin, 1 hour\n"); taps += 1   // Return = Next
+        XCTAssertTrue(element("log.card").waitForExistence(timeout: 6), "the note becomes the record card")
+        XCTAssertEqual(element("log.readback").label, "Fixed the sink at Pine Cabin.", "read back once, the duration dropped")
         let property = app.buttons["log.property"]
         expectation(for: NSPredicate(format: "label CONTAINS %@", "Pine Cabin"), evaluatedWith: property)
         waitForExpectations(timeout: 6)
         XCTAssertTrue(app.buttons["log.category"].label.contains("Repairs"), app.buttons["log.category"].label)
         let save = app.buttons["log.save"]
         XCTAssertEqual(save.label, "Log 1h at Pine Cabin")
-        XCTAssertTrue(save.isHittable, "the Log button rides above the keyboard")
+        XCTAssertTrue(save.isHittable)
         save.tap(); taps += 1
         let toast = element("shell.toast")
-        XCTAssertTrue(toast.waitForExistence(timeout: 5))
+        XCTAssertTrue(toast.waitForExistence(timeout: 6), "the small win, then the toast")
         XCTAssertTrue(app.staticTexts["Logged 1h at Pine Cabin"].exists)
         XCTAssertLessThanOrEqual(taps, 4)
         // Undo deletes the entry again.
@@ -65,50 +63,49 @@ final class LogTimeUITests: XCTestCase {
         XCTAssertTrue(toast.waitForNonExistence(timeout: 3))
     }
 
-    func testUndoFillPutsTheFieldsBack() {
+    /// Beam replaced the fill caption's Undo: the pencil takes you back to your words, and the Log
+    /// button names what is missing and is never dead.
+    func testThePencilReturnsToTheNoteAndTheButtonNamesTheGap() {
         launch(seed: "four", extra: [])
         app.buttons["tab.logTime"].tap()
         let note = element("log.note")
         XCTAssertTrue(note.waitForExistence(timeout: 8))
         note.tap()
-        note.typeText("Fixed the sink at Oak St for 2 hours")
-        XCTAssertTrue(element("log.fill.caption").waitForExistence(timeout: 6))
-        expectation(for: NSPredicate(format: "label BEGINSWITH %@", "Log 2h at Oak Street Duplex"), evaluatedWith: app.buttons["log.save"])
-        waitForExpectations(timeout: 6)
-        app.buttons["log.done"].tap()
-        app.buttons["log.fill.undo"].tap()
-        XCTAssertTrue(app.buttons["log.property"].label.contains("not chosen"), app.buttons["log.property"].label)
-        XCTAssertEqual(saveLabel, "Pick a rental", "the button names the gap and is never dead")
+        note.typeText("Fixed the sink for 2 hours\n")
+        XCTAssertTrue(element("log.rentalQuestion").waitForExistence(timeout: 6), "Which rental?")
+        XCTAssertEqual(saveLabel, "Pick a rental to log", "the button names the gap")
         XCTAssertTrue(app.buttons["log.save"].isEnabled)
-        // Tapping it opens the rental editor instead of logging.
         app.buttons["log.save"].tap()
         XCTAssertTrue(app.buttons["log.pick.property.0"].waitForExistence(timeout: 4))
-        XCTAssertTrue(element("log.missing").exists)
+        XCTAssertFalse(element("shell.toast").exists, "a gap never logs")
+        element("log.readback").tap()
+        XCTAssertTrue(note.waitForExistence(timeout: 4), "the card shrinks back into the field")
+        XCTAssertTrue(element("log.card").waitForNonExistence(timeout: 4), "the note is shown once")
+        XCTAssertTrue((note.value as? String ?? "").contains("Fixed the sink"), "\(String(describing: note.value))")
+        Thread.sleep(forTimeInterval: 0.8)
+        note.typeText(" at Oak St\n")
+        XCTAssertTrue(element("log.card").waitForExistence(timeout: 6))
+        expectation(for: NSPredicate(format: "label BEGINSWITH %@", "Log 2h at Oak Street Duplex"), evaluatedWith: app.buttons["log.save"])
+        waitForExpectations(timeout: 6)
+        XCTAssertFalse(element("log.rentalQuestion").exists)
     }
 
     // MARK: Apple's model fills the note (NoteReaderChain; -LHNoteModel scripts the model tier)
 
-    func testModelFillsEveryFieldAndUndoPutsThemBack() {
+    func testModelFillsEveryField() {
         launch(seed: "four", extra: ["-LHNoteModel", "fake"])
         app.buttons["tab.logTime"].tap()
         let note = element("log.note")
         XCTAssertTrue(note.waitForExistence(timeout: 8))
         note.tap()
-        note.typeText("fixed the sink at Oak St with Mike, about 2 hours yesterday")
-        let description = element("log.description")
-        XCTAssertTrue(description.waitForExistence(timeout: 8), "the model's description for the record")
+        note.typeText("fixed the sink at Oak St with Mike, about 2 hours yesterday\n")
+        XCTAssertTrue(element("log.card").waitForExistence(timeout: 6))
+        expectation(for: NSPredicate(format: "label BEGINSWITH %@", "Log 2h at Oak Street Duplex"), evaluatedWith: app.buttons["log.save"])
+        waitForExpectations(timeout: 8)
         XCTAssertTrue(app.buttons["log.property"].label.contains("Oak Street Duplex"), app.buttons["log.property"].label)
         XCTAssertTrue(app.buttons["log.category"].label.contains("Repairs"), app.buttons["log.category"].label)
         XCTAssertTrue(app.buttons["log.date"].label.contains("Yesterday"), app.buttons["log.date"].label)
-        XCTAssertTrue(saveLabel.hasPrefix("Log 2h at Oak Street Duplex"), saveLabel)
-        XCTAssertTrue(element("log.fill.caption").waitForExistence(timeout: 4))
-        XCTAssertTrue(shows("Filled from your note"))
-        app.buttons["log.done"].tap()
-        app.buttons["log.fill.undo"].tap()
-        XCTAssertTrue(description.waitForNonExistence(timeout: 4), "Undo clears the description")
-        XCTAssertTrue(app.buttons["log.property"].label.contains("not chosen"), app.buttons["log.property"].label)
-        XCTAssertTrue(app.buttons["log.date"].label.contains("Today"), app.buttons["log.date"].label)
-        XCTAssertEqual(saveLabel, "Pick a rental")
+        XCTAssertFalse(element("log.readback").label.contains("2 hours"), element("log.readback").label)
     }
 
     func testTwoRentalsLeaveThePropertyForTheUser() {
@@ -117,11 +114,11 @@ final class LogTimeUITests: XCTestCase {
         let note = element("log.note")
         XCTAssertTrue(note.waitForExistence(timeout: 8))
         note.tap()
-        note.typeText("Fixed the sink at Pine Cabin and mowed at Maple Court, 2 hours")
+        note.typeText("Fixed the sink at Pine Cabin and mowed at Maple Court, 2 hours\n")
         XCTAssertTrue(element("log.propertyHint").waitForExistence(timeout: 8))
         XCTAssertTrue(shows("mentions 2 rentals"))
-        XCTAssertTrue(app.buttons["log.property"].label.contains("not chosen"), app.buttons["log.property"].label)
-        XCTAssertEqual(saveLabel, "Pick a rental")
+        XCTAssertTrue(element("log.rentalQuestion").exists)
+        XCTAssertEqual(saveLabel, "Pick a rental to log")
     }
 
     func testWithoutAModelTheRulesStillFill() {
@@ -130,13 +127,12 @@ final class LogTimeUITests: XCTestCase {
         let note = element("log.note")
         XCTAssertTrue(note.waitForExistence(timeout: 8))
         note.tap()
-        note.typeText("fixed the sink at Oak St with Mike, about 2 hours yesterday")
-        XCTAssertTrue(element("log.fill.caption").waitForExistence(timeout: 6))
-        XCTAssertTrue(shows("Matched from your words"), "the rules still read the note, and say so")
-        XCTAssertTrue(app.buttons["log.property"].label.contains("Oak Street Duplex"))
+        note.typeText("fixed the sink at Oak St with Mike, about 2 hours yesterday\n")
+        XCTAssertTrue(element("log.card").waitForExistence(timeout: 6))
+        expectation(for: NSPredicate(format: "label CONTAINS %@", "Oak Street Duplex"), evaluatedWith: app.buttons["log.property"])
+        waitForExpectations(timeout: 6)
         XCTAssertTrue(saveLabel.hasPrefix("Log 2h at Oak Street Duplex"), saveLabel)
         XCTAssertFalse(element("log.reading").exists, "no drafting line without a model")
-        XCTAssertFalse(element("log.description").exists, "rules never write a description")
     }
 
     func testWhileTheModelThinksTheRulesHaveFilledAndLogStillWorks() {
@@ -145,53 +141,46 @@ final class LogTimeUITests: XCTestCase {
         let note = element("log.note")
         XCTAssertTrue(note.waitForExistence(timeout: 8))
         note.tap()
-        note.typeText("fixed the sink at Oak St, 2 hours")
+        note.typeText("fixed the sink at Oak St, 2 hours\n")
         XCTAssertTrue(element("log.reading").waitForExistence(timeout: 6), "the drafting line while Apple's model reads")
         XCTAssertTrue(app.buttons["log.property"].label.contains("Oak Street Duplex"), "the rules filled first")
         let save = app.buttons["log.save"]
         XCTAssertTrue(saveLabel.hasPrefix("Log 2h at Oak Street Duplex"), saveLabel)
         XCTAssertTrue(save.isEnabled, "the UI never blocks on the model")
         save.tap()
-        XCTAssertTrue(element("shell.toast").waitForExistence(timeout: 5), "Log cancels the read and logs what is on screen")
+        XCTAssertTrue(element("shell.toast").waitForExistence(timeout: 6), "Log cancels the read and logs what is on screen")
     }
 
-    /// "Read my notes with Apple's model" off: no model runs, the rules still fill and say so.
+    /// "Read my notes with Apple's model" off: no model runs, the rules still fill.
     func testWithTheModelSwitchOffTheRulesStillFillAndSayWhere() {
         launch(seed: "four", extra: ["-LHNoteModel", "off"])
         app.buttons["tab.logTime"].tap()
         let note = element("log.note")
         XCTAssertTrue(note.waitForExistence(timeout: 8))
         note.tap()
-        note.typeText("fixed the sink at Oak St, 2 hours")
-        XCTAssertTrue(element("log.fill.caption").waitForExistence(timeout: 6))
-        XCTAssertTrue(shows("Matched from your words"))
+        note.typeText("fixed the sink at Oak St, 2 hours\n")
+        XCTAssertTrue(element("log.card").waitForExistence(timeout: 6))
+        expectation(for: NSPredicate(format: "label CONTAINS %@", "Oak Street Duplex"), evaluatedWith: app.buttons["log.property"])
+        waitForExpectations(timeout: 6)
         XCTAssertFalse(element("log.reading").exists)
-        XCTAssertFalse(element("log.description").exists)
         Thread.sleep(forTimeInterval: 2)
-        XCTAssertFalse(element("log.description").exists, "no model ever answers")
+        XCTAssertFalse(element("log.reading").exists, "no model ever reads")
     }
 
-    /// The manual door: every field, no reading, four taps.
+    /// The manual door: every field, no reading, no hours assumed.
     func testEnterDetailsYourselfNeedsNoNote() {
         launch(seed: "four", extra: [])
         app.buttons["tab.logTime"].tap()
         let enter = app.buttons["log.enterDetails"]
         XCTAssertTrue(enter.waitForExistence(timeout: 8))
-        // The note takes focus on open, so the keyboard is up. The door must sit above the pinned
-        // footer (the timer link and Log), or a tap on it lands on Log instead.
-        var footerTop = app.buttons["log.save"].frame.minY
-        let timer = app.buttons["log.startTimer"]
-        if timer.exists { footerTop = min(footerTop, timer.frame.minY) }
-        XCTAssertLessThanOrEqual(enter.frame.maxY, footerTop, "Enter details yourself is hidden behind the footer")
+        XCTAssertTrue(enter.isHittable, "the door sits in the footer, above the keyboard")
         enter.tap()
-        XCTAssertTrue(app.buttons["log.property"].waitForExistence(timeout: 4))
-        XCTAssertTrue(element("log.autoFill.on").waitForExistence(timeout: 4), "the door turned auto-fill off for this entry")
+        XCTAssertTrue(element("log.card").waitForExistence(timeout: 4))
         XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1), "manual entry drops the note keyboard")
-        XCTAssertFalse(app.staticTexts["Pick a rental to log this."].exists, "the tap reached the door, not Log")
-        app.buttons["log.property"].tap()
-        app.buttons["log.pick.property.1"].tap()
-        XCTAssertFalse(saveLabel == "Pick a rental")
-        app.buttons["log.hours"].tap()
+        XCTAssertFalse(element("log.rentalQuestion").exists, "the door starts on the rental last logged")
+        XCTAssertTrue(element("log.footnote").label.contains("(last used)"), element("log.footnote").label)
+        XCTAssertTrue(element("log.hoursQuestion").waitForExistence(timeout: 4), "no hours are assumed")
+        XCTAssertEqual(saveLabel, "Set the time to log")
         app.buttons["log.chip.2h"].tap()
         XCTAssertTrue(saveLabel.hasPrefix("Log 2h at"), saveLabel)
     }
@@ -227,8 +216,8 @@ final class LogTimeUITests: XCTestCase {
         XCTAssertFalse(element("log.listening").exists, "nothing records")
         // Typing still works.
         element("log.note").tap()
-        element("log.note").typeText("Fixed the sink at Pine Cabin, 1 hour")
-        XCTAssertTrue(element("log.fill.caption").waitForExistence(timeout: 6))
+        element("log.note").typeText("Fixed the sink at Pine Cabin, 1 hour\n")
+        XCTAssertTrue(element("log.card").waitForExistence(timeout: 6))
     }
 
     func testVoiceFirstUseExplainsBeforeTheSystemAsks() {
@@ -325,22 +314,24 @@ final class LogTimeUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Doesn\u{2019}t count toward your hours")).firstMatch.waitForExistence(timeout: 4))
+        // Beam: the card's "Kind of work" menu opens the full picker sheet.
         for kind in ["investing", "financing", "negotiation"] {
-            XCTAssertTrue(app.buttons["log.pick.category.\(kind)"].exists, kind)
+            XCTAssertTrue(element("picker.category.\(kind)").exists, kind)
         }
-        app.buttons["log.pick.category.investing"].tap()
+        element("picker.category.investing").tap()
         XCTAssertTrue(element("log.notCounted").waitForExistence(timeout: 4))
     }
 
+    /// Free plan, one rental: the card says logging stays free; the rental menu's "Add a rental"
+    /// carries the lock and opens the paywall.
     func testAtTheFreeLimitTheRentalEditorShowsTheLock() {
         launch(seed: "limit", extra: ["-LHOpenLog", "nfModel"])
         let row = app.buttons["log.property"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(element("log.freeLine").exists, "Free covers one rental. Your hours here stay free.")
         row.tap()
-        // Scoped to the editor: Today's "Your record" lock under the sheet has its own Unlock Pro.
-        let unlock = element("log.editor.property").buttons["lock.unlock"].firstMatch
+        let unlock = app.buttons["Add a rental \u{00B7} Pro"]
         XCTAssertTrue(unlock.waitForExistence(timeout: 6))
-        XCTAssertTrue(app.staticTexts["Pine Cabin keeps tracking. Nothing is lost."].exists)
         unlock.tap()
         XCTAssertTrue(element("paywall.secondProperty").waitForExistence(timeout: 8))
     }
@@ -358,8 +349,8 @@ final class LogTimeUITests: XCTestCase {
             XCTAssertTrue(keyboard.waitForExistence(timeout: 4))
             Thread.sleep(forTimeInterval: 1)
             XCTAssertLessThanOrEqual(note.frame.maxY, keyboard.frame.minY, "note clears the keyboard (\(size ?? "default"))")
-            let save = app.buttons["log.save"]
-            XCTAssertLessThanOrEqual(save.frame.maxY, keyboard.frame.minY, "Log rides on the keyboard (\(size ?? "default"))")
+            let next = app.buttons["log.next"]
+            XCTAssertLessThanOrEqual(next.frame.maxY, keyboard.frame.minY, "Next rides on the keyboard (\(size ?? "default"))")
             XCTAssertFalse(app.buttons["tab.today"].isHittable, "the sheet covers the tab bar")
         }
     }
@@ -506,6 +497,7 @@ final class LogTimeUITests: XCTestCase {
     private func sizeArgs(_ size: String?) -> [String] {
         switch size {
         case "xxl": return ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL"]
+        case "xxxl": return ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
         case "ax3": return ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
         case "ax5": return ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         default: return []
@@ -633,6 +625,74 @@ final class LogTimeUITests: XCTestCase {
             }
             Thread.sleep(forTimeInterval: shot.settle)
             capture("\(shot.name)-\(scheme)\(size.map { "-\($0)" } ?? "")")
+        }
+    }
+
+    // MARK: Beam frames (Log time v2, 2026-12-12)
+    //
+    // The baseline's states as the real sheet: `beam-<state>-<scheme>-<def|xxl|xxxl|ax3>.png`.
+    // Bursts: `beam-logged-*` (the small win) and `beam-celebrate-*` (the house moment) capture a and b
+    // frames after Log, then the toast.
+
+    private struct BeamShot {
+        let name: String
+        let state: String
+        let waitFor: String
+        var seed = "four"
+        var extra: [String] = []
+        /// Taps Log, then captures these offsets (seconds after the tap) as a burst.
+        var burst: [Double]? = nil
+    }
+
+    private let beamShots: [BeamShot] = [
+        BeamShot(name: "entry", state: "bEntry", waitFor: "log.note"),
+        BeamShot(name: "typing", state: "bTyping", waitFor: "log.note"),
+        BeamShot(name: "review", state: "bReview", waitFor: "log.card"),
+        BeamShot(name: "question", state: "bQuestion", waitFor: "log.rentalQuestion"),
+        BeamShot(name: "howLong", state: "bHowLong", waitFor: "log.hoursQuestion"),
+        BeamShot(name: "manual", state: "bManual", waitFor: "log.card"),
+        BeamShot(name: "freeRental", state: "bFreeRental", waitFor: "log.freeLine", seed: "limit"),
+        BeamShot(name: "logged", state: "bWin", waitFor: "log.card", burst: [0.25, 0.7, 1.6]),
+        BeamShot(name: "celebrate", state: "bCelebrate", waitFor: "log.card", seed: "layouts3",
+                 extra: ["-LHPropertiesGoal", "mp100", "-LHHoldMoment"], burst: [0.35, 1.2]),
+    ]
+
+    func testCaptureBeamLightDefault() { captureBeam(scheme: "light", size: nil) }
+    func testCaptureBeamDarkDefault() { captureBeam(scheme: "dark", size: nil) }
+    func testCaptureBeamLightXXL() { captureBeam(scheme: "light", size: "xxl") }
+    func testCaptureBeamDarkXXL() { captureBeam(scheme: "dark", size: "xxl") }
+    func testCaptureBeamLightXXXL() { captureBeam(scheme: "light", size: "xxxl") }
+    func testCaptureBeamDarkXXXL() { captureBeam(scheme: "dark", size: "xxxl") }
+    func testCaptureBeamLightAX3() { captureBeam(scheme: "light", size: "ax3", only: ["review", "howLong"]) }
+    func testCaptureBeamDarkAX3() { captureBeam(scheme: "dark", size: "ax3", only: ["review", "howLong"]) }
+    /// Re-capture one state at every size (after a fix to that state).
+    func testCaptureBeamQuestionLight() { for size in [nil, "xxl", "xxxl"] as [String?] { captureBeam(scheme: "light", size: size, only: ["question"]) } }
+    func testCaptureBeamQuestionDark() { for size in [nil, "xxl", "xxxl"] as [String?] { captureBeam(scheme: "dark", size: size, only: ["question"]) } }
+
+    private func captureBeam(scheme: String, size: String?, only: Set<String>? = nil) {
+        continueAfterFailure = true
+        let tag = size ?? "def"
+        for shot in beamShots where only?.contains(shot.name) ?? true {
+            app.terminate()
+            launch(seed: shot.seed, scheme: scheme, extra: ["-LHOpenLog", shot.state] + shot.extra + sizeArgs(size))
+            XCTAssertTrue(element(shot.waitFor).waitForExistence(timeout: 15), "\(shot.name): \(shot.waitFor)")
+            let tip = app.buttons["Continue"]
+            if tip.exists { tip.tap(); Thread.sleep(forTimeInterval: 0.6) }
+            Thread.sleep(forTimeInterval: 1.4)
+            let base = "beam-\(shot.name)-\(scheme)-\(tag)"
+            guard let burst = shot.burst else {
+                capture(base)
+                continue
+            }
+            let save = app.buttons["log.save"]
+            XCTAssertTrue(save.isHittable, "\(shot.name): Log")
+            let start = Date()
+            save.tap()
+            for (i, offset) in burst.enumerated() {
+                let wait = offset - Date().timeIntervalSince(start)
+                if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+                capture(i == 0 ? base : "\(base)-\(Character(UnicodeScalar(97 + i)!))")
+            }
         }
     }
 
