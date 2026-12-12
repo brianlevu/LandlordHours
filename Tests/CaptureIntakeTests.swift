@@ -339,6 +339,13 @@ final class CaptureIntakeTests: IntakeTestCase {
         XCTAssertNil(InboxLogic.muteRule(forTitleOf: s))
     }
 
+    func testReceivedTimeAheadOfTheClockIsTakenAsNow() async throws {
+        let ahead = now.addingTimeInterval(57 * 86_400)
+        let s = try unwrapped(await makeIntake(store: makeStore()).intake(request("2 hours at Oak St", at: ahead)))
+        XCTAssertEqual(s.detectedAt, now)
+        XCTAssertEqual(s.start, day(2026, 12, 12))
+    }
+
     func testNoProfileAddsNothing() async {
         let outcome = await makeIntake(store: nil).submit(request("2 hours at Oak St"))
         XCTAssertEqual(outcome, .noProfile)

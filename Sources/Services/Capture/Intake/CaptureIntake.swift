@@ -196,7 +196,9 @@ final class CaptureIntake {
             properties: { AppModelHost.shared.viewModel.properties },
             entries: { AppModelHost.shared.viewModel.timeEntries },
             spouseTracking: { TaxProfileManager.shared.spouseTracking },
-            reader: reader
+            reader: reader,
+            // The app's one clock (pinned by DEBUG captures, `Date()` otherwise).
+            now: { InboxClock.now() }
         )
     }
 
@@ -209,6 +211,10 @@ final class CaptureIntake {
 
     /// Same as `intake`, saying why nothing was added.
     func submit(_ request: IntakeRequest) async -> IntakeOutcome {
+        // A received time ahead of this device's clock (another process or device ran ahead) is
+        // taken as now, so an item never sits in the future.
+        var request = request
+        request.detectedAt = min(request.detectedAt, now())
         let text = IntakeText.clean(request.text)
         guard !text.isEmpty else { return .emptyText }
         guard let store = store() else { return .noProfile }
