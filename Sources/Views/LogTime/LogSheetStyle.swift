@@ -101,12 +101,16 @@ struct LogSparkle: View {
 struct LogSheetChrome<Content: View, Footer: View>: View {
     let title: String
     var subtitle: String? = nil
+    /// The sheet's surface: `backgroundSecondary` (opaque white), or the tinted page under Beam's card.
+    var surface: Color? = nil
+    var headerStyle: LHHeaderStyle = .sheet
     var onClose: () -> Void
     @ViewBuilder var content: Content
     @ViewBuilder var footer: Footer
 
     @Environment(\.colorScheme) private var colorScheme
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
+    private var fill: Color { surface ?? colors.backgroundSecondary }
 
     var body: some View {
         ScrollView {
@@ -123,18 +127,18 @@ struct LogSheetChrome<Content: View, Footer: View>: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .padding(.bottom, 16)
-                    .background(colors.backgroundSecondary.ignoresSafeArea(edges: .bottom))
+                    .background(fill.ignoresSafeArea(edges: .bottom))
                     .overlay(alignment: .top) { fade(up: true) }
             }
         }
         // Screen anatomy: the one sheet header (same title face and size as the tabs).
-        .lhSheetScreen(title, subtitle: subtitle, onClose: onClose, background: colors.backgroundSecondary)
+        .lhSheetScreen(title, subtitle: subtitle, style: headerStyle, onClose: onClose, background: fill)
     }
 
     /// A short fade where content scrolls under the pinned header or footer, so a line is never
     /// cut flat mid-glyph (Reminders and Things fade here too).
     private func fade(up: Bool) -> some View {
-        LinearGradient(colors: [colors.backgroundSecondary.opacity(0), colors.backgroundSecondary],
+        LinearGradient(colors: [fill.opacity(0), fill],
                        startPoint: up ? .top : .bottom, endPoint: up ? .bottom : .top)
             .frame(height: 14)
             .offset(y: up ? -14 : 14)

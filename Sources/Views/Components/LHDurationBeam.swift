@@ -156,7 +156,8 @@ struct LHDurationBeam: View {
                 // The reading line spans the ticks and the beam only; the labels stay clear of it.
                 Capsule().fill(colors.action).frame(width: 3, height: Self.lineH).position(x: cx, y: Self.lineH / 2)
                 Image(systemName: "arrowtriangle.down.fill")
-                    .font(.system(size: 9))
+                    .font(.caption2)
+                    .imageScale(.small)
                     .foregroundStyle(colors.action)
                     .position(x: cx, y: 1)
                     .accessibilityHidden(true)

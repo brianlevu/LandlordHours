@@ -12,6 +12,17 @@
         }
       }
     },
+    "%@ (your only rental)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (your only rental)"
+          }
+        }
+      }
+    },
     "%@ It stopped when you switched profiles at %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -67,6 +78,17 @@
         }
       }
     },
+    "%@ at %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ at %@"
+          }
+        }
+      }
+    },
     "%@ at %@ · started %@": {
       "extractionState": "manual",
       "localizations": {
@@ -100,6 +122,17 @@
         }
       }
     },
+    "%@ · %@ of %@h": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@ of %@h"
+          }
+        }
+      }
+    },
     "%@ · %@ · %@": {
       "extractionState": "manual",
       "localizations": {
@@ -107,6 +140,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ · %@ · %@"
+          }
+        }
+      }
+    },
+    "%@ · %@ → %@ of %@h.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@ → %@ of %@h."
+          }
+        }
+      }
+    },
+    "%@ · %@ → %@ of %@h. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@ → %@ of %@h. %@"
           }
         }
       }
@@ -199,6 +254,17 @@
         }
       }
     },
+    "%@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@."
+          }
+        }
+      }
+    },
     "%@. We stopped counting at 24h, so check the hours.": {
       "extractionState": "manual",
       "localizations": {
@@ -228,6 +294,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "+%lld more"
+          }
+        }
+      }
+    },
+    ", ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", "
           }
         }
       }
@@ -265,13 +342,13 @@
         }
       }
     },
-    "Add how long it took": {
+    "Add a rental · Pro": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add how long it took"
+            "value": "Add a rental · Pro"
           }
         }
       }
@@ -283,6 +360,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add how long it took to log this."
+          }
+        }
+      }
+    },
+    "Another day…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another day…"
+          }
+        }
+      }
+    },
+    "Another rental": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another rental"
           }
         }
       }
@@ -331,6 +430,17 @@
         }
       }
     },
+    "Closes Log time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closes Log time."
+          }
+        }
+      }
+    },
     "Couldn’t save this. Free up some space on your iPhone and try again.": {
       "extractionState": "manual",
       "localizations": {
@@ -360,6 +470,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Date"
+          }
+        }
+      }
+    },
+    "Date, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date, %@"
           }
         }
       }
@@ -415,6 +536,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Double-tap to change."
+          }
+        }
+      }
+    },
+    "Edits your note.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edits your note."
           }
         }
       }
@@ -496,6 +628,28 @@
         }
       }
     },
+    "Filled in for you: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filled in for you: %@."
+          }
+        }
+      }
+    },
+    "Free covers one rental. Your hours here stay free.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free covers one rental. Your hours here stay free."
+          }
+        }
+      }
+    },
     "How long": {
       "extractionState": "manual",
       "localizations": {
@@ -503,6 +657,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "How long"
+          }
+        }
+      }
+    },
+    "How long did it take?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How long did it take?"
           }
         }
       }
@@ -540,6 +705,28 @@
         }
       }
     },
+    "Kind of work, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kind of work, %@"
+          }
+        }
+      }
+    },
+    "Listening": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening"
+          }
+        }
+      }
+    },
     "Listening… tap to stop": {
       "extractionState": "manual",
       "localizations": {
@@ -558,6 +745,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Log %@"
+          }
+        }
+      }
+    },
+    "Log again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log again"
+          }
+        }
+      }
+    },
+    "Log it when you stop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log it when you stop"
           }
         }
       }
@@ -639,6 +848,17 @@
         }
       }
     },
+    "Logged %@ at %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logged %@ at %@."
+          }
+        }
+      }
+    },
     "Matched from your words": {
       "extractionState": "manual",
       "localizations": {
@@ -683,6 +903,17 @@
         }
       }
     },
+    "More framing goes up.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More framing goes up."
+          }
+        }
+      }
+    },
     "Name or address, like “Pine Cabin”": {
       "extractionState": "manual",
       "localizations": {
@@ -716,6 +947,28 @@
         }
       }
     },
+    "Needs you": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs you"
+          }
+        }
+      }
+    },
+    "Next": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        }
+      }
+    },
     "Not counted": {
       "extractionState": "manual",
       "localizations": {
@@ -723,6 +976,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not counted"
+          }
+        }
+      }
+    },
+    "Not in your note: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not in your note: %@."
+          }
+        }
+      }
+    },
+    "Not set": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not set"
           }
         }
       }
@@ -771,13 +1046,13 @@
         }
       }
     },
-    "Pick a rental": {
+    "Pick a rental to log": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pick a rental"
+            "value": "Pick a rental to log"
           }
         }
       }
@@ -881,6 +1156,17 @@
         }
       }
     },
+    "Rental, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rental, %@"
+          }
+        }
+      }
+    },
     "Review": {
       "extractionState": "manual",
       "localizations": {
@@ -903,6 +1189,17 @@
         }
       }
     },
+    "Say it instead": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say it instead"
+          }
+        }
+      }
+    },
     "Search your rentals": {
       "extractionState": "manual",
       "localizations": {
@@ -910,6 +1207,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Search your rentals"
+          }
+        }
+      }
+    },
+    "Set the time to log": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set the time to log"
           }
         }
       }
@@ -925,6 +1233,17 @@
         }
       }
     },
+    "Shows what’s missing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows what’s missing."
+          }
+        }
+      }
+    },
     "Spouse": {
       "extractionState": "manual",
       "localizations": {
@@ -932,6 +1251,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Spouse"
+          }
+        }
+      }
+    },
+    "Start a timer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start a timer"
           }
         }
       }
@@ -1042,6 +1372,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Talk like you’d tell a friend. We’ll fill the rest."
+          }
+        }
+      }
+    },
+    "The frame is finished.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The frame is finished."
+          }
+        }
+      }
+    },
+    "The house is finished.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The house is finished."
+          }
+        }
+      }
+    },
+    "The roof goes on.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The roof goes on."
+          }
+        }
+      }
+    },
+    "Time not set": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time not set"
           }
         }
       }
@@ -1200,6 +1574,17 @@
         }
       }
     },
+    "Try “fixed the sink at Pine Cabin, 1 hour”": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try “fixed the sink at Pine Cabin, 1 hour”"
+          }
+        }
+      }
+    },
     "Turn on": {
       "extractionState": "manual",
       "localizations": {
@@ -1332,6 +1717,17 @@
         }
       }
     },
+    "Which day?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which day?"
+          }
+        }
+      }
+    },
     "Which rental is this for?": {
       "extractionState": "manual",
       "localizations": {
@@ -1361,6 +1757,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Who"
+          }
+        }
+      }
+    },
+    "Who, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who, %@"
           }
         }
       }
@@ -1398,6 +1805,17 @@
         }
       }
     },
+    "You": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You"
+          }
+        }
+      }
+    },
     "You can add the address and type later.": {
       "extractionState": "manual",
       "localizations": {
@@ -1420,6 +1838,17 @@
         }
       }
     },
+    "Your details.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your details."
+          }
+        }
+      }
+    },
     "Your note mentions %lld rentals. Log each one on its own.": {
       "extractionState": "manual",
       "localizations": {
@@ -1427,6 +1856,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your note mentions %lld rentals. Log each one on its own."
+          }
+        }
+      }
+    },
+    "Your spouse": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your spouse"
           }
         }
       }
@@ -1482,6 +1922,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "kind of work"
+          }
+        }
+      }
+    },
+    "not chosen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not chosen"
           }
         }
       }

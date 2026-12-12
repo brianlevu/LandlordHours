@@ -107,6 +107,8 @@ def r_button_style(path, line):
 
 
 def r_swipe(path, line):
+    if base(path) == "LHDurationBeam.swift" and "DragGesture(" in line:  # §1.28: the beam IS a drag control, not a row swipe
+        return False
     if base(path) == CRAFT_FILE and "DragGesture(" in line:  # the one allowed DragGesture: the hero swipe (rows stay banned)
         return bool(re.search(r"TodaySwipeRow|TodaySwipeHint|swipePreviewOffset", line))
     return bool(re.search(r"\bDragGesture\(|TodaySwipeRow|TodaySwipeHint|swipePreviewOffset", line))

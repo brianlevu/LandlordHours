@@ -119,6 +119,8 @@ struct LogForm: Equatable {
     private(set) var beforeFill: Snapshot?
     /// The category came from "last used", not from the user or a fill.
     private(set) var categoryIsRemembered = false
+    /// Beam's manual door starts on the rental last logged, as a default the footnote names.
+    private(set) var propertyIsRemembered = false
     /// The 1h is the app's number, not the user's and not the note's. A fill or a hand edit clears it.
     private(set) var hoursIsDefault = false
     /// Who wrote each filled field (rules or the model).
@@ -134,17 +136,21 @@ struct LogForm: Equatable {
     static let step = 0.25
     static let maxHours = 24.0
 
-    /// Defaults that keep "2h at my only rental" to a few taps: the only property, the last
-    /// category used, 1 hour. None of them count as user-set, so a fill can replace them.
+    /// Defaults that keep "2h at my only rental" to a few taps: the only property and the last
+    /// category used. None of them count as user-set, so a fill can replace them. Hours are never
+    /// assumed (Beam, D1): until the note, a recent, a preset, the beam or the timer sets them, "how
+    /// long" is the gap the Log button names.
     ///
     /// `rentalShown` is the rental the shell is showing (the shelf or the chip; nil on "All
     /// rentals"): with several rentals Log time starts on it, as a default and not a user choice.
+    /// - Parameter defaultHours: the first log (no rentals yet) keeps 2.2's assumed 1 hour on its
+    ///   rows; Beam passes nil.
     static func starting(properties: [RentalProperty], entries: [TimeEntry], rentalShown: UUID? = nil,
-                         now: Date = Date()) -> LogForm {
+                         defaultHours: Double? = nil, now: Date = Date()) -> LogForm {
         var form = LogForm()
         form.date = now
-        form.hours = 1
-        form.hoursIsDefault = true
+        form.hours = defaultHours ?? 0
+        form.hoursIsDefault = defaultHours != nil
         if properties.count == 1 {
             form.propertyId = properties[0].id
         } else if let shown = rentalShown, properties.contains(where: { $0.id == shown }) {
@@ -157,10 +163,21 @@ struct LogForm: Equatable {
         return form
     }
 
+    /// The manual door (Beam): no note to read, so start on the rental of the newest entry. Never
+    /// user-set, never over a rental already chosen.
+    mutating func rememberLastRental(entries: [TimeEntry], properties: [RentalProperty]) {
+        guard propertyId == nil,
+              let last = entries.filter({ e in properties.contains { $0.id == e.propertyId } }).max(by: { $0.date < $1.date })
+        else { return }
+        propertyId = last.propertyId
+        propertyIsRemembered = true
+    }
+
     // MARK: User edits
 
     mutating func setProperty(_ id: UUID?) {
         propertyId = id
+        propertyIsRemembered = false
         propertyHint = nil
         userSet.insert(.property)
         markUser(.property)
@@ -579,9 +596,9 @@ enum LogTimeFormat {
                             now: Date = Date(), calendar: Calendar = .current, ax: Bool = false) -> String {
         switch form.gap(properties: properties, firstRunName: firstRunName) {
         case .name?: return lt("Name your rental")
-        case .rental?: return lt("Pick a rental")
+        case .rental?: return lt("Pick a rental to log")
         case .kind?: return lt("Pick the kind of work")
-        case .hours?: return lt("Add how long it took")
+        case .hours?: return lt("Set the time to log")
         case nil:
             func nb(_ text: String) -> String { text.replacingOccurrences(of: " ", with: "\u{00A0}") }
             let hoursText = hours(form.hours)

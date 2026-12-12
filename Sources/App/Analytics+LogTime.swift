@@ -27,6 +27,18 @@ extension Analytics {
     /// A recent chip was used.
     static func recentUsed() { capture("recent_used") }
 
+    /// Beam: the note became the record card (`manual`: the "Enter details yourself" door).
+    static func logCardShown(manual: Bool, voice: Bool) {
+        capture("log_card_shown", properties: ["manual": manual, "voice": voice])
+    }
+
+    /// Beam: how the duration was set. `control`: beam or preset; `drags`: beam drags this entry;
+    /// `final_step`: the value in quarter hours (a count, never free text).
+    static func logDurationControl(control: String, drags: Int, finalStep: Double) {
+        capture("log_duration_control", properties: ["control": control, "drags": drags,
+                                                      "final_step": Int((finalStep * 4).rounded())])
+    }
+
     /// "Enter details yourself".
     static func manualPathOpened() { capture("manual_path_opened") }
 

@@ -182,3 +182,30 @@ struct LogPropertyPicker: View {
         .accessibilityIdentifier("picker.property.\(index)")
     }
 }
+
+/// "Another day…" from the card's day menu: the system calendar, up to today.
+struct LogDayPicker: View {
+    @State var date: Date
+    var onPick: (Date) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
+
+    var body: some View {
+        LogSheetChrome(title: lt("Which day?"), onClose: { dismiss() }) {
+            DatePicker(lt("Date"), selection: $date, in: ...Date(), displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .labelsHidden()
+                .tint(colors.action)
+                .accessibilityIdentifier("log.datePicker")
+        } footer: {
+            Button(lt("Done")) {
+                onPick(date)
+                dismiss()
+            }
+            .buttonStyle(LHButton.primary)
+            .accessibilityIdentifier("log.datePicker.done")
+        }
+    }
+}
