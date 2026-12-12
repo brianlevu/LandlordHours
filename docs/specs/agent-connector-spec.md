@@ -1,6 +1,6 @@
 # Spec: Dormer agent connector (remote MCP server on Google and Apple sign-in)
 
-Date: 2026-12-12 · Status: draft 4, all decisions made (two review rounds folded in; D1 to D8 decided by Brian on 2026-12-12) · Author: architect agent · Validation: draft 3 reviewed PASS WITH FIXES; draft 4 itself is not re-reviewed yet
+Date: 2026-12-12 · Status: draft 6 (product review and its re-review folded in; D1 to D7 decided, D8 reversed, and four more decisions made by Brian on 2026-12-12) · Author: architect agent · Validation: draft 3 reviewed PASS WITH FIXES; draft 5 reviewed PASS WITH FIXES; draft 6 itself is not re-reviewed yet
 
 How to read this spec:
 - **[repo]** = checked in this repo today, with the file named.
@@ -18,12 +18,13 @@ How to read this spec:
 1. A small server (`dormer-connect`) holds a provider-neutral Dormer account. A Google identity, an Apple identity or both can point to it. It is an OAuth 2.1 authorization server and a remote MCP server on one domain.
 2. The app signs in with Google (basic scopes only) or with Apple. The same two choices appear on the web consent step. The server checks the identity token once and never stores Google or Apple tokens.
 3. Agents call three tools: `log_activity`, `check_hours`, `whats_waiting`.
-4. `log_activity` never writes a record. The server holds the item until the app collects it into the Inbox, tagged "From Claude" with the time.
+4. `log_activity` never writes a record. The server holds the item until the app collects it into the Inbox, tagged "From Claude" with the time. Pushes and lock-screen notifications carry fixed text only, never item details.
 5. Records stay in the user's private iCloud database. The app, not the server, works out the hours. It sends the server a small totals summary for `check_hours`.
 6. Duplicates across devices are prevented by reusing the app's own rule: one stable key per item gives one record ID on every device. One additive iCloud field (`sourceText`) is the only schema change.
 7. The server keeps: email (which can be an Apple private-relay address), Google or Apple ID, device push tokens, connections, items not yet confirmed, one totals summary. Delete account removes all of it.
 8. Hosting pick: Railway, Node + TypeScript + Express, PostgreSQL. Gmail and Calendar scopes are a later phase and do not block this.
-9. Rough effort: about 30 to 38 agent-days across phases 0 to 3 [estimate].
+9. Rough effort: about 38 to 49 agent-days across phases 0 to 3 [estimate], including the directory listings.
+10. Log time v2 runs in parallel as its own track. The connector reuses its parser and Inbox path (6.7).
 
 ---
 
@@ -48,7 +49,7 @@ flowchart LR
   end
 
   GOOG["Google or Apple\n(sign-in only: ID, email)"]
-  APNS["Apple Push (silent)"]
+  APNS["Apple Push (fixed text, no item content)"]
 
   subgraph Device["Each iPhone / iPad (later: Android)"]
     APP["Dormer app"]
@@ -178,7 +179,8 @@ All tokens are stored as SHA-256 hashes. No table stores a Google or Apple token
 | `devices` | `id` uuid, `account_id`, `platform` ('ios', later 'android'), `push_token` null, `app_version`, `last_seen_at` | |
 | `device_sessions` | `device_id`, `refresh_hash`, `family_id`, `expires_at` | Rotating refresh, reuse of an old token revokes the family. |
 | `oauth_clients` | `client_id`, `kind` ('cimd' or 'dcr'), `client_name`, `redirect_uris` jsonb, `fetched_at` | Dynamically registered clients with no grant are purged after 30 days [design choice]. |
-| `oauth_grants` | `id`, `account_id`, `client_id`, `label`, `scopes`, `created_at`, `last_used_at` | One row per connected agent. `label` is shown in the app. |
+| `oauth_grants` | `id`, `account_id`, `client_id`, `label`, `scopes`, `default_person` ('self' or 'spouse'), `created_at`, `last_used_at` | One row per connected agent. The agent-facing `person` values `me` and `other` are resolved against `default_person` (5.3). `label` is shown in the app. `default_person` is the answer to the consent page's "Whose hours" question (5.1). |
+| `personal_keys` | `id`, `account_id`, `key_hash`, `label`, `default_person`, `created_at`, `last_used_at`, `expires_at` null | Private personal key (5.6). At most one per account. Only for accounts with the server-side `personal_key` flag. |
 | `oauth_codes` | `code_hash`, `grant_id`, `code_challenge`, `resource`, `redirect_uri`, `expires_at` | 60-second life, single use [design choice]. |
 | `oauth_tokens` | `token_hash`, `grant_id`, `kind` ('access' or 'refresh'), `family_id`, `expires_at`, `replaced_at` | Access 1 hour, refresh 90 days sliding [design choice]. Grace window: a refresh token used again within 60 seconds of being replaced is given a **second, new pair in the same family** (at most 3 such sibling pairs per replaced token). Nothing is kept in plain text, so hash-only storage holds. Reuse after 60 seconds revokes the whole family [design choice]. Claude refreshes early and can do so in parallel [source: https://claude.com/docs/connectors/building/authentication for early refresh; parallel refresh is inferred]. |
 | `agent_entries` | `id` uuid, `account_id`, `grant_id`, `label`, `idempotency_key` null, `content_hash`, `state`, `text` null, `fields` jsonb null, `received_at`, `first_collected_at`, `resolved_at`, `seq` bigserial | `state`: `pending`, `collected`, `confirmed`, `dismissed`, `expired`. `text` and `fields` are set to null when the item resolves. |
@@ -202,6 +204,7 @@ App API (bearer = Dormer device access token; JSON; `{ data, error }`):
 | `POST /v1/app/record-set/rebind` | Move the account to a new record set, under the one-device rule in 3.3. |
 | `GET /v1/app/connections` | List connected agents: label, connected date, last used. |
 | `DELETE /v1/app/connections/:id` | Disconnect one agent: revokes its tokens and deletes its unresolved items. |
+| `PATCH /v1/app/connections/:id` | Change a connection's default person. |
 | `DELETE /v1/app/account` | Delete the account and everything in 7.1. Carries a fresh Apple authorization code when the account has an Apple login; the server revokes it before deleting. |
 
 Web and protocol endpoints:
@@ -214,7 +217,9 @@ Web and protocol endpoints:
 | `POST /apple/notifications` | Apple server-to-server notifications: unlink the Apple identity, or delete the account if Apple was its only login (3.5). |
 | `POST /oauth/token`, `POST /oauth/register`, `POST /oauth/revoke` | Token, dynamic registration, revocation. |
 | `POST /mcp` | MCP Streamable HTTP, stateless. |
+| `POST /account/personal-key`, `DELETE /account/personal-key` | Make or revoke the personal key from the `/account` web page (flagged accounts only, web session with CSRF token). Shown once. Not reachable from the app. |
 | `GET /account` | Web page: sign in with Google or Apple, see connections, delete account. For a lost phone, and for a future Android listing. |
+| `POST /v1/key/activities`, `GET /v1/key/waiting` | Personal-key REST endpoints (5.6). `{ data, error }` responses. |
 | `GET /healthz` | Liveness. |
 | `POST /review/send-test-item` | App Review demo path: sends one fixed sample item to the signed-in demo account, so a reviewer sees the Inbox flow with no agent. Works only for accounts flagged as demo. |
 
@@ -317,6 +322,8 @@ The flow, step by step:
 6. No account: show the "connect in the app first" page (section 3.4). Stop.
 7. Consent page: who is asking (client name plus the redirect host, shown clearly), and the two things it can do. Buttons: Allow, Cancel. The form carries a CSRF token.
 8. Allow: create the grant, redirect back with `code`, `state` and `iss`.
+   - **Whose hours.** When spouse tracking is on, the page asks once: "Whose hours will this assistant log? Me / My spouse." The answer is saved on the grant as `default_person`. To the agent, that person is `me` and the other one is `other` (5.3). Every item from this connection goes to `me` unless the agent sends `other`, and the user can still change the person on the confirm sheet. With spouse tracking off the question is not shown and the default is Me. The user can change the default later in Settings (6.4).
+   - **Trust line.** One line under the list: "The AI company sees your chat, including the hours Dormer shows it." This is part of the disclosure guideline 5.1.2(i) asks for before personal data goes to a third-party AI (7.2).
 9. The client swaps the code at `/oauth/token` with its verifier. It gets an opaque access token and a refresh token.
 10. Every `/mcp` call carries the bearer token. The server checks hash, expiry, audience and scope.
 
@@ -333,6 +340,10 @@ Rules:
 ### 5.2 Server instructions (sent to the agent at connect)
 
 > Dormer keeps a landlord's hours for rental work. Use these tools when the person talks about work on their rental properties or asks about their hours. Anything you log goes to the person's Dormer Inbox. It counts only after they confirm it in the app. Never tell them an activity is saved to their records. Totals come from their phone and carry an "as of" time. Say that time when you report hours. Dormer does not give tax advice.
+>
+> This connection logs hours for one person: the one you are talking with. In these tools that person is "me". Leave "person" out when they describe their own work. Send "other" only when they say the other person in their household did the work.
+
+The second paragraph is the same for every connection, so it needs no per-user text and survives clients that ignore instructions: the same rule is in the `person` field's description, and every reply names who the item was logged for.
 
 ### 5.3 Tool: `log_activity`
 
@@ -372,8 +383,8 @@ Input schema:
       "description": "The kind of work, if it is clear. Leave it out if unsure."
     },
     "person": {
-      "type": "string", "enum": ["self", "spouse"], "default": "self",
-      "description": "Who did the work. self is the account holder. Hours are kept per person."
+      "type": "string", "enum": ["me", "other"],
+      "description": "Leave it out when the person describes their own work. me is the person this connection logs for. Send other only when they say the other person in their household did the work. Hours are kept per person."
     },
     "idempotency_key": {
       "type": "string", "maxLength": 64,
@@ -399,14 +410,15 @@ Output schema:
 }
 ```
 
-`message` is fixed: "Sent to the Dormer Inbox. It counts after you confirm it in the app."
+`message` is one of two fixed strings, by who it was logged for (see Person below). The output also has `logged_for`: `"me"` or `"other"`.
 
 Server behaviour:
-- **Duplicate guard, two layers.** (1) Same connection and same `idempotency_key`: return the first item, `duplicate: true`. (2) No key: the same connection sending the same normalised text, date, hours, property and person within 10 minutes also returns the first item [design choice]. Agents retry and do not reliably send keys, so the second layer does the real work. [inferred]
-- `person: "spouse"` when the summary says spouse tracking is off returns error `spouse_off`: "Spouse hours are off in Dormer. Turn them on in Settings, then try again."
+- **Duplicate guard, two layers.** (1) Same connection and same `idempotency_key`: return the first item, `duplicate: true`. (2) No key: the same connection sending the same normalised text, date, hours, property and **resolved** person (Self or Spouse, after `me` and `other` are worked out) within 10 minutes also returns the first item [design choice]. Agents retry and do not reliably send keys, so the second layer does the real work. [inferred]
+- **Person is relative to the connection.** `me`, or no `person`, resolves to the grant's `default_person`. `other` resolves to the other one. So on a connection made with "My spouse", "I fixed the sink" with no `person` is the spouse's work, and `other` is the account holder. The server stores the resolved Self or Spouse. The output adds `logged_for` (`me` or `other`), and `message` says "Sent to the Dormer Inbox for you" or "…for the other person in your household", then "It counts after you confirm it in the app."
+- Any item that resolves to Spouse while the summary says spouse tracking is off returns error `spouse_off`. That covers `other` on a Me connection **and** the default on a "My spouse" connection whose spouse tracking was later turned off. The message: "Spouse hours are off in Dormer. Turn them on in Settings, then try again."
 - The category keys map to `ActivityCategory` cases. The three investor kinds stay non-countable; the app already enforces that (`countsForREPS`, `Sources/Models/Models.swift` line 110). [repo]
 - **Dates.** An item with no `date` is stored with none. The device sets the day from `received_at` in the device's time zone when it ingests the item (6.2). The server refuses a `date` more than 1 day ahead of UTC and leaves the exact check to the device.
-- After saving, the server sends a silent push to each of the account's devices. The push carries no item content.
+- After saving, the server sends a push to each of the account's devices: a visible one with fixed text, or a silent one once the daily cap is reached (6.2). No push carries item content.
 
 ### 5.4 Tool: `check_hours`
 
@@ -424,7 +436,7 @@ Input schema:
   "additionalProperties": false,
   "properties": {
     "tax_year": { "type": "integer", "minimum": 2000, "maximum": 2100, "description": "Leave it out for this year." },
-    "person": { "type": "string", "enum": ["self", "spouse", "both"], "default": "both" }
+    "person": { "type": "string", "enum": ["me", "other", "both"], "default": "both", "description": "me is the person this connection logs for." }
   }
 }
 ```
@@ -445,7 +457,7 @@ Output schema:
         "type": "object",
         "required": ["person", "reps_hours", "reps_target_hours", "meets_750", "reps_hours_to_go", "more_than_half"],
         "properties": {
-          "person": { "type": "string", "enum": ["self", "spouse"] },
+          "person": { "type": "string", "enum": ["me", "other"] },
           "reps_hours": { "type": "number" },
           "reps_target_hours": { "type": "number", "const": 750 },
           "meets_750": { "type": "boolean", "description": "True only when hours are more than 750." },
@@ -497,6 +509,7 @@ Output schema:
 - `reps_hours_to_go` is `max(0, 750 - reps_hours)`. At exactly 750 it is 0 while `meets_750` is still false, because the engine needs more than 750 (`Sources/Models/Models.swift` line 561). The agent is told to trust `meets_750`. [repo]
 - The 750, 500 and 100 targets and their strict "more than" rule come from `REPSRequirements` (line 447) and `materialParticipationStatus` (lines 569 to 592). [repo]
 - A tool call with no `tax_year` uses `current_tax_year` from the summary, not the server clock.
+- People are relative here too. The summary holds Self and Spouse (4.4); the server maps them to `me` and `other` by the connection's `default_person` before answering. `whats_waiting` does the same.
 - Errors: `no_totals_yet` ("Open Dormer once so it can send your totals.") and `year_not_available` (only the two stored years).
 
 ### 5.5 Tool: `whats_waiting`
@@ -536,8 +549,9 @@ Output schema:
           "text": { "type": "string" },
           "date": { "type": "string", "format": "date" },
           "hours": { "type": "number" },
-          "person": { "type": "string", "enum": ["self", "spouse"] },
+          "person": { "type": "string", "enum": ["me", "other"] },
           "received_at": { "type": "string", "format": "date-time" },
+          "expires_at": { "type": "string", "format": "date-time", "description": "When Dormer removes it if it is still not confirmed." },
           "state": { "type": "string", "enum": ["not_on_phone_yet", "in_inbox"] }
         }
       }
@@ -554,6 +568,30 @@ Output schema:
 ```
 
 - A connection sees the text of **its own** items only. Items from another agent, the calendar or anything else appear only inside `inbox_total`.
+
+### 5.6 Private personal key (Brian's own use, not a public feature)
+
+Decided by Brian on 2026-12-12, for his Muse setup. Email-in waits until users ask for it.
+
+- **What it is.** One API token per account, shown once. It works only on two REST calls: `POST /v1/key/activities` (same input and behaviour as `log_activity`) and `GET /v1/key/waiting` (same output as `whats_waiting`). It cannot read hours, cannot reach `/mcp` and cannot touch the account.
+- **Where it is made.** On the `/account` web page only, never in the app. A feature hidden inside the app binary risks guideline 2.3.1 (hidden or undocumented features) [inferred: cited by the reviewer, not re-read today]. The web page shows the row only for accounts with a server-side `personal_key` flag, set by hand for Brian's account. The page shows the label, the made date, the **last-used date** and an **optional expiry**, and has Revoke.
+- **How it behaves.** The token is 256 random bits with a `dmr_pk_` prefix, stored hashed, sent as a bearer header, never in a URL. It has a label (for example "Muse") that becomes the source tag in the Inbox, a default person, and the same duplicate guard, limits and caps as a connection. An expired or revoked key gets `401`.
+- **Where Muse keeps it.** In `~/.config/dormer/api_key` (file mode 600), the owner's standard place for service keys. Never in the Obsidian vault, a repo or a capture.
+- **Same path.** Items it sends go through the same `agent_entries` table, collect flow and Inbox. Nothing skips the confirm step.
+
+### 5.7 Directory listings (D8, reversed on 2026-12-12)
+
+The connector is submitted to **both** the Claude and the ChatGPT directories on the day it passes on TestFlight, after production is deployed and its smoke test passes (phase 3). Adding it by link is for testers only and is never promoted publicly.
+
+Why this matters, from the product review [reported by the independent product review on 2026-12-12, not re-read by the architect]:
+- ChatGPT lets users add a custom MCP server by URL only on Business and Enterprise/Edu plans, and only on the web [https://help.openai.com/en/articles/12584461]. Most ChatGPT users can reach Dormer only through the directory.
+- Claude allows custom connectors on all plans, with Free limited to one [https://support.claude.com/en/articles/11175166-custom-connectors]. Installing from Claude's mobile app is in beta; web and desktop are the main path [https://support.claude.com/en/articles/11176164].
+
+What each listing needs:
+- **Claude:** tool annotations on every tool (already in 5.3 to 5.5) and a paid Claude plan on the submitting account [https://claude.com/docs/connectors/building/submission, reported by the independent product review on 2026-12-12, not re-read by the architect]. Claude's docs prefer CIMD over DCR for directory traffic [source: https://claude.com/docs/connectors/building/authentication]; we support CIMD first.
+- **ChatGPT:** an Apps SDK review [reported by the independent product review on 2026-12-12, not re-read by the architect]. The per-tool `securitySchemes` and the `mcp/www_authenticate` hint in 5.1 are part of what that SDK expects [source: https://developers.openai.com/apps-sdk/build/auth].
+- **Both, expected:** a public privacy policy and support page, a listing name, short description and icon, and a reviewer test account with sample data. [inferred: read each submission page in full in phase 0 and replace this line with the exact list]
+- The reviewer test account uses the App Review demo path (4.3), so a reviewer can see items arrive without an iPhone in hand. [inferred]
 
 Voice check: none of the description, instruction or message strings above uses the retired words listed in this repo's `CLAUDE.md` (Voice), and the category keys avoid them too. The builder re-runs that check on the final strings.
 
@@ -591,9 +629,18 @@ There is **no elected collector device**. Every signed-in device fetches the sam
    - `property`: matched against the user's names and aliases. No match: left empty. Never a new property.
    - `hours`: kept only if within the app's own limits.
    - `date`: never in the future, judged in the device's time zone. A date the server let through on its 1-day slack but that is still ahead here is dropped, and the item falls back to the received day.
-   - `person`: `spouse` with spouse tracking off shows as "Spouse" and cannot be confirmed until the user picks a person. Spouse hours are never silently moved to Self.
+   - `person` (already resolved to Self or Spouse by the server): Spouse with spouse tracking off shows as "Spouse" and cannot be confirmed until the user picks a person. Spouse hours are never silently moved to Self.
 5. **Ack.** `POST /v1/app/entries/ack`. The agent's `whats_waiting` now says `in_inbox`.
-6. **Notify.** A local notification through the existing notifier, which already enforces a budget and quiet hours (`CaptureNotifier`, `Sources/Services/Capture/CaptureProtocols.swift`). [repo]
+6. **Notify, with Confirm on the notification, and nothing personal on the lock screen.** The user should not have to open the app, and a locked phone must not show what they did or where.
+   - **Fixed text by default.** Every notification for an agent item, local or pushed, has the same fixed title and body: "An activity is waiting to confirm" (with a count when there are several). No activity text, property, hours or person is in the body.
+   - **Its own category** with a `hiddenPreviewsBodyPlaceholder` set to the same fixed text, so a phone set to hide previews shows that and nothing else.
+   - **Details only when expanded and unlocked.** The fields that will be saved (activity, property, hours, day, person, "From Claude") show in the expanded notification view, drawn by a small notification content extension. [inferred that a content extension is the right tool, confirm at build]
+   - **A narrow App Group exception.** The Inbox itself is never in the App Group (`Sources/Services/Capture/SuggestionStore.swift` lines 128 to 131) and that stays true. [repo] The extension gets only a **per-item copy**: one small file per notified agent item, holding just the fields shown, written to the App Group (`Sources/Services/Capture/AppGroup.swift`) when the notification is posted. The copy is deleted when the item resolves (confirmed, dismissed or expired) and when its notification is removed. A sweep on app launch deletes any copy with no pending item.
+   - **Protected while locked.** Each copy is saved with `NSFileProtectionComplete`, so the extension cannot read it while the phone is locked, even when previews are set to Always. Locked, the expanded view shows the fixed text only. [inferred: confirm the extension's behaviour on a locked device in phase 2]
+   - **Confirm needs the phone unlocked.** The action is registered with `.authenticationRequired`, the same rule the existing capture action follows ("writes a tax record from the lock screen", `Sources/App/NotificationActionRouter.swift` line 23). [repo] It appears only when the item is complete: property matched, hours stated, day set, person allowed. It runs in the background and does exactly step 7. An incomplete item gets a **Review** action that opens the confirm sheet.
+   - **Posting.** After ingest the app posts the local notification through the existing notifier, which already enforces a budget and quiet hours (`CaptureNotifier`, `Sources/Services/Capture/CaptureProtocols.swift`). [repo]
+   - **Server push.** Silent pushes can be throttled. So the server's push is a visible one with the same fixed text that also wakes the app. When the app wakes it replaces it with the local one (same fixed text, plus the actions and the expanded view). If it does not wake, the user still sees the plain one, and a tap opens the Inbox. The server sends at most 5 visible pushes per account per day and silent ones after that [design choice]. [inferred: iOS delivery behaviour, test on a device in phase 2]
+   - A Confirm from the notification is the user's own tap. It writes the same record, with the same source fields, as a confirm in the sheet.
 7. **Confirm.** The user confirms in the existing sheet. The entry is written with:
    - `id = CaptureIdentity.entryId(profileId, sourceKey)`,
    - `importSource = "agent"` (new `EntrySource.agent`),
@@ -622,7 +669,7 @@ Edge cases:
 | One device dismisses, another confirms offline | Confirmed wins on the server. The record exists and syncs. |
 | Agent retries a call | Duplicate guard returns the first item (5.3). |
 | Agent sends the same real activity twice in different words | Two Inbox items. The existing "might already be logged" check (`CaptureReconciler.mightAlreadyBeLogged`) flags the second. [repo] |
-| Item not collected within 60 days | State `expired`, text deleted. The agent sees it leave the list. |
+| Item not confirmed or dismissed within 60 days | **Warned first.** At 53 days the Inbox row shows "Removed in 7 days" and the app posts one local notification per batch ("2 activities from Claude will be removed in 7 days"). If the item never reached a phone, the server sends the plain visible push instead. At 60 days the state is `expired`, the server deletes the text, and each device removes the item from its Inbox at its next fetch. The agent sees `expires_at` in `whats_waiting`, then sees the item leave the list. |
 | Device offline longer than state rows are kept (90 days [design choice]) | It refetches from zero. Old resolved rows are gone, and reconcile against synced entries still marks confirmed ones. A long-dismissed item may stay pending on that one device until the user dismisses it there. Accepted. |
 | User signs out on one device | That device stops collecting. Its Inbox items stay. |
 | Summary pushed by a stale device | Blocked: push only after a successful pull (4.4). |
@@ -634,16 +681,20 @@ Edge cases:
 - **Record detail and reports:** source shows as the agent label with both times. `AuditReportBuilder` and the CSV get the new source value. [repo: `Sources/Services/AuditReportBuilder.swift`, `AuditReportCSV.swift` exist; the mapping change is for the builder to scope]
 - **Bulk action:** "Dismiss all from Claude" in the Inbox filter, for a misbehaving agent.
 - All strings go through the String Catalog and the copy playbook. The user-facing name for "agent" is open question Q2.
+- **Words the user never sees:** "connector", "MCP", "server", "token", and the raw link itself. The app names the product ("Claude", "ChatGPT") and says "assistant" for the general case. This spec keeps the technical words; the app does not.
 
 ### 6.4 Settings: connect and disconnect
 
 A new Settings page built on `.lhDetailScreen` with grouped `LHRow`s:
 
 1. **Not connected.** One explainer (what the server holds, in three short lines) and two equal sign-in buttons, Google and Apple. Each provider's button branding rules apply to these two buttons only. [inferred: check both branding pages at build]
-2. **Connected.** Rows: the login in use (Google email, or Apple with its email, which can be a relay address); "Add a login"; the connector address with a copy action; a short "how to add it in Claude or ChatGPT" link; then one `LHRow.Browse` per connected agent with its last-used date.
-3. **Agent detail.** Connected date, last used, what it can do, and Disconnect (destructive). Disconnect calls `DELETE /v1/app/connections/:id`.
+2. **Connected.** Rows: the login in use (Google email, or Apple with its email, which can be a relay address); "Add a login"; one row per assistant we are listed with ("Add Dormer in Claude", "Add Dormer in ChatGPT") that opens that directory listing; then one `LHRow.Browse` per connected agent with its last-used date. Each assistant row appears only when its listing is live (a remote flag per assistant). For testers only, behind a flag, a "Copy link for Claude" action copies the address without ever showing it.
+   - **Trust line** on this page and on the not-connected explainer: "The AI company sees your chat, including the hours Dormer shows it."
+3. **Agent detail.** Connected date, last used, what it can do, "Logs hours for: Me / My spouse" (the connection's default person, editable), and Disconnect (destructive). Disconnect calls `DELETE /v1/app/connections/:id`.
 4. **Sign out on this iPhone.** Keeps records and Inbox items.
 5. **Delete Dormer account.** See 6.5.
+
+The personal key (5.6) has no row in the app. It lives on the `/account` web page.
 
 The page needs a look-and-feel prototype and a visual gate before build, per the project rules.
 
@@ -669,6 +720,16 @@ Guideline 5.1.1(v): an app that supports account creation must offer account del
 - Nothing an agent sends changes totals until the user confirms.
 - The summary push is skipped entirely when the user is not signed in.
 
+### 6.7 Log time v2 runs in parallel (decided 2026-12-12)
+
+Log time v2 ships with a "Log time" App Intent and a share-sheet extension. It is a separate track at full speed, not part of this plan's phases or estimate.
+
+The rule for both tracks: **one parser and one Inbox path.**
+- Text from an agent, from the App Intent and from the share sheet all go through the same note reader (`NoteReaderChain`) with the same hard rules, and unconfirmed items all land through `SuggestionStore.ingest`.
+- The connector does not fork or copy the parser. It calls one shared intake function: text plus optional fields plus a source, giving a suggestion. Whichever track lands first builds that function; the other adopts it.
+- A parser improvement made for Log time v2 therefore improves agent items too, and the agent-text safety rules (6.2) apply to share-sheet text as well.
+- Coordination points for the two builders: the intake function's signature, the new `Suggestion.Kind` and `EntrySource` cases each track adds, and the confirm sheet, which both change.
+
 ---
 
 ## 7. Privacy and App Store
@@ -680,7 +741,7 @@ Guideline 5.1.1(v): an app that supports account creation must offer account del
 | Google and/or Apple account ID (`sub`) and the email each gave us. An Apple email can be a private-relay address, or missing. | Find the account; show which login is connected | Life of the account, or until that login is removed | Remove the login; delete account |
 | Device ID, platform, app version, push token | Wake the app when an item arrives | Until sign-out on that device, or 180 days unseen [design choice] | Sign out; delete account |
 | Device session tokens (hashed) | Keep the app signed in | Until rotated, signed out or expired | Sign out; delete account |
-| Agent connections and their tokens (hashed) | Let Claude or ChatGPT call the tools | Until disconnected; refresh tokens expire after 90 days unused [design choice] | Disconnect; delete account |
+| Agent connections, their tokens (hashed), each one's default person, and the personal key (hashed) if made | Let Claude or ChatGPT call the tools | Until disconnected; refresh tokens expire after 90 days unused [design choice] | Disconnect; delete account |
 | Agent item text and fields | Hold the item until the app collects it and the user decides | Until confirmed or dismissed; at most 60 days [design choice] | Confirm or dismiss; disconnect that agent; delete account |
 | Agent item state row (ID, source label, times, state; no text) | Stop duplicates; answer "what's waiting" | 90 days after it resolves [design choice] | Automatic; delete account |
 | Totals summary (hours per person and per property name, two years, time zone, Inbox count) | Answer `check_hours` | Overwritten on each push; one copy | Sign out on the last device; delete account |
@@ -697,8 +758,8 @@ Deleting the account removes every row above at once, and the account-linked pro
 
 - **Google:** learns the user signed in to Dormer. We receive `sub`, email and name. We do not store the name.
 - **Apple:** learns the user signed in to Dormer. We receive `sub` and, on the first sign-in only, an email that the user may hide behind Apple's private relay. We store that address as given and never try to find the real one or match it to a Google email. We send no email to it.
-- **The agent's maker (Anthropic, OpenAI or another):** sees what the user tells the agent and what our tools return, under the user's own agreement with them. Guideline 5.1.2(i) asks for clear disclosure and explicit permission before personal data is shared with third parties, including third-party AI [source: https://developer.apple.com/app-store/review/guidelines/]. Our disclosure is the in-app connect screen plus the consent page in 5.1; nothing is shared until the user connects an agent themselves.
-- **Railway:** hosts the server and database (sub-processor). **Apple:** silent pushes with no content.
+- **The agent's maker (Anthropic, OpenAI or another):** sees the chat text, which means what the user tells the agent and what our tools return, under the user's own agreement with them. Guideline 5.1.2(i) asks for clear disclosure and explicit permission before personal data is shared with third parties, including third-party AI [source: https://developer.apple.com/app-store/review/guidelines/]. Our disclosure is the trust line on the in-app connect screen and on the consent page in 5.1 ("The AI company sees your chat, including the hours Dormer shows it."). It names the hours on purpose, because `check_hours` sends totals into the chat; nothing is shared until the user connects an agent themselves.
+- **Railway:** hosts the server and database (sub-processor). **Apple:** carries our pushes. Visible ones have one fixed sentence and silent ones have nothing; neither holds item details.
 - No analytics events carry item text, emails or totals. PostHog gets counts only (connected, item collected, confirmed, dismissed).
 
 ### 7.3 App Store changes
@@ -734,11 +795,14 @@ Deleting the account removes every row above at once, and the account-linked pro
 | # | Risk | Size | Mitigation |
 |---|---|---|---|
 | R1 | Two logins for one person. A user signs in with Google on one device and Apple on another and ends up with two accounts, or expects them to merge. Apple's relay email makes matching by email impossible. (The 4.8 rejection risk itself is closed by D1.) | Medium | No email matching; explicit "Add a login" from a signed-in session; the record-set binding refuses a second account for the same records with a plain message (3.5); no merging in this version. |
-| R2 | The wrong person gets the hours. `person` is relative to the account holder, and a spouse using their own agent on the household account must say "spouse". REPS is per person, so this matters. | Medium | Person is shown on the Inbox row and confirm sheet; the tool description says hours are per person; nothing counts until confirmed. |
+| R2 | The wrong person gets the hours. REPS is per person, so this matters. | Medium, lower than before | The consent page asks once whose hours this assistant logs and stores it as the connection's default; `other` from the agent switches to the other person; `person` is relative (`me` or `other`), so an agent never has to know who the account holder is; the tool's reply names who it was logged for. Person is shown on the Inbox row and confirm sheet; the tool description says hours are per person; nothing counts until confirmed. |
 | R3 | Totals are stale because the phone has not opened. | Medium | `as_of` in every answer; the instructions tell the agent to say it; push on every foreground and background refresh. |
 | R4 | We run our own authorization server. A bug there exposes accounts. | Medium | Small surface (two identity providers, two scopes, opaque tokens); SDK handlers where possible; security audit gate; D4 offers a hosted alternative. |
 | R5 | Client requirements move. DCR is already deprecated in the spec, and Claude's and ChatGPT's pages differ in detail. | Medium | Support CIMD and DCR; a phase 0 spike against both real clients; a smoke test per client kept in the repo. |
-| R6 | Silent pushes are throttled, so items arrive late. | Low | Foreground fetch is the guarantee; the agent's message already says "confirm it in the app". |
+| R6 | A push does not wake the app, so the detailed view and Confirm action arrive late. | Low | The server's push is visible with fixed text, capped at 5 a day, then silent; a tap opens the Inbox; foreground fetch is the guarantee. |
+| R13 | A directory review is slow or says no, so public users of that assistant cannot connect. ChatGPT is the sharper case, because add-by-link there needs a Business or Enterprise/Edu plan. | High for reach | Submit both on TestFlight-pass day; each assistant's row in the app is flagged on only when its listing is live; the app release does not wait for either listing. |
+| R14 | A Confirm tapped on a notification is quicker and so less considered, and a lock screen could leak details. | Low to medium | Fixed text on the lock screen; details only in the expanded, unlocked view; Confirm needs authentication and appears only on complete items, and the entry can be edited or deleted afterwards like any record. |
+| R15 | Two tracks (connector, Log time v2) change the parser path and the confirm sheet at once. | Medium | One shared intake function, agreed first (6.7); separate worktrees; the second track to land rebases on the first. |
 | R7 | An agent floods the Inbox, or the text carries instructions aimed at the user or the note reader. | Low to medium | Rate limits; caps per connection and per account; cleaned, verbatim-only display; reader hard rules; per-agent bulk dismiss and disconnect. |
 | R8 | The MCP SDK's built-in auth handlers may not cover CIMD or the 2026-07-28 version yet. | Unknown [inferred] | Phase 0 checks it. If either is missing, D4 reopens and the hosted option is weighed again before any build. |
 | R11 | Year and day edges. An activity near midnight or on Dec 31 can land in the wrong day or tax year if the server guesses the zone. | Medium | The device sets the day and the year; the summary carries `time_zone` and `current_tax_year`; the server only allows 1 day of slack. |
@@ -750,8 +814,13 @@ Deleting the account removes every row above at once, and the account-linked pro
 
 - **Q1.** The connector host name. [Default: a subdomain of the existing altaiventures.co domain, for example `dormer.altaiventures.co`, because the privacy policy and Google's verified domain already live there.]
 - **Q2.** The user-facing word for "agent" in the app. [Default: name the product, "Claude" or "ChatGPT", and call the Settings page "AI assistants". Needs the copy playbook.]
-- **Q3.** Which Claude and ChatGPT plans can add a custom connector by URL today. Not checked. It decides how many users can use this before a directory listing.
-- **Q4.** Whether to list in Claude's connector directory and ChatGPT's app directory, and when. See D8.
+- **Q3. Which plans can add a custom connector by link.** Answered by the product review [reported by the independent product review on 2026-12-12, not re-read by the architect]:
+  - ChatGPT: Business and Enterprise/Edu plans only, and on the web only [https://help.openai.com/en/articles/12584461].
+  - Claude: all plans, with Free limited to one custom connector [https://support.claude.com/en/articles/11175166-custom-connectors]. Installing from the mobile app is in beta; web and desktop are the main path [https://support.claude.com/en/articles/11176164].
+  - So add-by-link reaches Claude users broadly but few ChatGPT users. This is why D8 was reversed.
+- **Q4.** Closed by D8: apply to both directories on TestFlight-pass day.
+- **Q7.** Testing ChatGPT in phase 0 and phase 2 needs a ChatGPT plan that allows a custom link (Business, or whatever developer access OpenAI gives app builders; not checked). Buying a plan needs Brian's yes.
+- **Q8.** The exact directory submission checklists (5.7 lists what the review reported; the full pages are read in phase 0).
 - **Q5.** A second Google account for the spouse on the same household. [Default: not in this version; one account per household.]
 - **Q6.** Whether an agent may also read back single confirmed entries later. [Default: no. Totals only. It keeps the server small.]
 
@@ -759,7 +828,7 @@ Deleting the account removes every row above at once, and the account-linked pro
 
 ## 9. Phased plan
 
-Effort is in agent-days [estimate]. Total for phases 0 to 3: about 30 to 38. Every phase ends with a fresh verifier; UI phases also need the visual gate.
+Effort is in agent-days [estimate]. Total for phases 0 to 3: about 38 to 49. Every phase ends with a fresh verifier; UI phases also need the visual gate.
 
 ### Phase 0: spike and setup (2 to 3 days, plus Brian's console steps)
 
@@ -769,6 +838,8 @@ Effort is in agent-days [estimate]. Total for phases 0 to 3: about 30 to 38. Eve
 - Create the Railway project with `staging` and `production` environments.
 - Stand up a throwaway MCP server on staging with the real auth flow and one dummy tool.
 - Check Railway's backup retention.
+- Read both directory submission pages in full and write the exact checklist into 5.7. Confirm the Claude account that will submit is on a paid plan, and how ChatGPT testing access is obtained (Q7).
+- Agree the shared intake function with the Log time v2 track (6.7).
 - Acceptance:
   1. Claude (web) and ChatGPT each complete sign-in against the spike and call the dummy tool. A screen recording of each is saved.
   2. A written note says which registration path each client used (CIMD or DCR), and whether the MCP SDK handled CIMD and protocol version 2026-07-28 without hand-written code.
@@ -796,9 +867,11 @@ Order inside the phase: 1a Google end to end (7 to 9 days), then 1b Apple on the
   10. Deleting an account that has an Apple login revokes the Apple token (checked against Apple's response) and leaves no Apple or Google token in any table or log.
   11. `standard_lint.py` shows no new violations; the visual gate passes for the new Settings page, with both buttons, in light, dark and the largest text size.
 
-### Phase 2: connector (10 to 12 days)
+### Phase 2: connector (14 to 17 days)
 
 - Server: OAuth endpoints, CIMD and DCR, the web sign-in page with Google and Apple, consent page with the never-skip and loopback rules, per-IP limits, refresh grace window, `/mcp` with the three tools, `agent_entries`, `summaries`, silent push, item caps, the App Review demo path.
+- Also server: the "Whose hours" question and `default_person` on the grant, relative `me` and `other`, the trust line, the personal key with its `/account` web controls and two REST calls, capped visible pushes, the 53-day warning push, `expires_at`.
+- Also app: the shared intake function (6.7), the agent-item notification category with fixed text, hidden-preview placeholder and authenticated Confirm, a **new notification content extension target** (its own bundle ID, App Group entitlement and provisioning profile) with the per-item `NSFileProtectionComplete` copy, the Review action, the expiry warning, the default-person row, assistant rows behind per-assistant flags, tester-only "Copy link for Claude", the word rules in 6.3.
 - App: `Suggestion.Kind.agent`, `EntrySource.agent`, the `sourceText` field and its iCloud schema deploy, text cleaning, collect, ack, resolve outbox, summary push with `time_zone` and `current_tax_year`, device-side day and year rules, source tag, per-agent bulk dismiss, connections list.
 - Acceptance:
   1. From Claude and from ChatGPT, once with an account signed in by Google and once by Apple on the web step. The Apple run uses an account **created in the app**, and the web sign-in must land on that same account (same `sub`, which shows the Services ID grouping works). The Apple callback works in Safari and Chrome with the cross-site post. In each run: `log_activity` returns `waiting`; the item appears in the Inbox tagged with the right source and the time sent; totals do not change until Confirm.
@@ -806,7 +879,13 @@ Order inside the phase: 1a Google end to end (7 to 9 days), then 1b Apple on the
   3. **Retry.** The same call sent three times, with a key and without, creates one item.
   4. **Offline.** An item sent while every device is offline for a simulated 5 days is collected on next launch, once.
   5. **Dismiss sync.** Dismiss on device A; after device B's next fetch the item is gone there too.
-  6. **Spouse.** `person: "spouse"` lands as Spouse; with spouse tracking off the tool returns `spouse_off`; `check_hours` shows two people with separate REPS hours.
+  6. **Spouse and relative person.**
+     - On a connection made with "My spouse", a call for "I fixed the sink" with no `person` lands as **Spouse**, and the reply says it was logged for "you".
+     - On that connection `person: "other"` lands as Self. On a "Me" connection `other` lands as Spouse.
+     - The duplicate guard uses the resolved person: the same text sent with no `person` and with `me` is one item; sent with `other` it is a second item.
+     - Changing the default in Settings changes later items only.
+     - With spouse tracking off: `other` on a Me connection returns `spouse_off`, and so does a call with no `person` on a "My spouse" connection.
+     - `check_hours` on a spouse connection reports the spouse's REPS hours under `me`, with the two people still separate.
   7. **Engine match.** For fixture accounts, `check_hours` equals the app's engine output to 0.01 hours and on every flag. The fixtures cover:
      - exactly 750, 500 and 100 hours (each flag false) and just over (true);
      - over 100 hours with the other-person answer `null`, `true` and `false` (`meets_100` true only for `true`);
@@ -821,26 +900,35 @@ Order inside the phase: 1a Google end to end (7 to 9 days), then 1b Apple on the
   13. Tool descriptions and messages pass the retired-word check from `standard_lint.py`'s list.
   14. The App Review demo path puts one sample item in the demo account's Inbox with no agent involved.
 
-### Phase 3: hardening and release (5 to 6 days)
+  15. **Notification Confirm and lock screen.** On a locked device, the notification shows only the fixed text, with previews on and with previews hidden (screenshots of both). Expanded and unlocked, it shows the fields. Expanded while locked with previews set to Always, it still shows only the fixed text. The App Group holds one copy per notified item, each with complete file protection, and none after the item resolves; the Inbox file is not in the App Group. Confirm asks for unlock, then writes one record with the agent source fields without opening the app, and totals rise once. An incomplete item shows Review, not Confirm. With the app force-quit, the plain visible push still arrives. No push payload or notification body contains item text (checked in the server payload and the notification request).
+  16. **Expiry.** With the clock moved to day 53 the row shows the warning and one notification is posted; at day 60 the item is gone from the server (text null) and from both devices' Inboxes.
+  17. **Personal key.** With the flag on, a key made on `/account` logs an item that arrives tagged with its label; the page shows its last-used date; the key gets `403` on hours and `401` on `/mcp`; a revoked or expired key gets `401`. With the flag off, the web row is absent and the endpoints refuse. The app binary has no personal-key screen or string.
+  18. **Words.** A grep of the String Catalog entries for this feature finds no "connector", "MCP", "server" or "token", and no screen shows the raw link.
+  19. **Shared intake.** The shared intake function exists and has at least one call site (the agent path). Log time v2 adopting it is that track's own acceptance, not this one's.
 
+### Phase 3: hardening, directory listings and release (9 to 12 days)
+
+- **Directory listings.** Order on the day phase 2 passes on TestFlight: (1) deploy production, (2) run the production smoke test, (3) only then file. Reviewers connect to production, so nothing is filed against a server that has not passed. Submit to the Claude directory and to ChatGPT's Apps SDK review with the 5.7 checklist (listing copy, icon, privacy and support links, reviewer test account on the demo path), then answer review questions. Each assistant's row in the app is switched on by its flag when its listing goes live. Add-by-link stays tester-only.
 - Security audit, load and limit tests, alert thresholds on the token endpoint tuned from staging, backup setting, privacy label, manifest, review notes with the demo account and demo path, privacy policy update, production deploy.
 - Acceptance:
   1. `security-auditor` reports no high findings open.
   2. The privacy policy page shows the 7.1 table, the deletion steps and the confirmed backup retention (link in the hand-off).
   3. A forced outage of the token endpoint on staging raises an alert within 5 minutes [design choice].
   4. Production smoke test: connect from Claude and ChatGPT, log, confirm, check hours, disconnect, delete account.
-  5. Brian signs off the release (public and irreversible tier).
+  5. Both directory submissions are filed after acceptance 4 passes on production, on TestFlight-pass day or the next working day, with their submission IDs or confirmation pages linked in the hand-off. Approval timing is outside our control, so the acceptance is "filed and answered", and each assistant's flag is turned on only after its listing is seen live.
+  6. Brian signs off the release and each directory submission (public and irreversible tier).
 
 ### Phase 4: later (not sized here)
 
 - **Other-work hours per person and per year** (optional). It would let `more_than_half` be reported for both people and for last year. It needs a tax-profile model change and an iCloud migration, so it is its own piece of work.
-- Directory listings (D8); Google Calendar scope; Gmail scope with its Google review; Android; a spouse's own account.
+- Email-in (send an activity by email), only if users ask for it. Making the personal key a public feature, if wanted.
+- Google Calendar scope; Gmail scope with its Google review; Android; a spouse's own account.
 
 ---
 
 ## 10. Decisions for Brian
 
-All eight are decided by Brian as of 2026-12-12. D4 keeps its phase 0 condition. Independent verdict on the spec: PASS WITH FIXES (fixes folded into this draft). The reviewer's notes on single decisions are quoted where they changed one (D1 cost, D4 gate).
+All are decided by Brian as of 2026-12-12 (D8 was reversed the same day; D9 to D12 were added). D4 keeps its phase 0 condition. Independent verdict on the spec: PASS WITH FIXES (fixes folded into this draft). The reviewer's notes on single decisions are quoted where they changed one (D1 cost, D4 gate).
 
 ### D1. Guideline 4.8: second login. DECIDED 2026-12-12: option B, "Google, then Apple"
 
@@ -898,16 +986,31 @@ Brian's decision: Google sign-in is built first, and Sign in with Apple follows 
 | B. Pro only | Clear upgrade reason and fewer accounts to host. Needs a purchase check on the server (RevenueCat webhook) and cuts reach. |
 | C. Logging free, reading hours is Pro | A middle path. Two code paths and a confusing message inside an agent chat. |
 
-### D8. Directory listing. DECIDED 2026-12-12: option A
+### D8. Directory listing. REVERSED 2026-12-12: option B, apply to both directories on TestFlight-pass day
 
-| Option | Trade-off |
+Brian first approved option A, then reversed it the same day after the product review showed how few ChatGPT users can add a link (Q3).
+
+| Option | Outcome |
 |---|---|
-| **A. Launch as a connector users add by URL; apply to the directories after a month of real use (decided 2026-12-12)** | Ships sooner; no review dependency on Anthropic or OpenAI. Users must paste a URL, and their plan must allow custom connectors (Q3). |
-| B. Submit to Claude's and ChatGPT's directories at launch | One-tap install and discovery. Two more reviews with their own rules, not researched here. |
+| A. Launch as add-by-link, apply to the directories after a month | Not chosen. Add-by-link is now for testers only and is never promoted publicly. |
+| **B. Submit to Claude's and ChatGPT's directories the day the connector passes on TestFlight (decided 2026-12-12)** | One-tap install and reach on consumer plans. Two outside reviews with their own rules and timing (5.7, R13). The work is in phase 3. |
+
+### D9 to D12. Further decisions by Brian, 2026-12-12 (recorded, not open)
+
+| # | Decision | Where it lands |
+|---|---|---|
+| D9 | **Spouse.** The Allow page asks once "Whose hours will this assistant log? Me / My spouse." The answer is the connection's default person. To the agent that person is `me`; it sends `other` only when the user names the other person. The user can change the person on the confirm sheet. | 4.2, 5.1, 5.3, 6.4, R2 |
+| D10 | **Muse.** A private personal key: a per-account token, made and revoked on the `/account` web page (not in the app), that can only log an activity and see what is waiting, through a small REST endpoint. Brian's own use; not a public feature in phase 2. Email-in waits until users ask. | 5.6, 4.2, 4.3, 6.4 |
+| D11 | **Order.** Log time v2 (with a "Log time" App Intent and a share-sheet extension) runs at full speed in parallel as a separate track. The connector reuses the same parser and Inbox path. | 6.7, R15 |
+| D12 | **Review items accepted:** Confirm on the notification; a warning before the 60-day expiry; no "connector", "MCP" or raw link in the app, with the link behind "Copy link for Claude"; one trust line: "The AI company sees your chat, including the hours Dormer shows it." Lock-screen notifications show fixed text only. | 6.2, 6.3, 6.4, 5.1, 7.2 |
 
 ---
 
 ## Sources read on 2026-12-12
+
+Reported by the independent product review on 2026-12-12 and not re-read by the architect: https://help.openai.com/en/articles/12584461 (ChatGPT plans), https://support.claude.com/en/articles/11175166-custom-connectors (Claude plans), https://support.claude.com/en/articles/11176164 (Claude mobile install), https://claude.com/docs/connectors/building/submission (Claude directory submission).
+
+Read by the architect:
 
 - MCP authorization, version 2026-07-28: https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization
 - MCP client registration: https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration
@@ -916,4 +1019,4 @@ Brian's decision: Google sign-in is built first, and Sign in with Apple follows 
 - App Store Review Guidelines (4.8, 5.1.1(v), 5.1.2(i)): https://developer.apple.com/app-store/review/guidelines/
 - Google OAuth brand verification: https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification
 
-Not re-checked today, so treat as unverified: Google Sign-In iOS setup and backend ID-token checks; Apple's privacy-label data-type definitions; Railway pricing; the MCP TypeScript SDK's current auth features; which agent plans allow custom connectors; Gmail and Calendar scope review rules.
+Not re-checked today, so treat as unverified: Google Sign-In iOS setup and backend ID-token checks; Apple's privacy-label data-type definitions; Railway pricing; the MCP TypeScript SDK's current auth features; the full directory submission checklists and how ChatGPT test access is obtained; Gmail and Calendar scope review rules.
