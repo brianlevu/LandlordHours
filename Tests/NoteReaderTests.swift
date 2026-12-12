@@ -76,6 +76,20 @@ final class NoteDateTests: XCTestCase {
         XCTAssertNil(resolve("sat with the tenant"), "\"sat\" is a verb, not Saturday")
         XCTAssertNil(resolve("fixed the sink"))
     }
+
+    /// A day ahead blocks only its own phrase: a past day elsewhere in the note still resolves.
+    func testDayAheadBlocksOnlyItsOwnPhrase() {
+        XCTAssertEqual(resolve("fixed the gutter yesterday, the tenant moves in next week"), day(19))
+        XCTAssertEqual(resolve("2 hours Monday, inspection next Friday"), day(19))
+        XCTAssertEqual(resolve("showing tomorrow, did the books this morning"), day(20))
+        XCTAssertEqual(resolve("Oct 3 inspection, follow up this coming Friday"), day(3))
+        for text in ["next Tuesday", "next tuesday clean the gutters", "tomorrow", "tmrw at 9", "next week",
+                     "this coming friday", "upcoming saturday", "coming weekend"] {
+            XCTAssertNil(resolve(text), text)
+        }
+        XCTAssertTrue(NoteDateResolver.pointsAhead(" inspection next friday "))
+        XCTAssertFalse(NoteDateResolver.pointsAhead(" fixed it last friday "))
+    }
 }
 
 final class NoteRulesTests: XCTestCase {

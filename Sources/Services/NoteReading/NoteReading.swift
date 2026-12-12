@@ -347,13 +347,14 @@ enum NoteDateResolver {
     /// The start of the day the text points to, or nil when it doesn't say (or is vague:
     /// "last week", "the other day").
     static func resolve(_ text: String, now: Date, calendar: Calendar) -> Date? {
-        let t = " " + RulesEngine.normalize(text) + " "
+        // A day ahead ("tomorrow", "next Tuesday", "this coming Friday") is never resolved: work
+        // is logged after it happens, and a weekday match below would turn it into a past day. Only
+        // that phrase is blanked out, so a past day elsewhere in the note still counts ("fixed the
+        // gutter yesterday, the tenant moves in next week" is yesterday).
+        let t = Self.withoutDaysAhead(" " + RulesEngine.normalize(text) + " ")
         let today = calendar.startOfDay(for: now)
         func back(_ days: Int) -> Date? { calendar.date(byAdding: .day, value: -days, to: today) }
 
-        // A day ahead ("tomorrow", "next Tuesday", "this coming Friday") is never resolved: work
-        // is logged after it happens, and a weekday match below would turn it into a past day.
-        if Self.pointsAhead(t) { return nil }
         if t.contains(" day before yesterday ") { return back(2) }
         if t.contains(" yesterday ") || t.contains(" yday ") || t.contains(" last night ") { return back(1) }
         if let g = match(#" (\d{1,2}|two|three|four|five|six) days ago "#, t), let raw = g[1] {
@@ -402,11 +403,19 @@ enum NoteDateResolver {
         return nil
     }
 
+    /// The phrase naming a day still to come: "tomorrow", "next Friday", "this coming week".
+    static let daysAheadPattern = #" (?:tomorrow|tmrw|(?:next|this coming|coming|upcoming) (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|week|weekend|month)s?)(?= )"#
+
     /// The note names a day still to come. `t` is the normalized text padded with spaces.
     static func pointsAhead(_ t: String) -> Bool {
-        if t.contains(" tomorrow ") || t.contains(" tmrw ") { return true }
-        let days = "(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|week|weekend|month)"
-        return match(" (?:next|this coming|coming|upcoming) \(days)s? ", t) != nil
+        match(daysAheadPattern, t) != nil
+    }
+
+    /// `t` (normalized, padded with spaces) with every day-ahead phrase replaced by a space, so it
+    /// can't be read as a date and doesn't hide a past date elsewhere in the note.
+    static func withoutDaysAhead(_ t: String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: daysAheadPattern, options: [.caseInsensitive]) else { return t }
+        return regex.stringByReplacingMatches(in: t, range: NSRange(t.startIndex..., in: t), withTemplate: " ")
     }
 
     private static func pastDate(month: Int, day: Int, today: Date, calendar: Calendar) -> Date? {
