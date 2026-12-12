@@ -35,6 +35,7 @@ struct SuggestionRowView: View {
             meta: InboxFormat.rowMeta(suggestion),
             tag: shownTag,
             hours: hours,
+            hoursMissingInTag: hours == nil && shownTag != nil && limit == .none && badges.needsHours,
             control: confirmed ? .confirmed : .open,
             controlLabel: Self.controlLabel(quick: quick, hours: hours),
             onControl: onControl,
@@ -52,7 +53,6 @@ struct SuggestionRowView: View {
     /// there; a status tag ("Needs hours", "Not sure", "Might be logged") stays.
     private var shownTag: LHTag? {
         let hasStatus = limit != .none || badges.mightAlreadyBeLogged || badges.needsHours || badges.notSure
-            || suggestion.kind.isUserSent
         if typeSize.isAccessibilitySize && !hasStatus { return nil }
         return Self.tag(suggestion, badges: badges, limit: limit, colors: colors)
     }
@@ -75,11 +75,6 @@ struct SuggestionRowView: View {
         case .none:
             break
         }
-        // A user-sent item says where it came from (§6.3): one tag, "From Siri" or "Shared". A
-        // missing value (hours, property, person) is asked for on the confirm sheet.
-        if suggestion.kind.isUserSent {
-            return LHTag(InboxFormat.sourceTagText(suggestion), tone: .informational)
-        }
         // Needs hours, then Not sure, then Might be logged: whether it is rental work at all
         // outranks whether it is already logged.
         if badges.needsHours {
@@ -100,7 +95,6 @@ struct SuggestionRowView: View {
                                    limit: InboxRowLimit = .none) -> String {
         var parts: [String] = [InboxFormat.rowTitle(suggestion, propertyName: propertyName)]
         parts.append(InboxFormat.sourceLine(suggestion, now: now).replacingOccurrences(of: "–", with: " to "))
-        if suggestion.kind.isUserSent { parts.append(InboxFormat.sentTime(suggestion)) }
         if let category = suggestion.proposedCategory { parts.append(category.inboxLabel) }
         if badges.notSure { parts.append(ConfidenceBand.notSureLabel) }
         if badges.mightAlreadyBeLogged {

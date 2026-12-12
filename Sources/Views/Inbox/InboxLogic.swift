@@ -171,7 +171,7 @@ enum InboxFormat {
     /// date). A receipt has no time, so it says "Receipt". Word joiners keep "9–10:30" on one line.
     static func rowMeta(_ suggestion: Suggestion, calendar: Calendar = .current) -> String {
         if suggestion.kind == .receipt { return kindLabel(suggestion.kind) }
-        if suggestion.kind.isUserSent { return sentTime(suggestion, calendar: calendar) }
+        if suggestion.kind.isUserSent { return sentMeta(suggestion, calendar: calendar) }
         return timeRange(start: suggestion.start, end: suggestion.end, calendar: calendar)
             .replacingOccurrences(of: "–", with: "\u{2060}–\u{2060}")
     }
@@ -210,35 +210,45 @@ enum InboxFormat {
     }
 
     // MARK: User-sent items (Siri, share sheet; later an agent)
+    //
+    // Departure from spec §6.3's "one LHTag" (gate ruling, intake-ui-r1): a user-sent row keeps its
+    // category chip like a calendar row, and the source is text in the meta line, so source and
+    // status never share a look. The sender is pluggable: `sourceLabel` (an agent's name, e.g.
+    // "Claude") wins, then the kind's own name ("Siri"). A share with no known host app says so.
 
-    /// Who sent it, for "Sent from …": the source's own label (later "Claude"), else the kind's.
-    static func senderName(_ suggestion: Suggestion) -> String {
+    /// The source's own name ("Claude", a host app), else the kind's ("Siri"); nil for a share
+    /// whose host app is unknown.
+    static func senderName(_ suggestion: Suggestion) -> String? {
         if let label = suggestion.sourceLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty {
             return String(label.prefix(40))
         }
-        switch suggestion.kind {
-        case .share: return String(localized: "inbox.sender.share", defaultValue: "another app", table: "Inbox")
-        default: return kindLabel(suggestion.kind)
+        return suggestion.kind == .share ? nil : kindLabel(suggestion.kind)
+    }
+
+    /// The row's meta line: "From Siri · 3:00", or "From Siri · Oct 16, 3:00" when it was sent on
+    /// another day than the section's (the item's work day). "Shared · 3:00" with no host app.
+    static func sentMeta(_ suggestion: Suggestion, calendar: Calendar = .current) -> String {
+        let clock = clockTime(suggestion.detectedAt, calendar: calendar)
+        let when = calendar.isDate(suggestion.detectedAt, inSameDayAs: suggestion.start)
+            ? clock
+            : "\(formatter("MMM d", calendar: calendar, locale: Locale(identifier: "en_US")).string(from: suggestion.detectedAt)), \(clock)"
+        guard let sender = senderName(suggestion) else {
+            return String(localized: "inbox.row.shared", defaultValue: "Shared · \(when)", table: "Inbox",
+                          comment: "Row meta for text shared from an unknown app, e.g. Shared · 3:00")
         }
+        return String(localized: "inbox.row.from", defaultValue: "From \(sender) · \(when)", table: "Inbox",
+                      comment: "Row meta for an item the user sent, e.g. From Siri · 3:00")
     }
 
-    /// The row's one tag for a user-sent item: "From Siri", "Shared" (later "From Claude").
-    static func sourceTagText(_ suggestion: Suggestion) -> String {
-        if suggestion.kind == .share && suggestion.sourceLabel == nil {
-            return String(localized: "inbox.tag.shared", defaultValue: "Shared", table: "Inbox")
-        }
-        return String(localized: "inbox.tag.from", defaultValue: "From \(senderName(suggestion))", table: "Inbox")
-    }
-
-    /// The row's meta line: "Sent 2:04" (§6.3: the time sent; the day header carries the day).
-    static func sentTime(_ suggestion: Suggestion, calendar: Calendar = .current) -> String {
-        String(localized: "inbox.row.sent", defaultValue: "Sent \(clockTime(suggestion.detectedAt, calendar: calendar))", table: "Inbox")
-    }
-
-    /// The confirm sheet's source line: "Sent from Siri · Dec 12, 2:04 PM".
+    /// The confirm sheet's one source line: "From Siri · Oct 16, 3:00 PM", or "Shared from another
+    /// app · Oct 16, 3:00 PM". Shown with `Text(verbatim:)`: a later label is outside text.
     static func sentFromLine(_ suggestion: Suggestion, calendar: Calendar = .current) -> String {
         let when = formatter("MMM d, h:mm a", calendar: calendar, locale: Locale(identifier: "en_US")).string(from: suggestion.detectedAt)
-        return String(localized: "confirm.sentFrom", defaultValue: "Sent from \(senderName(suggestion)) · \(when)", table: "Inbox")
+        guard let sender = senderName(suggestion) else {
+            return String(localized: "confirm.sharedFrom", defaultValue: "Shared from another app · \(when)", table: "Inbox")
+        }
+        return String(localized: "confirm.from", defaultValue: "From \(sender) · \(when)", table: "Inbox",
+                      comment: "Confirm sheet source line, e.g. From Siri · Oct 16, 3:00 PM")
     }
 
     /// "Today", "Yesterday", "Tue" (this week), "Oct 3".
@@ -266,7 +276,7 @@ enum InboxFormat {
     static func sourceLine(_ suggestion: Suggestion, now: Date, calendar: Calendar = .current) -> String {
         let when = day(suggestion.start, now: now, calendar: calendar)
         if suggestion.kind == .receipt { return "\(kindLabel(suggestion.kind)) · \(when)" }
-        if suggestion.kind.isUserSent { return "\(kindLabel(suggestion.kind)) · \(when)" }
+        if suggestion.kind.isUserSent { return "\(sentMeta(suggestion, calendar: calendar)) · \(when)" }
         return "\(kindLabel(suggestion.kind)) · \(when) \(timeRange(start: suggestion.start, end: suggestion.end, calendar: calendar))"
     }
 

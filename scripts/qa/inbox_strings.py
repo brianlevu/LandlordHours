@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Builds / checks Sources/Resources/Strings/Inbox.xcstrings from the Inbox package's Swift.
 
-Every `String(localized: "key", defaultValue: "…", table: "Inbox")` in Sources/Views/Inbox/*.swift is
-a key. Interpolations need a format specifier in the catalog (Swift emits %lld for Int, %@ for
+Every `String(localized: "key", defaultValue: "…", table: "Inbox")` in Sources/Views/Inbox/*.swift (and
+the intent replies in Sources/App/LandlordHoursAppIntents.swift) is a key. Interpolations need a format specifier in the catalog (Swift emits %lld for Int, %@ for
 String); SPEC maps the keys that interpolate. `--write` rewrites the catalog, the default checks it.
 """
 import json, re, sys, pathlib
@@ -26,11 +26,18 @@ SPEC = {
     "confirm.schedule": "Your calendar had this from %@ to %@. Change it if the work ran long or short.",
     "confirm.log.hours": "Log %@",
     "confirm.missing": "Add %@ to log this.",
+    "confirm.missing.andPerson": "%@ %@",
+    "inbox.row.from": "From %@ · %@",
+    "inbox.row.shared": "Shared · %@",
+    "confirm.from": "From %@ · %@",
+    "confirm.sharedFrom": "Shared from another app · %@",
 }
 
 pat = re.compile(r'String\(localized:\s*"([^"]+)",\s*defaultValue:\s*"((?:[^"\\]|\\.|\\\([^)]*\))*)",\s*table:\s*"Inbox"(?:,\s*comment:\s*"((?:[^"\\]|\\.)*)")?')
+# Inbox-table strings that live outside the package: the Log rental work intent's replies.
+extra_sources = [root / "Sources/App/LandlordHoursAppIntents.swift"]
 found = {}
-for f in sorted(src.glob("*.swift")):
+for f in sorted(src.glob("*.swift")) + extra_sources:
     for m in pat.finditer(f.read_text()):
         key, default, comment = m.group(1), m.group(2), m.group(3)
         default = default.replace('\\u{201C}', '“').replace('\\u{201D}', '”')

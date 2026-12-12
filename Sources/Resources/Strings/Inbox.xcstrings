@@ -441,6 +441,18 @@
         }
       }
     },
+    "confirm.from": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From %@ · %@"
+          }
+        }
+      },
+      "comment": "Confirm sheet source line, e.g. From Siri · Oct 16, 3:00 PM"
+    },
     "confirm.hours.a11y": {
       "extractionState": "manual",
       "localizations": {
@@ -546,7 +558,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ %2$@"
+            "value": "%@ %@"
           }
         }
       },
@@ -750,17 +762,16 @@
         }
       }
     },
-    "confirm.sentFrom": {
+    "confirm.sharedFrom": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sent from %1$@ · %2$@"
+            "value": "Shared from another app · %@"
           }
         }
-      },
-      "comment": "Confirm sheet source line, e.g. Sent from Siri · Dec 12, 2:04 PM"
+      }
     },
     "confirm.spouse": {
       "extractionState": "manual",
@@ -1173,6 +1184,18 @@
         }
       }
     },
+    "inbox.row.from": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From %@ · %@"
+          }
+        }
+      },
+      "comment": "Row meta for an item the user sent, e.g. From Siri · 3:00"
+    },
     "inbox.row.hint": {
       "extractionState": "manual",
       "localizations": {
@@ -1206,17 +1229,17 @@
         }
       }
     },
-    "inbox.row.sent": {
+    "inbox.row.shared": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sent %@"
+            "value": "Shared · %@"
           }
         }
       },
-      "comment": "Inbox row meta line: the time the item was sent, e.g. Sent 2:04"
+      "comment": "Row meta for text shared from an unknown app, e.g. Shared · 3:00"
     },
     "inbox.row.title": {
       "extractionState": "manual",
@@ -1241,18 +1264,6 @@
         }
       }
     },
-    "inbox.sender.share": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "another app"
-          }
-        }
-      },
-      "comment": "Who sent a shared item, as in: Sent from another app"
-    },
     "inbox.swipe.confirm": {
       "extractionState": "manual",
       "localizations": {
@@ -1274,18 +1285,6 @@
           }
         }
       }
-    },
-    "inbox.tag.from": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "From %@"
-          }
-        }
-      },
-      "comment": "Source tag on an Inbox row, e.g. From Siri"
     },
     "inbox.tag.mightBeLogged": {
       "extractionState": "manual",
@@ -1327,17 +1326,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not sure"
-          }
-        }
-      }
-    },
-    "inbox.tag.shared": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shared"
           }
         }
       }
@@ -1450,8 +1438,7 @@
             "value": "It’s waiting in your Inbox. It counts after you confirm it."
           }
         }
-      },
-      "comment": "Siri reply after Log rental work"
+      }
     },
     "intent.logWork.duplicate": {
       "extractionState": "manual",

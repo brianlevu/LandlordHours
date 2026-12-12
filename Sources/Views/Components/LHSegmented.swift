@@ -25,7 +25,9 @@ struct LHSegmented<Value: Hashable>: View {
     }
 
     let options: [Option]
-    @Binding var selection: Value
+    /// Nil: no segment is selected yet (a choice the user must make, e.g. who did a spouse item when
+    /// spouse hours are off). No thumb is drawn until they pick.
+    @Binding var selection: Value?
     var accessibilityLabel: String? = nil
 
     @Namespace private var thumb
@@ -37,9 +39,16 @@ struct LHSegmented<Value: Hashable>: View {
     static var minSegmentWidth: CGFloat { 64 }
 
     init(_ options: [Option], selection: Binding<Value>, accessibilityLabel: String? = nil) {
+        self.init(options, optionalSelection: Binding(get: { selection.wrappedValue },
+                                                      set: { if let value = $0 { selection.wrappedValue = value } }),
+                  accessibilityLabel: accessibilityLabel)
+    }
+
+    /// A picker that may start with nothing selected.
+    init(_ options: [Option], optionalSelection: Binding<Value?>, accessibilityLabel: String? = nil) {
         precondition((2...3).contains(options.count), "LHSegmented takes 2–3 segments; use LHRow.Value for more")
         self.options = options
-        self._selection = selection
+        self._selection = optionalSelection
         self.accessibilityLabel = accessibilityLabel
     }
 

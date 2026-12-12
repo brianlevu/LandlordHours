@@ -24,10 +24,9 @@ struct SuggestionConfirmSheet: View {
     @State private var hours: Double
     @State private var propertyId: UUID?
     @State private var category: ActivityCategory?
-    @State private var participant: Participant = .selfParticipant
-    /// The user tapped Me / Spouse. Until then a spouse item with spouse hours off sends no
-    /// person, so it can't be logged (and is never logged as Me on its own).
-    @State private var participantPicked = false
+    /// Nil until the user picks, for a spouse item with spouse hours off: neither Me nor Spouse is
+    /// shown selected, no person is sent and it can't be logged (never logged as Me on its own).
+    @State private var participant: Participant?
     @State private var notes: String
     @State private var showMuteOptions = false
     /// The free plan is full and this item is at a new rental.
@@ -47,7 +46,8 @@ struct SuggestionConfirmSheet: View {
         _hours = State(initialValue: max(0, proposed))
         _propertyId = State(initialValue: suggestion.proposedPropertyId)
         _category = State(initialValue: suggestion.proposedCategory)
-        _participant = State(initialValue: suggestion.proposedParticipant ?? .selfParticipant)
+        let proposedPerson = suggestion.proposedParticipant ?? .selfParticipant
+        _participant = State(initialValue: model.showsSpousePicker || proposedPerson != .spouse ? proposedPerson : nil)
         _notes = State(initialValue: suggestion.kind == .calendar ? suggestion.title : "")
     }
 
@@ -60,7 +60,7 @@ struct SuggestionConfirmSheet: View {
             propertyId: propertyId,
             category: category,
             hours: hours > 0 ? hours : nil,
-            participant: !showsWho ? .selfParticipant : (model.showsSpousePicker || participantPicked ? participant : nil),
+            participant: !showsWho ? .selfParticipant : participant,
             // Unchanged calendar notes stay nil so the entry keeps 1.x's title match.
             notes: trimmed == defaultNotes ? nil : trimmed
         )
@@ -79,6 +79,9 @@ struct SuggestionConfirmSheet: View {
     private var ax: Bool { dynamicTypeSize.isAccessibilitySize }
     /// 0 at rest, 1 once the content has scrolled under the header.
     @State private var topFade: CGFloat = 0
+    /// How far the content has scrolled. At AX the header leaves with the content, so the mask's
+    /// hidden band shrinks with it (a fixed band left ~450pt blank above the rows at AX3).
+    @State private var scrolledBy: CGFloat = 0
     /// The pinned header's height (the scroll view runs under it).
     @State private var headerInset: CGFloat = 0
 
@@ -88,7 +91,8 @@ struct SuggestionConfirmSheet: View {
                 // At accessibility sizes the free plan's previewing line leads the scroll; the
                 // unlock stays pinned and the back-out scrolls after the content (§1.20 AX policy).
                 if ax && atLimit { limitExplanation }
-                if suggestion.kind.isUserSent { sentFromLine }
+                // The user's own sentence, whole, when the title's line cap cut it.
+                if suggestion.kind.isUserSent { ConfirmFullSentence(text: suggestion.title) }
                 notice
                 hoursBlock
                 valueRows
@@ -110,11 +114,12 @@ struct SuggestionConfirmSheet: View {
         // at the header's bottom edge; its fade is 0 at rest, so the first block is never dimmed.
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
             topFade = min(max(offset / 12, 0), 1)
+            scrolledBy = max(0, offset)
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { headerInset = $0 }
         .mask {
             VStack(spacing: 0) {
-                Color.clear.frame(height: headerInset)
+                Color.clear.frame(height: ax ? max(0, headerInset - scrolledBy) : headerInset)
                 LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
                     .frame(height: 28 * topFade)
                 Color.black
@@ -124,9 +129,11 @@ struct SuggestionConfirmSheet: View {
         // Screen anatomy: a sheet about one item, led by its 56pt tool (§H.5). The scaffold pins the
         // header below AX and scrolls it away at AX sizes, so the field and the primary keep the room.
         .lhSheetScreen(InboxFormat.rowTitle(suggestion, propertyName: propertyName),
-                       subtitle: String(localized: "confirm.subtitle", defaultValue: "\(InboxFormat.kindLabel(suggestion.kind)) · \(InboxFormat.longDay(suggestion.start))", table: "Inbox"),
+                       subtitle: subtitle,
                        style: .detail,
                        leading: AnyView(CategoryToolTile(category: category, size: 56)),
+                       // The user's own sentence may take a third line below AX (AX never caps it).
+                       titleLines: suggestion.kind.isUserSent ? 3 : 2,
                        onClose: { dismiss() },
                        background: colors.backgroundSecondary)
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
@@ -253,13 +260,12 @@ struct SuggestionConfirmSheet: View {
         }
     }
 
-    /// "Sent from Siri · Dec 12, 2:04 PM" (§6.3). Verbatim: a later source label is outside text.
-    private var sentFromLine: some View {
-        Text(verbatim: InboxFormat.sentFromLine(suggestion))
-            .font(.footnote)
-            .foregroundStyle(colors.textSecondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityIdentifier("confirm.sentFrom")
+    /// "Calendar · Thu, Oct 22". A user-sent item has one source line instead: "From Siri · Oct 16,
+    /// 3:00 PM" (the Date row carries the work day). The header shows a `String` verbatim, so a later
+    /// agent's label is never looked up as a key.
+    private var subtitle: String {
+        if suggestion.kind.isUserSent { return InboxFormat.sentFromLine(suggestion) }
+        return String(localized: "confirm.subtitle", defaultValue: "\(InboxFormat.kindLabel(suggestion.kind)) · \(InboxFormat.longDay(suggestion.start))", table: "Inbox")
     }
 
     private var whoBlock: some View {
@@ -269,10 +275,9 @@ struct SuggestionConfirmSheet: View {
                 .foregroundStyle(colors.textSecondary)
             LHSegmented(
                 [.init(Participant.selfParticipant, confirmText(.me)), .init(Participant.spouse, confirmText(.spouse))],
-                selection: $participant,
+                optionalSelection: $participant,
                 accessibilityLabel: confirmText(.who)
             )
-            .onChange(of: participant) { _, _ in participantPicked = true }
             .accessibilityIdentifier("confirm.who")
         }
     }
@@ -280,14 +285,16 @@ struct SuggestionConfirmSheet: View {
     // MARK: Footer
 
     /// Pinned at every size. Below AX: the previewing line or the missing reason, the one tertiary,
-    /// then the primary. At AX: the primary alone, with the §1.20 fade above it.
+    /// then the primary. At AX: the one reason line (when the primary is off) and the primary, with
+    /// the §1.20 fade above them; a disabled button never sits alone without its reason.
     @ViewBuilder private var footer: some View {
         VStack(spacing: 4) {
             if atLimit {
                 if !ax { limitExplanation; keepButton }
                 unlockButton
             } else {
-                if !ax { missingLine; notWorkSheetButton }
+                missingLine
+                if !ax { notWorkSheetButton }
                 logButton
             }
         }
@@ -320,7 +327,6 @@ struct SuggestionConfirmSheet: View {
             if atLimit {
                 keepButton
             } else {
-                missingLine
                 notWorkSheetButton
             }
         }
@@ -429,6 +435,28 @@ struct SuggestionConfirmSheet: View {
     private func mute(_ rule: CaptureMuteRule) {
         model.mute(suggestion, rule: rule)
         dismiss()
+    }
+}
+
+// MARK: - The user's sentence
+
+/// A user-sent item's own words, shown whole in the body only when the header's line cap cut the
+/// title (`\.lhSheetTitleCut`), so the sentence is always readable somewhere on the sheet.
+private struct ConfirmFullSentence: View {
+    let text: String
+    @Environment(\.lhSheetTitleCut) private var titleCut
+    @Environment(\.colorScheme) private var colorScheme
+    private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
+
+    var body: some View {
+        if titleCut {
+            // Verbatim: outside text, never looked up as a key.
+            Text(verbatim: text)
+                .font(.body)
+                .foregroundStyle(colors.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("confirm.fullText")
+        }
     }
 }
 

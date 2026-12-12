@@ -48,8 +48,12 @@ extension LHRow {
         var meta: String? = nil
         /// At most one tag (category or a status tag that replaces it).
         var tag: LHTag? = nil
-        /// Hours, nil when unknown (shows "—").
+        /// Hours, nil when unknown (shows "—"; at AX sizes the words "No hours", since a dash on its
+        /// own line reads as a stray hairline).
         var hours: Double?
+        /// The row's tag already says the hours are missing ("Needs hours"): at AX sizes the hours
+        /// line is left out instead of repeating it.
+        var hoursMissingInTag = false
         var control: Control = .open
         /// "Confirm 2 hours" / "Review and confirm".
         var controlLabel: String
@@ -67,13 +71,14 @@ extension LHRow {
         private var tapPad: CGFloat { max(0, (LHMetrics.minTap - circle) / 2) }
 
         init(title: String, sourceSymbol: String? = nil, meta: String? = nil, tag: LHTag? = nil, hours: Double?,
-             control: Control = .open, controlLabel: String, onControl: @escaping () -> Void,
+             hoursMissingInTag: Bool = false, control: Control = .open, controlLabel: String, onControl: @escaping () -> Void,
              onOpen: (() -> Void)? = nil, identifier: String? = nil) {
             self.title = title
             self.sourceSymbol = sourceSymbol
             self.meta = meta
             self.tag = tag
             self.hours = hours
+            self.hoursMissingInTag = hoursMissingInTag
             self.control = control
             self.controlLabel = controlLabel
             self.onControl = onControl
@@ -90,7 +95,7 @@ extension LHRow {
                         .foregroundStyle(colors.textPrimary)
                         .lineLimit(ax ? nil : 2)
                     metaLine
-                    if ax { hoursText }
+                    if ax && !(hours == nil && hoursMissingInTag) { hoursText }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !ax { hoursText.padding(.top, 2) }
@@ -147,7 +152,9 @@ extension LHRow {
         }
 
         private var hoursText: some View {
-            Text(LHFormat.hours(hours))
+            Text(ax && hours == nil
+                 ? String(localized: "row.noHours", defaultValue: "No hours", table: "Foundations")
+                 : LHFormat.hours(hours))
                 .font(.subheadline.weight(.semibold))
                 .fontDesign(.rounded)
                 .monospacedDigit()

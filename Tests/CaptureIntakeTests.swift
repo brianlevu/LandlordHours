@@ -1,4 +1,5 @@
 import XCTest
+import UniformTypeIdentifiers
 import CloudKit
 @testable import LandlordHours
 
@@ -346,18 +347,26 @@ final class CaptureIntakeTests: IntakeTestCase {
     func testInboxRowAndConfirmLineNameTheSource() async throws {
         let store = makeStore()
         let siri = try unwrapped(await makeIntake(store: store).intake(request("2 hours at Oak St", at: date(2026, 12, 12, 14))))
-        XCTAssertEqual(InboxFormat.sourceTagText(siri), "From Siri")
         XCTAssertEqual(InboxFormat.rowTitle(siri, propertyName: "Oak St"), "2 hours at Oak St")
-        XCTAssertTrue(InboxFormat.sentFromLine(siri, calendar: calendar).hasPrefix("Sent from Siri · Dec 12, 2:00"))
+        // Source is meta-line text, not a tag; the row keeps its category chip like a calendar row.
+        XCTAssertEqual(InboxFormat.rowMeta(siri, calendar: calendar), "From Siri · 2:00")
+        XCTAssertEqual(InboxFormat.sentFromLine(siri, calendar: calendar), "From Siri · Dec 12, 2:00 PM")
+        let tag = SuggestionRowView.tag(siri, badges: SuggestionBadges(notSure: false, mightAlreadyBeLogged: false, needsHours: false),
+                                        limit: .none, colors: AdaptiveColors(colorScheme: .light))
+        XCTAssertEqual(tag?.text, siri.proposedCategory?.inboxLabel)
+        // Sent on another day than the work day: the row names the send day too.
+        let late = try unwrapped(await makeIntake(store: store)
+            .intake(request("2 hours at Oak St yesterday", at: date(2026, 12, 12, 9).addingTimeInterval(300))))
+        XCTAssertEqual(InboxFormat.rowMeta(late, calendar: calendar), "From Siri · Dec 12, 9:05")
         let shared = try unwrapped(await makeIntake(store: store)
-            .intake(request("1 hour at Oak St", source: .shareSheet(appBundleId: nil))))
-        XCTAssertEqual(InboxFormat.sourceTagText(shared), "Shared")
-        XCTAssertTrue(InboxFormat.sentFromLine(shared, calendar: calendar).hasPrefix("Sent from another app · "))
-        // A source with its own label (the connector's agent) shows it.
+            .intake(request("1 hour at Oak St", source: .shareSheet(appBundleId: nil), at: date(2026, 12, 12, 15))))
+        XCTAssertEqual(InboxFormat.rowMeta(shared, calendar: calendar), "Shared · 3:00")
+        XCTAssertEqual(InboxFormat.sentFromLine(shared, calendar: calendar), "Shared from another app · Dec 12, 3:00 PM")
+        // A source with its own label (the connector's agent, a known host app) shows it.
         var labelled = shared
         labelled.sourceLabel = "Claude"
-        XCTAssertEqual(InboxFormat.sourceTagText(labelled), "From Claude")
-        XCTAssertTrue(InboxFormat.sentFromLine(labelled, calendar: calendar).hasPrefix("Sent from Claude · "))
+        XCTAssertEqual(InboxFormat.rowMeta(labelled, calendar: calendar), "From Claude · 3:00")
+        XCTAssertEqual(InboxFormat.sentFromLine(labelled, calendar: calendar), "From Claude · Dec 12, 3:00 PM")
     }
 }
 
@@ -443,16 +452,22 @@ final class IntakeOutboxDrainTests: IntakeTestCase {
     private var outbox: AppGroupDropBox { IntakeOutbox.box(in: container) }
 
     @discardableResult
-    private func share(_ text: String, id: UUID = UUID()) throws -> (UUID, URL) {
-        let url = try outbox.drop(PendingIntake(text: IntakeText.clean(text), source: PendingIntake.shareSource, receivedAt: now),
-                                  profileId: nil, id: id, now: now)
+    private func share(_ text: String, id: UUID = UUID(), at: Date? = nil) throws -> (UUID, URL) {
+        let when = at ?? now!
+        let url = try outbox.drop(PendingIntake(text: IntakeText.clean(text), source: PendingIntake.shareSource, receivedAt: when),
+                                  profileId: nil, id: id, now: when)
         return (id, url)
+    }
+
+    private func drainer(_ store: SuggestionStore?) -> IntakeOutboxDrainer {
+        let fixedNow = now!
+        return IntakeOutboxDrainer(outbox: outbox, intake: makeIntake(store: store), now: { fixedNow })
     }
 
     func testDrainIngestsThenDeletesTheFile() async throws {
         let store = makeStore()
         let (id, url) = try share("2 hours fixing the gutter at Oak St yesterday")
-        let result = await IntakeOutboxDrainer(outbox: outbox, intake: makeIntake(store: store)).drain()
+        let result = await drainer(store).drain()
         XCTAssertEqual(result.added, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         XCTAssertTrue(outbox.pendingFiles().isEmpty)
@@ -467,11 +482,11 @@ final class IntakeOutboxDrainTests: IntakeTestCase {
         let store = makeStore()
         let (_, url) = try share("2 hours at Oak St")
         let saved = try Data(contentsOf: url)
-        let drainer = IntakeOutboxDrainer(outbox: outbox, intake: makeIntake(store: store))
-        _ = await drainer.drain()
+        let once = drainer(store)
+        _ = await once.drain()
         // As if the process died after ingest but before the delete: the file is still there.
         try saved.write(to: url)
-        let again = await drainer.drain()
+        let again = await once.drain()
         XCTAssertEqual(again.added, 0)
         XCTAssertEqual(again.duplicates, 1)
         XCTAssertEqual(store.suggestions.count, 1)
@@ -480,22 +495,24 @@ final class IntakeOutboxDrainTests: IntakeTestCase {
 
     func testNoProfileKeepsTheFileForLater() async throws {
         let (_, url) = try share("2 hours at Oak St")
-        let result = await IntakeOutboxDrainer(outbox: outbox, intake: makeIntake(store: nil)).drain()
+        let result = await drainer(nil).drain()
         XCTAssertEqual(result.waiting, 1)
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
         // A profile appears: it goes in.
         let store = makeStore()
-        let later = await IntakeOutboxDrainer(outbox: outbox, intake: makeIntake(store: store)).drain()
+        let later = await drainer(store).drain()
         XCTAssertEqual(later.added, 1)
         XCTAssertTrue(outbox.pendingFiles().isEmpty)
     }
 
     func testUnreadableAndEmptyFilesAreDiscarded() async throws {
         try FileManager.default.createDirectory(at: outbox.directory, withIntermediateDirectories: true)
-        try Data("not json".utf8).write(to: outbox.directory.appendingPathComponent("0-bad.json"))
+        // Named like a real file (current time), so the age cap doesn't take it first.
+        let millis = Int64(now.timeIntervalSince1970 * 1000)
+        try Data("not json".utf8).write(to: outbox.directory.appendingPathComponent("\(millis)-bad.json"))
         try share("   ")
         let store = makeStore()
-        let result = await IntakeOutboxDrainer(outbox: outbox, intake: makeIntake(store: store)).drain()
+        let result = await drainer(store).drain()
         XCTAssertEqual(result.discarded, 2)
         XCTAssertTrue(outbox.pendingFiles().isEmpty)
         XCTAssertTrue(store.suggestions.isEmpty)
@@ -503,10 +520,100 @@ final class IntakeOutboxDrainTests: IntakeTestCase {
 
     func testSeveralSharesDrainOldestFirst() async throws {
         let store = makeStore()
-        try share("1 hour at Oak St")
-        try share("2 hours at Pine Cabin")
-        let result = await IntakeOutboxDrainer(outbox: outbox, intake: makeIntake(store: store)).drain()
-        XCTAssertEqual(result.added, 2)
-        XCTAssertEqual(store.pending.count, 2)
+        // Written newest first, and the newer one's id sorts first: the order must come from the
+        // time in the file name, not from write order or the id.
+        try share("2 hours at Pine Cabin", id: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!, at: now)
+        try share("1 hour at Oak St", id: UUID(uuidString: "FFFFFFFF-0000-4000-8000-000000000002")!, at: now.addingTimeInterval(-3600))
+        try share("3 hours at Oak St", id: UUID(uuidString: "77777777-0000-4000-8000-000000000003")!, at: now.addingTimeInterval(-60))
+        let result = await drainer(store).drain()
+        XCTAssertEqual(result.added, 3)
+        XCTAssertEqual(store.suggestions.map(\.title), ["1 hour at Oak St", "3 hours at Oak St", "2 hours at Pine Cabin"])
+        XCTAssertEqual(store.suggestions.map(\.detectedAt),
+                       [now.addingTimeInterval(-3600), now.addingTimeInterval(-60), now])
+    }
+
+    func testOutboxCapDeletesTooOldFiles() async throws {
+        let store = makeStore()
+        let (_, old) = try share("1 hour at Oak St", at: now.addingTimeInterval(-61 * 86_400))
+        let (_, edge) = try share("2 hours at Oak St", at: now.addingTimeInterval(-59 * 86_400))
+        let result = await drainer(store).drain()
+        XCTAssertEqual(result.pruned, 1)
+        XCTAssertEqual(result.added, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: edge.path), "drained after ingest")
+        XCTAssertEqual(store.suggestions.map(\.title), ["2 hours at Oak St"])
+    }
+
+    func testOutboxCapKeepsTheNewestFilesOldestPrunedFirst() throws {
+        for i in 0..<(IntakeOutboxDrainer.maxFiles + 5) {
+            try share("\(i % 9 + 1) hours at Oak St", at: now.addingTimeInterval(TimeInterval(-10_000 + i)))
+        }
+        let newestBefore = Array(outbox.pendingFiles().suffix(IntakeOutboxDrainer.maxFiles))
+        let pruned = drainer(nil).prune()
+        XCTAssertEqual(pruned, 5)
+        XCTAssertEqual(outbox.pendingFiles(), newestBefore)
+        // Waiting files (no profile) stay within the cap on the next drain too.
+        XCTAssertEqual(drainer(nil).prune(), 0)
+    }
+}
+
+/// The share extension's write side (`ShareSend`), compiled into the app so it can be tested here.
+final class ShareSendTests: IntakeTestCase {
+    private var outbox: AppGroupDropBox { IntakeOutbox.box(in: baseDir.appendingPathComponent("group", isDirectory: true)) }
+
+    private func item(text: String? = nil, attachments: [NSItemProvider] = []) -> NSExtensionItem {
+        let item = NSExtensionItem()
+        if let text { item.attributedContentText = NSAttributedString(string: text) }
+        item.attachments = attachments
+        return item
+    }
+
+    func testSharedTextPrefersPlainTextAttachmentThenItemText() async {
+        let provider = NSItemProvider(item: "2 hours at Oak St" as NSString, typeIdentifier: UTType.plainText.identifier)
+        let fromAttachment = await ShareSend.sharedText(in: [item(text: "item text", attachments: [provider])])
+        XCTAssertEqual(fromAttachment, "2 hours at Oak St")
+        let fromItem = await ShareSend.sharedText(in: [item(text: "walked the unit")])
+        XCTAssertEqual(fromItem, "walked the unit")
+        let image = NSItemProvider(item: Data([0xFF]) as NSData, typeIdentifier: UTType.png.identifier)
+        let nothing = await ShareSend.sharedText(in: [item(attachments: [image])])
+        XCTAssertNil(nothing)
+    }
+
+    func testTextFromProviderValues() {
+        XCTAssertEqual(ShareSend.text(from: "a"), "a")
+        XCTAssertEqual(ShareSend.text(from: NSAttributedString(string: "b")), "b")
+        XCTAssertEqual(ShareSend.text(from: Data("c".utf8)), "c")
+        XCTAssertNil(ShareSend.text(from: 3))
+        XCTAssertNil(ShareSend.text(from: nil))
+    }
+
+    @MainActor
+    func testSendWritesOneCleanedFile() throws {
+        let raw = "2 hours\u{202E} at\n\nOak St\u{0007}" + String(repeating: "x", count: 2_000)
+        guard case .sent(let text) = ShareSend.send(raw, now: now, outbox: outbox) else { return XCTFail("not sent") }
+        XCTAssertEqual(text.count, IntakeText.maxCharacters)
+        XCTAssertTrue(text.hasPrefix("2 hours at Oak St x"))
+        let files = outbox.pendingFiles()
+        XCTAssertEqual(files.count, 1)
+        let item = try JSONDecoder.captureDecoder.decode(AppGroupDropBox.Item<PendingIntake>.self, from: Data(contentsOf: files[0]))
+        XCTAssertNil(item.profileId)
+        XCTAssertEqual(item.payload, PendingIntake(text: text, source: PendingIntake.shareSource, receivedAt: now, appBundleId: nil))
+    }
+
+    @MainActor
+    func testSendEmptyOrNoOutbox() {
+        XCTAssertEqual(ShareSend.send(nil, now: now, outbox: outbox), .nothingToSend)
+        XCTAssertEqual(ShareSend.send(" \n\u{200E} ", now: now, outbox: outbox), .nothingToSend)
+        XCTAssertEqual(ShareSend.send("2 hours at Oak St", now: now, outbox: nil), .failed)
+        XCTAssertTrue(outbox.pendingFiles().isEmpty)
+    }
+
+    @MainActor
+    func testSendFailsWhenTheFolderCantBeWritten() throws {
+        // A file where the outbox folder should be: the write throws and the sheet says so.
+        try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
+        let blocked = AppGroupDropBox(directory: baseDir.appendingPathComponent("blocked", isDirectory: false))
+        try Data("x".utf8).write(to: blocked.directory)
+        XCTAssertEqual(ShareSend.send("2 hours at Oak St", now: now, outbox: blocked), .failed)
     }
 }
