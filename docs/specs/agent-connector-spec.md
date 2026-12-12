@@ -1,6 +1,6 @@
 # Spec: Dormer agent connector (remote MCP server on Google and Apple sign-in)
 
-Date: 2026-12-12 · Status: draft 6 (product review and its re-review folded in; D1 to D7 decided, D8 reversed, and four more decisions made by Brian on 2026-12-12) · Author: architect agent · Validation: draft 3 reviewed PASS WITH FIXES; draft 5 reviewed PASS WITH FIXES; draft 6 itself is not re-reviewed yet
+Date: 2026-12-12 · Status: draft 7, phase 0 findings folded in, 2026-12-12 (D1 to D7 decided, D8 reversed, D9 to D12 decided by Brian on 2026-12-12; D4 decided by Brian on 2026-12-12: own server, see section 11) · Author: architect agent · Validation: draft 3 reviewed PASS WITH FIXES; draft 5 reviewed PASS WITH FIXES; drafts 6 and 7 are not re-reviewed yet; the phase 0 skeleton and spike claims passed an independent Opus verifier (section 11 item 1)
 
 How to read this spec:
 - **[repo]** = checked in this repo today, with the file named.
@@ -20,10 +20,10 @@ How to read this spec:
 3. Agents call three tools: `log_activity`, `check_hours`, `whats_waiting`.
 4. `log_activity` never writes a record. The server holds the item until the app collects it into the Inbox, tagged "From Claude" with the time. Pushes and lock-screen notifications carry fixed text only, never item details.
 5. Records stay in the user's private iCloud database. The app, not the server, works out the hours. It sends the server a small totals summary for `check_hours`.
-6. Duplicates across devices are prevented by reusing the app's own rule: one stable key per item gives one record ID on every device. One additive iCloud field (`sourceText`) is the only schema change.
+6. Duplicates across devices are prevented by reusing the app's own rule: one stable key per item gives one record ID on every device. One additive iCloud field (`sourceText`, added by Log time v2, 6.7) is the only schema change.
 7. The server keeps: email (which can be an Apple private-relay address), Google or Apple ID, device push tokens, connections, items not yet confirmed, one totals summary. Delete account removes all of it.
 8. Hosting pick: Railway, Node + TypeScript + Express, PostgreSQL. Gmail and Calendar scopes are a later phase and do not block this.
-9. Rough effort: about 38 to 49 agent-days across phases 0 to 3 [estimate], including the directory listings.
+9. Rough effort: about 40 to 52 agent-days across phases 0 to 3 [estimate], including the directory listings and the phase 0 findings (section 11, item 10).
 10. Log time v2 runs in parallel as its own track. The connector reuses its parser and Inbox path (6.7).
 
 ---
@@ -96,7 +96,7 @@ The server never talks to iCloud. The only path from an agent to a record goes t
 
 ### 3.3 App side
 
-- Use Google's official `GoogleSignIn-iOS` Swift package. It needs an iOS OAuth client ID and its reversed-client-ID URL scheme in `Info.plist`. [inferred: standard setup, not re-checked today; reference https://developers.google.com/identity/sign-in/ios/start-integrating]
+- Use Google's official `GoogleSignIn-iOS` Swift package. It needs an iOS OAuth client ID and its reversed-client-ID URL scheme in `Info.plist`. [source: https://developers.google.com/identity/sign-in/ios/start-integrating, read in phase 0]
 - Flow:
   1. The user taps Connect in Settings (section 6.4). The app shows what the server will hold, then opens Google sign-in.
   2. The app sends the Google ID token, a nonce, a device ID and the record-set ID to `POST /v1/auth/google`.
@@ -107,31 +107,32 @@ The server never talks to iCloud. The only path from an agent to a record goes t
   - A device with a different record set gets `409 different_records`. The app says the Google account is already connected to other Dormer records and offers Cancel. This stops one agent item landing in two iCloud accounts.
   - With iCloud off, the ID is a local UUID and the account works on that one device.
   - **Rebind.** A device that signed in with iCloud off gets a new record-set ID when iCloud comes on. So the app may call `POST /v1/app/record-set/rebind` with the old and new IDs. The server allows it only while the account's current record set has exactly one device, and that device is the caller. Otherwise it answers `409 different_records`. On a rebind the server drops the stored totals summary and waits for a fresh push.
-- **Push capability.** `LandlordHours.entitlements` has no `aps-environment` key today. [repo] Phase 1 adds the Push Notifications capability to the App ID and the entitlements file, and makes new provisioning profiles (manual signing, per the Projects `CLAUDE.md`).
+- **Push capability.** The App ID (`FHMM5QB4KN`, `com.openclaw.landlordhours`, team `G68NLC3DA3`) already has `PUSH_NOTIFICATIONS` and `APPLE_ID_AUTH`. [observed in phase 0: `asc bundle-ids capabilities list`; evidence: `docs/specs/agent-connector-phase0-brian-steps.md`] Only `LandlordHours.entitlements` lacks `aps-environment` and the Sign in with Apple entitlement. [repo] Phase 1 adds both to the entitlements file. Signing is Automatic and builds pass `-allowProvisioningUpdates`, so the managed profiles regenerate on their own. [repo: `project.yml`, `fastlane/Fastfile`; inferred that Xcode regenerates the profile when the entitlement appears] No manual provisioning profiles are made. (`U6UK26UGZD` is a distribution certificate ID, not the team.)
 - **Sign out on this device** drops the device session and its push token. Records and Inbox items stay on the phone.
 
 ### 3.4 Server side
 
-- `POST /v1/auth/google` verifies the ID token: signature against Google's keys, `iss`, `aud` equal to our iOS (later Android) client ID, `exp`, the nonce, and `email_verified`. [inferred: standard OpenID Connect checks; reference https://developers.google.com/identity/sign-in/ios/backend-auth, not re-checked today]
+- `POST /v1/auth/google` verifies the ID token: signature against Google's keys, `iss`, `aud` equal to our iOS (later Android) client ID, `exp`, the nonce, and `email_verified`. [inferred: standard OpenID Connect checks; reference https://developers.google.com/identity/sign-in/ios/backend-auth, to confirm at build]
 - It finds or creates the account by Google `sub`. The email is display and support data only. It is never the key, because a Google email can change. [inferred]
 - **Accounts are created only from the app.** The web sign-in used by agents (section 5.1) refuses unknown Google accounts with: "Open Dormer on your iPhone and connect an account first." Reasons: the user must see the in-app disclosure first, and no account exists that the app cannot delete.
 - **Google Cloud setup** (needs Brian's hands in the console; agents cannot create the project):
-  - One project with three OAuth clients: iOS, Web (for section 5.1), Android later.
+  - **Two Google Cloud projects**, one for staging and one for production. Google's policy requires separate projects for testing and production [source: https://developers.google.com/identity/protocols/oauth2/production-readiness/policy-compliance]. Each holds an iOS client and a Web client (for section 5.1); Android later. The staging project stays in Testing status with listed test users and needs no brand verification. Whether Google accepts the same bundle ID in both projects is untested (brian-steps, open question 1).
+  - The server accepts both the web and the iOS client ID of its own environment as `aud`, because the ID token's `aud` can be the web client ID when the app sets `GIDServerClientID`. [inferred, check at build]
   - Consent screen: External, Published, scopes `openid email profile`.
-  - Brand verification is needed to show the app name and logo. It needs a home page, a privacy policy on the same domain and a verified domain. Review takes minutes when automatic, 2 to 3 business days when manual [source: https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification].
-  - These basic scopes are not the sensitive or restricted kind, so no CASA assessment applies to this phase. [inferred from the same page's scope of "brand" verification; the Gmail/CASA facts are in the project learnings file from the 2026-10 research, not re-checked today]
+  - Brand verification is needed to show the app name and logo. It needs a home page, a privacy policy on the same domain and a verified domain. Review takes minutes when automatic, 2 to 3 business days when manual [source: https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification]. The privacy page must describe how Dormer uses Google user data before the brand check is run. A brand-verification pass stays valid for 7 days, so the app must be published within 7 days of it. [source: same page, read in phase 0]
+  - These basic scopes are not the sensitive or restricted kind, so no CASA assessment applies to this phase. [inferred from the same page's scope of "brand" verification; the Gmail/CASA facts are in the project learnings file from the 2026-10 research]
 
 ### 3.5 Sign in with Apple (phase 1, after Google)
 
 This reverses the 2.2 removal of Sign in with Apple for this one purpose: the optional Dormer account. iCloud stays the identity for records.
 
-- **App.** The Connect screen shows two equal buttons, Google and Apple, each following its own branding rules. Apple uses `ASAuthorizationAppleIDProvider` with a nonce. The app sends the identity token to `POST /v1/auth/apple`. The Sign in with Apple capability goes back on the App ID and into the entitlements, in the same profile refresh as push. [inferred: standard setup, not re-checked today]
-- **Server check.** Signature against Apple's keys, `iss` = `https://appleid.apple.com`, `aud` = the app's bundle ID (app) or the Services ID (web), `exp`, nonce. The account key is Apple's `sub`. [inferred: standard checks, not re-checked today]
-- **Web consent step (5.1).** The sign-in page offers Google and Apple. Apple on the web needs a Services ID, a registered domain and return URL on the connector host, and a client secret signed with an Apple key. Staging and production each need their own. (Brian's hands: developer portal.) [inferred, not re-checked today]
-  - **Same `sub` on the web and in the app.** Each Services ID must be **grouped with the app's primary App ID** in the developer portal. Apple then gives the same user `sub` for the web sign-in and the app sign-in. Without the grouping, a user who made the account in the app would be a stranger on the web step. [inferred: Apple's grouping behaviour, not re-checked today; phase 0 sets it and phase 2 acceptance 1 tests it]
-  - **The return is a cross-site `form_post`.** Apple posts the result to `/oauth/apple/callback` from Apple's site, so a `SameSite=Lax` cookie is not sent. The server binds `state` and `nonce` with a cookie set as `SameSite=None; Secure; HttpOnly`, limited to the path `/oauth/apple/callback`, short-lived, holding only a random ID for the pending sign-in. The callback checks the posted `state` against it, checks the `nonce` inside the identity token, and clears the cookie. The callback is exempt from the consent form's CSRF token because `state` does that job. [inferred: Apple's `form_post` behaviour, not re-checked today]
-  - **The client secret is a signed JWT that lasts at most 6 months.** [inferred: Apple's limit, not re-checked today] The server makes a fresh one from the Apple key on each use (a few minutes of life), so nothing expires on a calendar. The Apple key (`.p8`), key ID and team ID are Railway secrets (7.4).
-- **Apple server-to-server notifications.** The Services ID registers `POST /apple/notifications`. The server checks the signed payload against Apple's keys and its `aud`. On "consent revoked" or "account deleted" for a `sub`, it unlinks that Apple identity and revokes sessions made with it. If Apple was the account's only login, it deletes the whole account as in 7.1. On an email-forwarding change it does nothing, because we send no email. [inferred: event names and format to confirm against Apple's docs at build]
+- **App.** The Connect screen shows two equal buttons, Google and Apple, each following its own branding rules. Apple uses `ASAuthorizationAppleIDProvider` with a nonce. The app sends the identity token to `POST /v1/auth/apple`. The Sign in with Apple capability is already on the App ID (`APPLE_ID_AUTH`, set as primary App ID); only the entitlements file needs it. [observed in phase 0: `asc`] The managed profile regenerates under automatic signing. [inferred]
+- **Server check.** Signature against Apple's keys, `iss` = `https://appleid.apple.com`, `aud` = the app's bundle ID (app) or the Services ID (web), `exp`, nonce. The account key is Apple's `sub`. [inferred: standard checks, to confirm at build]
+- **Web consent step (5.1).** The sign-in page offers Google and Apple. Apple on the web needs a Services ID, a registered domain and return URL on the connector host, and a client secret signed with an Apple key. Staging and production each need their own Services ID (`com.openclaw.landlordhours.connect.staging` and `com.openclaw.landlordhours.connect`). Apple no longer asks for a domain verification file for Services IDs. (Brian's hands: developer portal; steps in `docs/specs/agent-connector-phase0-brian-steps.md`.) [source: https://developer.apple.com/help/account/capabilities/configure-sign-in-with-apple-for-the-web]
+  - **Same `sub` on the web and in the app.** Each Services ID must be **grouped with the app's primary App ID** in the developer portal. Apple then gives the same user `sub` for the web sign-in and the app sign-in. Without the grouping, a user who made the account in the app would be a stranger on the web step. [inferred from Apple's grouping behaviour; phase 0 sets it and phase 2 acceptance 1 tests it]
+  - **The return is a cross-site `form_post`.** Apple posts the result to `/oauth/apple/callback` from Apple's site, so a `SameSite=Lax` cookie is not sent. The server binds `state` and `nonce` with a cookie set as `SameSite=None; Secure; HttpOnly`, limited to the path `/oauth/apple/callback`, short-lived, holding only a random ID for the pending sign-in. The callback checks the posted `state` against it, checks the `nonce` inside the identity token, and clears the cookie. The callback is exempt from the consent form's CSRF token because `state` does that job. [inferred: Apple's `form_post` behaviour, to test in phase 1]
+  - **The client secret is a signed JWT that lasts at most 6 months.** [inferred: Apple's limit] The server makes a fresh one from the Apple key on each use (a few minutes of life), so nothing expires on a calendar. The Apple key (`.p8`), key ID and team ID are Railway secrets (7.4). **One Sign in with Apple key serves both environments.** Apple allows at most two such keys per primary App ID, and both Services IDs sit in the same group, so a second "staging" key could sign for production anyway; the second slot is kept free for rotation. [source: https://developer.apple.com/documentation/signinwithapple/configuring-your-environment-for-sign-in-with-apple]
+- **Apple server-to-server notifications.** The notification URL is registered on the **primary App ID**, not on a Services ID, and there is **one URL per Sign in with Apple app group** [source: https://developer.apple.com/help/account/capabilities/enabling-server-to-server-notifications]. So only one environment receives notifications at a time: **staging while we build, switched to production before the public release** (release checklist, section 7.3 item 7). The notification's `aud` is the bundle ID, so the two environments cannot be told apart by `aud`. [inferred] The server (`POST /apple/notifications`) checks the signed payload against Apple's keys and its `aud`. The event names are `email-enabled`, `email-disabled`, `consent-revoked` and `account-deleted` [source: https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts]. On `consent-revoked` or `account-deleted` for a `sub`, it unlinks that Apple identity and revokes sessions made with it. If Apple was the account's only login, it deletes the whole account as in 7.1. On the two email events it does nothing, because we send no email.
 - **Private-relay email.** Apple may give `…@privaterelay.appleid.com`, and gives the email only on the first sign-in. So:
   - Identities are **never matched by email**. A Google identity and an Apple identity are separate until the user links them.
   - The email is stored as shown, used only to display "signed in as", and may be empty for an Apple identity. The server sends no email, so no relay sender setup is needed.
@@ -141,7 +142,7 @@ This reverses the 2.2 removal of Sign in with Apple for this one purpose: the op
   - If it already belongs to another account, the server answers `409 login_in_use` and nothing merges. Account merging is out of scope.
   - If a signed-out device signs in with a login that has no account, but its record set is already bound to an account, the server answers `409 records_have_account`. The app says: "These records are connected to another login. Sign in with that one, then add this login in Settings." This stops a second, empty account for the same records.
   - A login can be removed while another one remains.
-- **Deletion and revoke.** Apple expects an app to revoke its Sign in with Apple token when the account is deleted. [inferred: Apple account-deletion guidance, not re-checked today] To keep the "no provider tokens stored" rule, the delete flow gets a fresh Apple authorization code **first** and sends it **inside** the delete request. The server exchanges and revokes it, then deletes the account, in one call. If the user cancels the Apple sheet, nothing is deleted and the app says so. The web `/account` page does the same with the code from that sign-in. An Apple-side removal still reaches us through the server-to-server notification.
+- **Deletion and revoke.** Apple expects an app to revoke its Sign in with Apple token when the account is deleted. [inferred: Apple account-deletion guidance] To keep the "no provider tokens stored" rule, the delete flow gets a fresh Apple authorization code **first** and sends it **inside** the delete request. The server exchanges and revokes it, then deletes the account, in one call. If the user cancels the Apple sheet, nothing is deleted and the app says so. The web `/account` page does the same with the code from that sign-in. An Apple-side removal still reaches us through the server-to-server notification.
 - **Agents.** Nothing changes for Claude or ChatGPT. They only see our consent page and our tokens.
 
 ### 3.6 Later phases on the same account (out of scope here)
@@ -156,7 +157,7 @@ This reverses the 2.2 removal of Sign in with Apple for this one purpose: the op
 
 | Option | For | Against |
 |---|---|---|
-| **Railway + Node/TS/Express + PostgreSQL (pick)** | Owner's default stack. The official MCP TypeScript SDK ships Express handlers for the OAuth endpoints and bearer checks [inferred, verify in phase 0]. Node's `http2` talks to Apple Push directly. Managed PostgreSQL with backups. `railway up` is already the owner's deploy routine. | A small fixed monthly cost [inferred, check Railway pricing at build]. One region. |
+| **Railway + Node/TS/Express + PostgreSQL (pick)** | Owner's default stack. The MCP TypeScript SDK ships Express handlers for the OAuth endpoints and bearer checks, but the current split leaves part of the work to us [observed in phase 0: section 11, item 1]. Node's `http2` talks to Apple Push directly. Managed PostgreSQL with backups. `railway up` is already the owner's deploy routine. | A small fixed monthly cost [inferred; backups need a Railway Pro workspace, section 11 item 2]. One region. |
 | Cloudflare Workers + D1 | Scales to zero. Cloudflare publishes an OAuth provider library and remote-MCP templates [inferred]. | Not Express. A different runtime for Apple Push and for tests. Two places to run services. |
 | Railway + SQLite on a volume | Lightest. | One instance only, so every deploy is a short outage on the token endpoint. Claude fails a connection if discovery or token calls take over 10 seconds [source: https://claude.com/docs/connectors/building/authentication]. Backups are manual. |
 
@@ -164,9 +165,9 @@ Why PostgreSQL and not SQLite, against the "SQLite when light" default: the data
 
 Repo: a new real folder, `/Users/brian/Projects/dormer-connect`, private GitHub repo. Strict TypeScript, Zod on every input, `{ data, error }` on every JSON API response, `pino` as the logger. OAuth and MCP endpoints follow their own RFC response shapes, not `{ data, error }`.
 
-Environments: `production` and `staging` on Railway, each with its own database, its own Google OAuth clients (iOS and Web) and its own host. Debug and TestFlight-internal builds point at staging. Monitoring: uptime and latency alerts on `/oauth/token`, `/.well-known/*` and `/mcp`, because Claude gives up after 10 seconds [source: https://claude.com/docs/connectors/building/authentication].
+Environments: `production` and `staging` on Railway, each with its own database, its own Google Cloud project with its own OAuth clients (iOS and Web) and its own host. Debug and TestFlight-internal builds point at staging. Monitoring: uptime and latency alerts on `/oauth/token`, `/.well-known/*` and `/mcp`, because Claude gives up after 10 seconds [source: https://claude.com/docs/connectors/building/authentication].
 
-Domain: one host for everything, for example `https://connect.dormer.<domain>`. One origin lets `/.well-known/*`, `/oauth/*` and `/mcp` be served together, which Claude's docs name as the simple setup [source: https://claude.com/docs/connectors/building/authentication]. The exact host is open question Q1.
+Domain: one host per environment for everything. **Settled (Q1, phase 0):** staging `https://dormer-connect-staging.altaiventures.co`, production `https://dormer-connect.altaiventures.co`, both DNS-only (grey cloud) records on Cloudflare. DNS for `altaiventures.co` is on Cloudflare, and Railway cannot serve a host two levels below the domain through Cloudflare's proxy without a paid add-on, so `connect.dormer.<domain>` is out. [observed: `dig NS`; source: https://docs.railway.com/networking/domains/working-with-domains] Until the custom domain is added, staging answers at `https://dormer-connect-staging.up.railway.app`. One origin lets `/.well-known/*`, `/oauth/*` and `/mcp` be served together, which Claude's docs name as the simple setup [source: https://claude.com/docs/connectors/building/authentication].
 
 ### 4.2 Data model
 
@@ -214,12 +215,13 @@ Web and protocol endpoints:
 | `GET /.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp` | RFC 9728 metadata. |
 | `GET /.well-known/oauth-authorization-server` | RFC 8414 metadata. |
 | `GET /oauth/authorize`, `GET /oauth/google/callback`, `POST /oauth/apple/callback`, `POST /oauth/consent` | Browser sign-in (Google or Apple) and consent. |
-| `POST /apple/notifications` | Apple server-to-server notifications: unlink the Apple identity, or delete the account if Apple was its only login (3.5). |
+| `POST /apple/notifications` | Apple server-to-server notifications: unlink the Apple identity, or delete the account if Apple was its only login (3.5). The URL is set on the primary App ID, one per app group, so only one environment receives it at a time: staging during the build, production before release. |
 | `POST /oauth/token`, `POST /oauth/register`, `POST /oauth/revoke` | Token, dynamic registration, revocation. |
 | `POST /mcp` | MCP Streamable HTTP, stateless. |
 | `POST /account/personal-key`, `DELETE /account/personal-key` | Make or revoke the personal key from the `/account` web page (flagged accounts only, web session with CSRF token). Shown once. Not reachable from the app. |
 | `GET /account` | Web page: sign in with Google or Apple, see connections, delete account. For a lost phone, and for a future Android listing. |
 | `POST /v1/key/activities`, `GET /v1/key/waiting` | Personal-key REST endpoints (5.6). `{ data, error }` responses. |
+| `GET /.well-known/openai-apps-challenge` | ChatGPT domain verification: returns the challenge token as plain text, not JSON (5.7). Added when OpenAI issues the token. [source: https://developers.openai.com/plugins/deploy/submission] |
 | `GET /healthz` | Liveness. |
 | `POST /review/send-test-item` | App Review demo path: sends one fixed sample item to the signed-in demo account, so a reviewer sees the Inbox flow with no agent. Works only for accounts flagged as demo. |
 
@@ -310,7 +312,7 @@ The MCP specification behind these, version 2026-07-28 [source: https://modelcon
 - Authorization servers MUST implement OAuth 2.1 and SHOULD support CIMD.
 - DCR is deprecated as of 2026-07-28 but stays in the spec for at least twelve months [source: https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration]. We keep it because Claude falls back to it and older clients need it.
 - Authorization servers SHOULD send `iss` in the authorization response (RFC 9207). We send it and advertise `authorization_response_iss_parameter_supported: true`. That also gives ChatGPT its stable redirect URI.
-- Claude's docs still cite spec version 2025-11-25. The server must accept both protocol versions. [inferred: the SDK negotiates versions; verify in phase 0]
+- Claude's docs still cite spec version 2025-11-25. The server must accept both protocol versions. [observed in phase 0: v2 `@modelcontextprotocol/server` 2.5.0 implements 2026-07-28 and still accepts 2025-11-25 and 2025-06-18; the v1 SDK stops at 2025-11-25. Evidence: `/Users/brian/AgentScratch/dormer-connect-spike/2026-12-12/evidence/sdk-source-evidence.txt`]
 
 The flow, step by step:
 
@@ -587,11 +589,30 @@ Why this matters, from the product review [reported by the independent product r
 - ChatGPT lets users add a custom MCP server by URL only on Business and Enterprise/Edu plans, and only on the web [https://help.openai.com/en/articles/12584461]. Most ChatGPT users can reach Dormer only through the directory.
 - Claude allows custom connectors on all plans, with Free limited to one [https://support.claude.com/en/articles/11175166-custom-connectors]. Installing from Claude's mobile app is in beta; web and desktop are the main path [https://support.claude.com/en/articles/11176164].
 
-What each listing needs:
-- **Claude:** tool annotations on every tool (already in 5.3 to 5.5) and a paid Claude plan on the submitting account [https://claude.com/docs/connectors/building/submission, reported by the independent product review on 2026-12-12, not re-read by the architect]. Claude's docs prefer CIMD over DCR for directory traffic [source: https://claude.com/docs/connectors/building/authentication]; we support CIMD first.
-- **ChatGPT:** an Apps SDK review [reported by the independent product review on 2026-12-12, not re-read by the architect]. The per-tool `securitySchemes` and the `mcp/www_authenticate` hint in 5.1 are part of what that SDK expects [source: https://developers.openai.com/apps-sdk/build/auth].
-- **Both, expected:** a public privacy policy and support page, a listing name, short description and icon, and a reviewer test account with sample data. [inferred: read each submission page in full in phase 0 and replace this line with the exact list]
-- The reviewer test account uses the App Review demo path (4.3), so a reviewer can see items arrive without an iPhone in hand. [inferred]
+What each listing needs, read in full in phase 0 [observed 2026-12-12; evidence: `phase0-research-checklists.md` sections A and B in the side-session notes folder]. Nothing was submitted or bought.
+
+**Claude directory** (portal: https://claude.ai/directory/manage, then Submit new, MCP connector; pages: https://claude.com/docs/connectors/building/submission, https://claude.com/docs/connectors/building/review-criteria.md, https://claude.com/docs/connectors/building/authentication.md, https://claude.com/docs/directory/publish.md, https://claude.com/docs/connectors/building/testing.md, https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy):
+- **Account.** Submit from a claude.ai account on Pro, Max, Ultra, Team or Enterprise. Free cannot submit. Brian's Ultra qualifies. On Team or Enterprise only an Owner can submit. The listing belongs to the organization that submits, so submit from the one that should own it long term.
+- **Server.** A public `https://` URL, Streamable HTTP, a domain that matches the service, first-party APIs only. No ads, no money-moving, no AI media generation.
+- **Tools.** Every tool has a `title` and the applicable `readOnlyHint` or `destructiveHint`; the portal flags tools that lack them. Tool names are 64 characters or fewer. Read and write are separate tools. Descriptions are narrow, match behaviour and carry no instructions to Claude. Errors are specific. Responses are sized to the task. No conversation data collected beyond what the tool needs. Re-check `log_activity` against Anthropic's "modify data" wording: it needs at least `readOnlyHint: false`. [inferred]
+- **Auth.** `401` with `WWW-Authenticate: Bearer resource_metadata`; protected-resource `resource` equals the MCP URL exactly; PKCE S256 advertised; CIMD used only when the metadata has `client_id_metadata_document_supported: true` and `none` in `token_endpoint_auth_methods_supported`; `/token` accepts form-encoded bodies; refresh tokens rotate and a dead one returns `invalid_grant`; `offline_access` in `scopes_supported`; discovery, registration and token answer in 10 seconds, refresh in 30; no `client_credentials`; the redirect host is shown on the consent page; the authorization server is reachable from Anthropic's egress (no WAF block).
+- **Listing fields (portal step 3).** Server name up to 100 characters, one-liner up to 200, description up to 2,000, one to five categories, documentation URL, privacy policy URL, support contact, icon, and a URL slug that is permanent once published. The public docs give no icon size; plan a square 512 px PNG. [inferred] Also: use cases and what users need before connecting, company details, auth type, data handling, confirmation that every tool was run, and seven compliance acknowledgments. No carousel screenshots (those are for MCP Apps with a UI).
+- **Privacy, docs, support.** A privacy policy covering collection, use and storage, third-party sharing, retention and contact. Public documentation by publish day. At least three working example prompts. A verified support channel. Notify Anthropic of material changes.
+- **Test account.** A Community listing needs none; Anthropic emails for test access only if the listing is escalated to Verified review. Policy section 3D still asks for a standard test account with sample data, so have one ready (the App Review demo path, 4.3).
+- **After submit.** A policy scan, then listed as Community. Health badge: Healthy at 2% request errors or less over 30 days, "Worth a look" above 2%, "Degraded" above 5%. No stated uptime SLA. A name change after publication needs re-review. Escalations: mcp-review@anthropic.com.
+
+**ChatGPT directory** (the Apps SDK docs now redirect to "plugins" docs; a submission is a plugin ZIP uploaded at platform.openai.com/plugins, not a form; pages: https://developers.openai.com/plugins/deploy/submission, https://developers.openai.com/plugins/deploy/app-review.md, https://developers.openai.com/plugins/plugin-guidelines, https://developers.openai.com/plugins/build/auth):
+- **Account.** Verify identity in the OpenAI Platform dashboard: business verification to publish as "Altai Ventures LLC". The submitter is an org owner or has the Apps Management Write role. The platform project must use global data residency.
+- **Package.** The MCP server is named in the first ZIP, with no secrets. `name` is lowercase letters, numbers and single hyphens, 64 characters or fewer. **`displayName` and `shortDescription` are each 30 characters or fewer** (a conflict with a longer listing name; the name must fit 30). `longDescription` up to 4,000. HTTPS `websiteURL`, `supportURL`, `privacyPolicyURL` **and `termsOfServiceURL`** (all required; a terms page does not exist yet, so one is added in phase 3). `logo` and `composerIcon`: square, at least 48 px, up to 5 MiB. Up to three `defaultPrompt` entries of 128 characters or fewer. No pricing, trial or competitor text in descriptions, and no "MCP" or "Plugin" in the name.
+- **Domain challenge.** Serve the token as plain text at `/.well-known/openai-apps-challenge` (added to 4.3).
+- **Auth.** `auth.type` is `oauth` with client mode `cimd` (ChatGPT's client is `https://chatgpt.com/oauth/client.json` when we send `iss`; otherwise `https://chatgpt.com/oauth/{callback_id}/client.json`). `S256` advertised, `resource` echoed and in the token audience, `iss` on every authorization response including errors, the `issuer` in our metadata equal to the protected-resource `authorization_servers` entry. API keys and fixed bearer tokens are not allowed on a public listing. A tool call without a valid token returns `isError: true` with `_meta["mcp/www_authenticate"]`.
+- **Tools.** **Every tool sets all three hints** (`readOnlyHint`, `destructiveHint`, `openWorldHint`) explicitly, and has a `title` and a per-tool `_meta.securitySchemes`. Mapping: `log_activity` is `readOnlyHint: false`, `destructiveHint: false` (it only queues an item the user confirms; say so in the justification), `openWorldHint: false`; `check_hours` and `whats_waiting` are `readOnlyHint: true`, `destructiveHint: false`, `openWorldHint: false`. Tool names are unique plain verbs.
+- **Review details (dashboard).** A demo account with sample data that needs **no MFA, no email or SMS code and no magic link**, and works from outside our network (see R16). **Five positive and three negative test cases** (scenario, prompt, expected tools, expected result), re-run before submitting. **A video walkthrough URL.** Release notes for each version.
+- **Policy.** The privacy policy covers data categories, purposes, recipients, retention and user controls. Only the minimum data. **No upgrade call-to-action inside the plugin**: it may explain plan requirements as plain information, and may not show plans or link to checkout. With D7 free at launch this costs nothing today, but any later Pro gate must read as information only. Works on desktop and mobile.
+- **After approval.** **A change of server host, scheme or port needs a new plugin and a new submission, so Q1 had to be settled first (now done: section 4.1).** Metadata changes need a new ZIP and review. New tools stay off until approved. One active review per plugin.
+- **Testing before listing (Q7).** See Q7.
+
+**Both:** a public privacy policy and support page, a listing name, short description and icon, and a reviewer account with sample data on the App Review demo path (4.3), so a reviewer sees items arrive without an iPhone in hand. [inferred for the demo path]
 
 Voice check: none of the description, instruction or message strings above uses the retired words listed in this repo's `CLAUDE.md` (Voice), and the category keys avoid them too. The builder re-runs that check on the final strings.
 
@@ -604,7 +625,7 @@ Voice check: none of the description, instruction or message strings above uses 
 - **Inbox store.** `SuggestionStore` keeps suggestions in a local file per device (`suggestions.json`). It is not synced. `ingest` dedupes by `sourceKey`. `Sources/Services/Capture/SuggestionStore.swift` lines 134 to 160 and 272. [repo]
 - **One record per item across devices.** `CaptureIdentity.entryId(profileId:sourceKey:)` derives the `TimeEntry` ID, which is also the CloudKit record name, from the key. Two devices that confirm the same item write the same record. `Sources/Models/Suggestion.swift` lines 5 to 30. [repo]
 - **Reconcile.** `CaptureReconciler.confirmedEntry(for:)` and `SuggestionStore.reconcile(with:)` mark a suggestion confirmed when a synced entry already carries its key. `Sources/Services/Capture/SuggestionStore.swift` lines 17 and 317. [repo]
-- **Source fields on the record.** `TimeEntry` already has `importSource`, `sourceDetail`, `sourceKey`, `detectedAt` and `confirmedAt`, and all five already sync. `Sources/Models/Models.swift` lines 348 to 360; `Sources/Services/CloudKitSyncService.swift` lines 863 to 867. The only schema change is one additive, optional `TimeEntry` field, `sourceText` (6.2 step 7). Additive fields must be deployed to the production iCloud schema before release. [repo for the existing fields]
+- **Source fields on the record.** `TimeEntry` already has `importSource`, `sourceDetail`, `sourceKey`, `detectedAt` and `confirmedAt`, and all five already sync. `Sources/Models/Models.swift` lines 348 to 360; `Sources/Services/CloudKitSyncService.swift` lines 863 to 867. The only schema change is one additive, optional `TimeEntry` field, `sourceText` (6.2 step 7). **Log time v2 adds it**, not the connector, and its production iCloud schema deploy is a release prerequisite (6.7). [repo for the existing fields]
 - **Unknown sources are mostly safe.** A 2.0 or later build that does not know a stored source shows it as "other", never as hand-entered. **Builds before 2.0 show an agent entry as Manual** (the same accepted gap as other new sources). `Sources/Models/EntrySource.swift` header. [repo]
 - **Note reading.** `NoteReaderChain` turns free text into property, category, hours, date and person, with hard rules: hours only when stated, the property only from the user's list, never a future date. `Sources/Services/NoteReading/NoteReading.swift` header. [repo]
 - **Background.** `remote-notification` is a declared background mode and a capture refresh task is registered. `Sources/App/Info.plist` lines 5 and 66; `Sources/Services/Capture/Notifications/CaptureNotificationRefresher.swift` line 140. [repo]
@@ -647,7 +668,7 @@ There is **no elected collector device**. Every signed-in device fetches the sam
    - `sourceDetail` = the agent label, for example "Claude",
    - `sourceKey = "agent:<entry_id>"`,
    - `detectedAt` = when the agent sent it, `confirmedAt` = now,
-   - the agent's original text in a new field, `sourceText`, so the trail shows what was sent and what the user approved. It is **never** written into `notes`: `notes` stays the user's own words (`Sources/Models/Models.swift` line 362). `sourceText` is read-only in the app.
+   - the agent's original text in `sourceText` (added by Log time v2, 6.7; the connector only fills it), so the trail shows what was sent and what the user approved. It is **never** written into `notes`: `notes` stays the user's own words (`Sources/Models/Models.swift` line 362). `sourceText` is read-only in the app.
 8. **Report.** `POST /v1/app/entries/resolve` with `confirmed` or `dismissed`. If offline, the report waits in a small local outbox and retries.
 9. **Other devices.**
    - A confirm reaches them twice: the entry through iCloud (reconcile marks the suggestion confirmed) and the state through the next fetch.
@@ -677,7 +698,7 @@ Edge cases:
 ### 6.3 Source tag
 
 - **Inbox row:** one `LHTag` reading "From Claude" (or the agent's label), plus the time sent, in the row's secondary line. No new row type, no button in the row, no brand logos. The row and tag follow `docs/design/DESIGN-STANDARD.md`.
-- **Confirm sheet:** a line "Sent by Claude · Dec 12, 2:04 PM" above the fields. The user can edit every field before confirming.
+- **Confirm sheet:** a generic line "Sent from <label> · <time>", for example "Sent from Claude · Dec 12, 2:04 PM", above the fields. The sheet draws it from the source; the connector supplies only the label (6.7). The user can edit every field before confirming.
 - **Record detail and reports:** source shows as the agent label with both times. `AuditReportBuilder` and the CSV get the new source value. [repo: `Sources/Services/AuditReportBuilder.swift`, `AuditReportCSV.swift` exist; the mapping change is for the builder to scope]
 - **Bulk action:** "Dismiss all from Claude" in the Inbox filter, for a misbehaving agent.
 - All strings go through the String Catalog and the copy playbook. The user-facing name for "agent" is open question Q2.
@@ -730,6 +751,21 @@ The rule for both tracks: **one parser and one Inbox path.**
 - A parser improvement made for Log time v2 therefore improves agent items too, and the agent-text safety rules (6.2) apply to share-sheet text as well.
 - Coordination points for the two builders: the intake function's signature, the new `Suggestion.Kind` and `EntrySource` cases each track adds, and the confirm sheet, which both change.
 
+**Agreement reached in phase 0** (evidence: `intake-agreement-connector.md` in the side-session notes folder; the final signature goes to `intake-contract.md` there, with branch and commit):
+- Log time v2 builds `CaptureIntake` at `Sources/Services/Capture/Intake/`. `IntakeRequest { text, fields { date, hours, propertyName, category, person }, source, sourceKey, detectedAt }` goes in, `Suggestion?` comes out (`nil` means a duplicate key).
+- Inside: clean the untrusted text (control and bidi characters, cap 1,000) for every source, then `NoteReaderChain`, then lay the fields on top under the reader's hard rules, then `SuggestionStore.ingest`. Spouse is never silently moved to Self. A Spouse item with tracking off stays Spouse and cannot be confirmed; that track tests it.
+- `IntakeSource` ships with `logTimeIntent` and `shareSheet(appBundleId:)`. **The connector adds `agent(label:entryId:)` and the `.agent` `Kind` and `EntrySource` cases in phase 2.**
+- **Log time v2 adds `TimeEntry.sourceText`** (optional, additive, synced; its production schema deploy is a release prerequisite) and the `Kind` and `EntrySource` cases for intent and share sheet. The connector does not add it.
+- Source keys: `intent:<uuid>`, `share:<uuid>`, `agent:<uuid>`. They flow into `CaptureIdentity.entryId` unchanged.
+- The confirm sheet line is generic, "Sent from <label> · <time>", driven by the source. The Review and Confirm notification actions stay the connector's.
+
+**Landed by Log time v2** [observed: `intake-contract.md` in the side-session notes folder; branch `worktree-agent-ae0dac507276eff31`, commits `9d238cf9` and `abff8114`; **not yet verified or merged**, its verifier is running; file `Sources/Services/Capture/Intake/CaptureIntake.swift`]:
+- `submit(_:) -> IntakeOutcome` sits beside `intake(_:)`. `IntakeOutcome` is `.added`, `.duplicate`, `.emptyText` or `.noProfile`. The agent path uses `submit` so it knows why nothing was added.
+- `Suggestion.Kind` gains `.intent` and `.share`, and `Kind.isUserSent` is true for both. **The connector adds `.agent` to `isUserSent` in phase 2** (mute rules skip user-sent kinds; the row title is the user's text). `EntrySource` gains `.intent` and `.share`. `TimeEntry.sourceText` is synced. `sourceKey` is unchanged.
+- `IntakeSource.label` feeds `Suggestion.sourceLabel`; `.agent(label:)` returns the label, so the row tag and the sheet line say "Claude" with no UI change.
+- `NoteDateResolver` now returns no date for "tomorrow" and "next <weekday|week…>". So future-phrased agent text never sets a date; the item falls back to the received day.
+- The connector's agent path adopts this function once `abff8114` lands on `main` (phase 2 acceptance 19).
+
 ---
 
 ## 7. Privacy and App Store
@@ -746,13 +782,19 @@ The rule for both tracks: **one parser and one Inbox path.**
 | Agent item state row (ID, source label, times, state; no text) | Stop duplicates; answer "what's waiting" | 90 days after it resolves [design choice] | Automatic; delete account |
 | Totals summary (hours per person and per property name, two years, time zone, Inbox count) | Answer `check_hours` | Overwritten on each push; one copy | Sign out on the last device; delete account |
 | Request logs (no content, no tokens) | Operate and debug | 14 days [design choice] | Automatic |
-| Database backups | Recovery | Target 7 days [design choice]. Railway's actual backup retention and whether it can be set are **unverified**; check in phase 0 before the privacy policy states a number. | Roll off |
+| Database backups | Recovery | **None until Railway Pro is on.** Then 6 days, from Railway's daily schedule (below) | Roll off |
 
 The server **never** stores: time entries, notes, attachments, the address field, the tax profile, other work hours, Google tokens, calendar or email content, or anything about agent conversations beyond the tool arguments.
 
 One caveat for the privacy text: a property **name** is whatever the user typed, and some users name a property by its street address. So the honest sentence is "we store the names you gave your properties", not "we never store addresses".
 
-Deleting the account removes every row above at once, and the account-linked properties in PostHog. Backups roll off within the retention period confirmed in phase 0. Copies of items already collected stay in the Inbox on the user's devices. The privacy policy must state all three sentences.
+Deleting the account removes every row above at once, and the account-linked properties in PostHog. Backups roll off within 6 days. Copies of items already collected stay in the Inbox on the user's devices. The privacy policy must state all three sentences.
+
+**Backups, observed in phase 0** [source: https://docs.railway.com/volumes/backups, https://docs.railway.com/volumes/point-in-time-recovery; evidence: `phase0-research-checklists.md` section C]:
+- Railway backups are **not automatic** on our plan. Schedules are daily (kept 6 days), weekly (kept 27 days) and monthly (kept 89 days). Retention per schedule is not configurable. Postgres point-in-time recovery exists, is off by default and keeps about 4 weeks.
+- Backups and schedules need a **Railway Pro workspace**. The Altai Ventures workspace is not Pro, so `update-service-backup-schedule DAILY` was refused on both the staging and production Postgres. Both have 0 backups and 0 schedules today. [observed 2026-12-12]
+- **Decided by Brian on 2026-12-12: no Railway Pro upgrade for now.** Until Pro is on there are no backups. Brian is asked again, with the exact current price read from https://railway.com/pricing that day, **before the first real user's data reaches the server (before the TestFlight beta)**. That yes is a phase 1 gate item. Nothing was bought. Staging holds test data only. See R17 and section 11, item 2.
+- Once Pro is on, enable only the **Daily** schedule. The privacy policy then says: "We keep automatic daily backups of our server database so we can recover from a failure. Each backup is deleted automatically after 6 days. When you delete your account, your data is removed from the live database at once and disappears from the last backup within 6 days." If weekly is also on, "6 days" becomes "27 days".
 
 ### 7.2 Who else sees data
 
@@ -774,13 +816,17 @@ Deleting the account removes every row above at once, and the account-linked pro
    The same types go into `PrivacyInfo.xcprivacy`. The Google SDK ships its own manifest. The label's email line covers a relay address too. [inferred]
 4. **App Review notes.** Explain that sign-in is optional, give a demo Google account and a demo Apple ID path (a reviewer can use Sign in with Apple with their own Apple ID, and the notes say that this makes a test account they can delete in Settings), and give steps to see an item arrive without Claude (a test page or a recorded video), because reviewers may not have an agent subscription. [inferred]
 5. **Privacy policy and support pages** on the marketing site (altaiventures repo) need the 7.1 table, the deletion steps and the `/account` link. Google's brand verification also reads that policy (3.4).
-6. **Entitlements:** the Push Notifications capability is new. `LandlordHours.entitlements` has no `aps-environment` key, although `AppDelegate.swift` already calls `registerForRemoteNotifications()`. [repo] Phase 1 adds the capability and new provisioning profiles.
+6. **Entitlements:** the App ID already has Push Notifications and Sign in with Apple. `LandlordHours.entitlements` has neither `aps-environment` nor the Sign in with Apple entitlement, although `AppDelegate.swift` already calls `registerForRemoteNotifications()`. [repo] Phase 1 adds both entries to the file; the managed profiles regenerate under automatic signing [inferred]. No manual profiles.
+7. **Release checklist: switch the Apple notification URL.** Before the public release, move the server-to-server notification URL on the primary App ID from the staging host to the production host (one URL per app group, 3.5).
 
 ### 7.4 Security notes for the builder
 
 - Tokens are random 256-bit values, stored hashed, compared in constant time.
 - Exact redirect matching; `state` and PKCE on both OAuth legs; `iss` on responses; CSRF token on the consent form; no CORS on token or app endpoints.
-- Secrets (Google web client secret, Apple push key, the Sign in with Apple key with its key ID and team ID, database URL) live in Railway variables only, separate for staging and production. Both Apple keys need Brian to create them in the developer portal. The Apple client-secret JWT is generated per use and never stored.
+- Secrets (Google web client secret, the Apple push keys, the Sign in with Apple key with its key ID and team ID, database URL) live in Railway variables only, separate for staging and production, except the one shared Sign in with Apple key. Brian creates the Apple keys in the developer portal. Push uses **three topic-specific keys** limited to `com.openclaw.landlordhours`, because Apple now limits team-scoped keys per environment: staging Sandbox (`APNS_SANDBOX_KEY_*`), staging Production and production Production (`APNS_PRODUCTION_KEY_*`). [source: https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns] Push and Sign in with Apple stay on separate keys. The Apple client-secret JWT is generated per use and never stored. The exact variable list is in `docs/specs/agent-connector-phase0-brian-steps.md`.
+- **CIMD and registration hardening before production** (verifier findings, section 11 item 1): allowlist `redirect_uri` schemes to `https` and loopback `http` only, and validate with an SDK `SafeUrlSchema`-style refine at both CIMD and DCR registration (HIGH; the template accepts `javascript:`, `data:` and `vbscript:`); add an absolute deadline to the CIMD fetch, since the 5-second timeout covers socket inactivity only; cap the CIMD cache as an LRU and cache failures too; restrict the fetch port to 443 and check `Content-Type`; make the private-address check cover IPv4-compatible IPv6 forms such as `::7f00:1`.
+- `/healthz` exposes the build commit SHA, for deploy provenance.
+- Own the auth code: vendor the SDK's legacy auth handlers (section 11, item 1) and fix three nits in them: a non-constant-time `client_secret` compare, a raw Zod message in the plain-PKCE error, and `redirect_uri` and client binding left to the provider in the token handler.
 - A refresh token reused inside the 60-second grace window gets a second new pair in the same family; later reuse revokes the family (4.2).
 - The Apple callback binds `state` and `nonce` with a path-limited `SameSite=None; Secure` cookie; Apple notifications are signature-checked (3.5).
 - Consent is never skipped for DCR or unknown CIMD clients; loopback-only clients get a warning; the CIMD fetch pins the resolved IP; OAuth endpoints have per-IP limits (5.1, 4.5).
@@ -804,23 +850,25 @@ Deleting the account removes every row above at once, and the account-linked pro
 | R14 | A Confirm tapped on a notification is quicker and so less considered, and a lock screen could leak details. | Low to medium | Fixed text on the lock screen; details only in the expanded, unlocked view; Confirm needs authentication and appears only on complete items, and the entry can be edited or deleted afterwards like any record. |
 | R15 | Two tracks (connector, Log time v2) change the parser path and the confirm sheet at once. | Medium | One shared intake function, agreed first (6.7); separate worktrees; the second track to land rebases on the first. |
 | R7 | An agent floods the Inbox, or the text carries instructions aimed at the user or the note reader. | Low to medium | Rate limits; caps per connection and per account; cleaned, verbatim-only display; reader hard rules; per-agent bulk dismiss and disconnect. |
-| R8 | The MCP SDK's built-in auth handlers may not cover CIMD or the 2026-07-28 version yet. | Unknown [inferred] | Phase 0 checks it. If either is missing, D4 reopens and the hosted option is weighed again before any build. |
+| R8 | The MCP SDK's built-in auth handlers do not cover CIMD, and the authorization-server code now sits in a deprecated package. [observed in phase 0, section 11 item 1] | Medium | Vendor `server-legacy`'s roughly 600 lines so we own them; hand-write the CIMD fetcher (about 95 lines) and the metadata, resource and refresh-rotation parts; add CIMD hardening tests; security-auditor gate. D4 decided 2026-12-12: own server. The CIMD template's production gaps are listed in 7.4 and phase 2 acceptance 9. |
 | R11 | Year and day edges. An activity near midnight or on Dec 31 can land in the wrong day or tax year if the server guesses the zone. | Medium | The device sets the day and the year; the summary carries `time_zone` and `current_tax_year`; the server only allows 1 day of slack. |
 | R12 | The more-than-half check is stored once, not per person or per year, so an agent could report it for the wrong person. | Medium | Sent for `repsParticipant` in the current year only; `not_entered` elsewhere (4.4). |
 | R9 | One Google account used on two different iCloud accounts. | Low | The record-set binding refuses the second (3.3). |
+| R16 | ChatGPT's reviewer account must work with no MFA, email or SMS code, but Google sign-in tends to ask a fresh account for a code. [inferred] | Medium, **open** | Candidates: a Sign in with Apple demo Apple ID, or a review-only demo login path on the web sign-in page, flagged to demo accounts only like `/review/send-test-item` (4.3). Not chosen; decide before phase 3. |
+| R17 | No database backups until Railway Pro is on (Brian's decision, 2026-12-12). A database failure before then loses every account and unconfirmed item. | Low while only test data exists; **High once real users connect** | Staging and production hold test data only until the gate below passes. Phase 1 gate: Brian's yes to the Pro upgrade, asked with the exact current price, before the TestFlight beta; then enable the Daily schedule and run a restore test. No real user's data reaches the server before then. |
 | R10 | Android later needs records outside iCloud. This spec does not solve that. | Known gap | The account, device and item APIs are platform-neutral, and `platform` and `record_set_id` exist. A records backend is its own decision. |
 
 ### Open questions (not blocking; my default in brackets)
 
-- **Q1.** The connector host name. [Default: a subdomain of the existing altaiventures.co domain, for example `dormer.altaiventures.co`, because the privacy policy and Google's verified domain already live there.]
+- **Q1.** Closed in phase 0: staging `dormer-connect-staging.altaiventures.co`, production `dormer-connect.altaiventures.co`, DNS-only records (4.1). Settled before any ChatGPT submission, because a host change there means a new plugin.
 - **Q2.** The user-facing word for "agent" in the app. [Default: name the product, "Claude" or "ChatGPT", and call the Settings page "AI assistants". Needs the copy playbook.]
 - **Q3. Which plans can add a custom connector by link.** Answered by the product review [reported by the independent product review on 2026-12-12, not re-read by the architect]:
   - ChatGPT: Business and Enterprise/Edu plans only, and on the web only [https://help.openai.com/en/articles/12584461].
   - Claude: all plans, with Free limited to one custom connector [https://support.claude.com/en/articles/11175166-custom-connectors]. Installing from the mobile app is in beta; web and desktop are the main path [https://support.claude.com/en/articles/11176164].
   - So add-by-link reaches Claude users broadly but few ChatGPT users. This is why D8 was reversed.
 - **Q4.** Closed by D8: apply to both directories on TestFlight-pass day.
-- **Q7.** Testing ChatGPT in phase 0 and phase 2 needs a ChatGPT plan that allows a custom link (Business, or whatever developer access OpenAI gives app builders; not checked). Buying a plan needs Brian's yes.
-- **Q8.** The exact directory submission checklists (5.7 lists what the review reported; the full pages are read in phase 0).
+- **Q7.** Testing ChatGPT in phase 0 and phase 2 needs a ChatGPT plan that allows a custom link. **The sources disagree.** The help article says custom MCP servers need Business or Enterprise/Edu, on the web only [source: https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt]. The pricing page shows Developer mode (beta) on Plus and Pro [source: https://chatgpt.com/pricing]. Cheapest documented path: Business at $25 a month, one seat, billed monthly [source: https://chatgpt.com/pricing/?type=team]. Plus at $20 a month has Developer mode, but whether it can add a custom server with write tools is unconfirmed. **Pending Brian's yes; nothing was bought.** If Brian already has Plus, check https://chatgpt.com/plugins for "Add custom MCP server" first. The OpenAI API Playground can test protocol and OAuth without a plan, but it is not a ChatGPT UI test.
+- **Q8.** Closed in phase 0: the exact checklists are in 5.7.
 - **Q5.** A second Google account for the spouse on the same household. [Default: not in this version; one account per household.]
 - **Q6.** Whether an agent may also read back single confirmed entries later. [Default: no. Totals only. It keeps the server small.]
 
@@ -828,32 +876,31 @@ Deleting the account removes every row above at once, and the account-linked pro
 
 ## 9. Phased plan
 
-Effort is in agent-days [estimate]. Total for phases 0 to 3: about 38 to 49. Every phase ends with a fresh verifier; UI phases also need the visual gate.
+Effort is in agent-days [estimate]. Total for phases 0 to 3: about 40 to 52 (draft 6 said 38 to 49; the changes are in section 11, item 10). Every phase ends with a fresh verifier; UI phases also need the visual gate.
 
 ### Phase 0: spike and setup (2 to 3 days, plus Brian's console steps)
 
-- Create the Google Cloud project with **two** sets of iOS and Web clients (staging and production); submit brand verification. (Brian's hands: console access.)
-- Create the Apple push key. (Brian's hands.)
-- Create the Sign in with Apple setup: the capability on the App ID, a Services ID with the connector domain and return URL for staging and production, **each grouped with the app's primary App ID** so the web and the app get the same `sub`, the notification URL on each, and a signing key. (Brian's hands: developer portal.)
+- Create **two** Google Cloud projects, staging (Testing status) and production, each with an iOS and a Web client; submit brand verification for production only, after the privacy page describes Google user data use. (Brian's hands: console access.)
+- Create the Apple push keys: three topic-specific keys (staging Sandbox, staging Production, production Production). (Brian's hands.)
+- Create the Sign in with Apple setup. The capability is already on the App ID. Make a Services ID with the connector domain and return URL for staging and for production, **each grouped with the app's primary App ID** so the web and the app get the same `sub`. Make one shared Sign in with Apple key. Set the **single** notification URL on the primary App ID, pointing at staging for now. (Brian's hands: developer portal; steps in `docs/specs/agent-connector-phase0-brian-steps.md`.)
 - Create the Railway project with `staging` and `production` environments.
 - Stand up a throwaway MCP server on staging with the real auth flow and one dummy tool.
-- Check Railway's backup retention.
-- Read both directory submission pages in full and write the exact checklist into 5.7. Confirm the Claude account that will submit is on a paid plan, and how ChatGPT testing access is obtained (Q7).
+- Done: Railway backup retention checked (7.1; Pro needed), directory checklists written into 5.7, Claude submitting account confirmed as paid (Brian's Ultra), hosts settled (Q1). Open: ChatGPT testing access (Q7) and the real Claude and ChatGPT connect runs (section 11); the real claude.ai connect needs Brian to add the connector in claude.ai settings.
 - Agree the shared intake function with the Log time v2 track (6.7).
 - Acceptance:
   1. Claude (web) and ChatGPT each complete sign-in against the spike and call the dummy tool. A screen recording of each is saved.
-  2. A written note says which registration path each client used (CIMD or DCR), and whether the MCP SDK handled CIMD and protocol version 2026-07-28 without hand-written code.
-  3. **D4 gate:** own server only if item 2 is yes for both. Otherwise the hosted option is reopened with Brian before phase 1.
+  2. A written note says which registration path each client used (CIMD or DCR), and whether the MCP SDK handled CIMD and protocol version 2026-07-28 without hand-written code. **Status: the SDK answer is in (CIMD needs hand-written code, section 11 item 1); the scripted flow passed 57 of 57 checks against the Railway spike. The real Claude and ChatGPT runs are not done and stay open: Brian adds the connector in claude.ai settings (agent tools may not change Claude settings).**
+  3. **D4 gate:** own server only if item 2 is yes for both. Otherwise the hosted option is reopened with Brian before phase 1. **Status: strictly read, item 2 fails on CIMD. DECIDED by Brian on 2026-12-12: option A, own server, PASS with the named hand-written parts (CIMD fetcher, metadata, `iss` line, root protected-resource route) and the vendored `server-legacy` handlers. The independent verifier confirmed the spike claims.**
   4. (D1 to D8 were decided on 2026-12-12; only the D4 gate above can reopen one.)
 
 ### Phase 1: account server, Google sign-in, then Sign in with Apple (13 to 17 days; TestFlight only unless D2 says otherwise)
 
 Order inside the phase: 1a Google end to end (7 to 9 days), then 1b Apple on the same account (6 to 8 days). Both are done before any public release.
 
-- Server: `accounts`, `identities`, `devices`, sessions, `/v1/auth/*`, record-set bind and rebind, `DELETE /v1/app/account`, `/account` web page, `/healthz`, staging and production deploys, uptime and latency alerts.
+- Server: vendor and own the SDK's legacy auth handlers with CIMD hardening tests (section 11 item 1); `accounts`, `identities`, `devices`, sessions, `/v1/auth/*`, record-set bind and rebind, `DELETE /v1/app/account`, `/account` web page, `/healthz`, staging and production deploys, uptime and latency alerts.
 - App: Settings page (prototype first), Google sign-in, Keychain session, record-set binding and rebind, sign-out, account deletion, Delete all data update.
-- App signing: add the Push Notifications capability (`aps-environment`) and the Sign in with Apple capability to the App ID and `LandlordHours.entitlements`; create new provisioning profiles once for both.
-- 1b, Apple: `POST /v1/auth/apple`, the Apple button on the Connect screen, add and remove a login, `409 login_in_use` and `409 records_have_account`, relay-email handling with the first-sign-in email kept on the device until accepted, the per-use client secret, the cross-site callback binding, `POST /apple/notifications`, revoke inside the delete call. The server pieces for the web step (Services ID return URL, token check) are built here and shown on the consent page in phase 2.
+- App signing: add `aps-environment` and the Sign in with Apple entitlement to `LandlordHours.entitlements`. The App ID already has both capabilities and signing is automatic, so the profiles regenerate on their own and no manual profile work is needed.
+- 1b, Apple: `POST /v1/auth/apple`, the Apple button on the Connect screen, add and remove a login, `409 login_in_use` and `409 records_have_account`, relay-email handling with the first-sign-in email kept on the device until accepted, the per-use client secret, the cross-site callback binding, `POST /apple/notifications` (staging holds the one notification URL until release), revoke inside the delete call. The server pieces for the web step (Services ID return URL, token check) are built here and shown on the consent page in phase 2.
 - Acceptance:
   1. Sign-in on two simulators with the same iCloud account gives one account and two device rows.
   2. A device with a different record set gets `409 different_records` and the plain message.
@@ -866,13 +913,14 @@ Order inside the phase: 1a Google end to end (7 to 9 days), then 1b Apple on the
   9. Linking: "Add a login" attaches the second provider; either login then reaches the same account on a second device. A login that already has its own account returns `login_in_use`. A signed-out device whose records already have an account returns `records_have_account` with the plain message.
   10. Deleting an account that has an Apple login revokes the Apple token (checked against Apple's response) and leaves no Apple or Google token in any table or log.
   11. `standard_lint.py` shows no new violations; the visual gate passes for the new Settings page, with both buttons, in light, dark and the largest text size.
+  12. **Gate before TestFlight: Railway Pro upgrade for backups (Brian's yes, with the current price).** Brian is shown the exact price from https://railway.com/pricing and says yes. Then the production Postgres shows a Daily schedule and at least one backup, and a restore test into a new volume succeeds. Until this passes, no TestFlight build points at production and no real user's data reaches the server (R17).
 
 ### Phase 2: connector (14 to 17 days)
 
 - Server: OAuth endpoints, CIMD and DCR, the web sign-in page with Google and Apple, consent page with the never-skip and loopback rules, per-IP limits, refresh grace window, `/mcp` with the three tools, `agent_entries`, `summaries`, silent push, item caps, the App Review demo path.
 - Also server: the "Whose hours" question and `default_person` on the grant, relative `me` and `other`, the trust line, the personal key with its `/account` web controls and two REST calls, capped visible pushes, the 53-day warning push, `expires_at`.
-- Also app: the shared intake function (6.7), the agent-item notification category with fixed text, hidden-preview placeholder and authenticated Confirm, a **new notification content extension target** (its own bundle ID, App Group entitlement and provisioning profile) with the per-item `NSFileProtectionComplete` copy, the Review action, the expiry warning, the default-person row, assistant rows behind per-assistant flags, tester-only "Copy link for Claude", the word rules in 6.3.
-- App: `Suggestion.Kind.agent`, `EntrySource.agent`, the `sourceText` field and its iCloud schema deploy, text cleaning, collect, ack, resolve outbox, summary push with `time_zone` and `current_tax_year`, device-side day and year rules, source tag, per-agent bulk dismiss, connections list.
+- Also app: adopt the shared intake function that Log time v2 builds (6.7), the agent-item notification category with fixed text, hidden-preview placeholder and authenticated Confirm, a **new notification content extension target** (its own bundle ID, App Group entitlement and provisioning profile) with the per-item `NSFileProtectionComplete` copy, the Review action, the expiry warning, the default-person row, assistant rows behind per-assistant flags, tester-only "Copy link for Claude", the word rules in 6.3.
+- App: `Suggestion.Kind.agent`, `EntrySource.agent`, the `agent(label:entryId:)` intake source, collect, ack, resolve outbox, summary push with `time_zone` and `current_tax_year`, device-side day and year rules, source tag, per-agent bulk dismiss, connections list.
 - Acceptance:
   1. From Claude and from ChatGPT, once with an account signed in by Google and once by Apple on the web step. The Apple run uses an account **created in the app**, and the web sign-in must land on that same account (same `sub`, which shows the Services ID grouping works). The Apple callback works in Safari and Chrome with the cross-site post. In each run: `log_activity` returns `waiting`; the item appears in the Inbox tagged with the right source and the time sent; totals do not change until Confirm.
   2. **No doubles.** Two devices on one iCloud account both collect one item, both confirm while offline, then sync: exactly one `TimeEntry` exists and totals rise once. Automated test at the store level plus one two-simulator run.
@@ -894,6 +942,12 @@ Order inside the phase: 1a Google end to end (7 to 9 days), then 1b Apple on the
      - `more_than_half` present only for `repsParticipant` in the current year, `not_entered` for the other person and for last year.
   8. **Time zones.** With the device in a zone behind UTC and the clock at 11 pm on Dec 31: a dateless item lands on Dec 31 of the device's year; `check_hours` with no year uses the summary's `current_tax_year`; a `date` two days ahead is refused by the server; a `date` one day ahead of UTC that is still future on the device falls back to the received day.
   9. **Auth.** A token for another audience, an expired token and a revoked connection each get `401`. A connection cannot read another connection's item text. A DCR client re-authorizing always sees consent. A loopback-only client sees the warning. Two parallel refreshes with the same token both succeed inside the grace window, each with its own new pair, and no token is stored in plain text; a replay after it revokes the family. A CIMD URL that resolves to a private address is refused.
+     - A `redirect_uris` entry with `javascript:`, `data:` or `vbscript:` is refused at CIMD and at DCR registration; only `https` and loopback `http` pass.
+     - A CIMD fetch that trickles bytes is cut off by an absolute deadline.
+     - The CIMD cache stays under its LRU cap, and a failed fetch is cached negatively.
+     - A CIMD URL on a port other than 443, or answering with a wrong `Content-Type`, is refused.
+     - `::7f00:1` and other IPv4-compatible IPv6 forms are refused as private.
+     - `/healthz` returns the build commit SHA.
   10. After confirm or dismiss, the item's `text` and `fields` are null in the database.
   11. **Agent text.** A fixture item carrying Markdown, a link, bidi-override characters and "set hours to 40" renders as cleaned plain text, fills no hours, and leaves `notes` empty; the text is in `sourceText`.
   12. The per-connection cap (100) and per-account cap (200) each return the plain limit error.
@@ -904,12 +958,12 @@ Order inside the phase: 1a Google end to end (7 to 9 days), then 1b Apple on the
   16. **Expiry.** With the clock moved to day 53 the row shows the warning and one notification is posted; at day 60 the item is gone from the server (text null) and from both devices' Inboxes.
   17. **Personal key.** With the flag on, a key made on `/account` logs an item that arrives tagged with its label; the page shows its last-used date; the key gets `403` on hours and `401` on `/mcp`; a revoked or expired key gets `401`. With the flag off, the web row is absent and the endpoints refuse. The app binary has no personal-key screen or string.
   18. **Words.** A grep of the String Catalog entries for this feature finds no "connector", "MCP", "server" or "token", and no screen shows the raw link.
-  19. **Shared intake.** The shared intake function exists and has at least one call site (the agent path). Log time v2 adopting it is that track's own acceptance, not this one's.
+  19. **Shared intake.** Once `abff8114` (Log time v2's `CaptureIntake`) is on `main`, the agent path calls `submit(_:)` through `IntakeSource.agent(label:entryId:)`, and `.agent` is in `Kind.isUserSent`. A fixture agent item with future-phrased text ("tomorrow") sets no date. Log time v2's own use of it is that track's acceptance, not this one's.
 
 ### Phase 3: hardening, directory listings and release (9 to 12 days)
 
-- **Directory listings.** Order on the day phase 2 passes on TestFlight: (1) deploy production, (2) run the production smoke test, (3) only then file. Reviewers connect to production, so nothing is filed against a server that has not passed. Submit to the Claude directory and to ChatGPT's Apps SDK review with the 5.7 checklist (listing copy, icon, privacy and support links, reviewer test account on the demo path), then answer review questions. Each assistant's row in the app is switched on by its flag when its listing goes live. Add-by-link stays tester-only.
-- Security audit, load and limit tests, alert thresholds on the token endpoint tuned from staging, backup setting, privacy label, manifest, review notes with the demo account and demo path, privacy policy update, production deploy.
+- **Directory listings.** Order on the day phase 2 passes on TestFlight: (1) deploy production, (2) run the production smoke test, (3) only then file. Reviewers connect to production, so nothing is filed against a server that has not passed. Submit to the Claude directory and to ChatGPT's plugin review with the 5.7 checklists (listing copy, icon, privacy, support and terms links, reviewer test account), then answer review questions. ChatGPT-specific items: a terms-of-service page, the `/.well-known/openai-apps-challenge` route, 5 positive and 3 negative test cases, a video walkthrough, a review-friendly demo login that needs no code (R16), a 30-character display name and short description, and all three tool hints on every tool. Each assistant's row in the app is switched on by its flag when its listing goes live. Add-by-link stays tester-only.
+- Security audit, load and limit tests, alert thresholds on the token endpoint tuned from staging, backup setting (the Railway Pro upgrade is already a phase 1 gate before TestFlight), the Apple notification URL switch to production (7.3 item 7), privacy label, manifest, review notes with the demo account and demo path, privacy policy update, production deploy.
 - Acceptance:
   1. `security-auditor` reports no high findings open.
   2. The privacy policy page shows the 7.1 table, the deletion steps and the confirmed backup retention (link in the hand-off).
@@ -928,7 +982,7 @@ Order inside the phase: 1a Google end to end (7 to 9 days), then 1b Apple on the
 
 ## 10. Decisions for Brian
 
-All are decided by Brian as of 2026-12-12 (D8 was reversed the same day; D9 to D12 were added). D4 keeps its phase 0 condition. Independent verdict on the spec: PASS WITH FIXES (fixes folded into this draft). The reviewer's notes on single decisions are quoted where they changed one (D1 cost, D4 gate).
+All are decided by Brian as of 2026-12-12 (D8 was reversed the same day; D9 to D12 were added). D4 was decided as option A after the phase 0 check; the result is in section 11 item 1. Independent verdict on the spec: PASS WITH FIXES (fixes folded into this draft). The reviewer's notes on single decisions are quoted where they changed one (D1 cost, D4 gate).
 
 ### D1. Guideline 4.8: second login. DECIDED 2026-12-12: option B, "Google, then Apple"
 
@@ -959,7 +1013,7 @@ Brian's decision: Google sign-in is built first, and Sign in with Apple follows 
 
 | Option | Trade-off |
 |---|---|
-| **A. Our server, using the MCP SDK's handlers (decided 2026-12-12, conditional)** | Email and tokens stay with us; no vendor cost; fewer parties in the privacy policy. We own the security review. **Only if phase 0 shows the SDK handles CIMD and the 2026-07-28 spec version.** |
+| **A. Our server, using the MCP SDK's handlers (decided 2026-12-12, conditional)** | Email and tokens stay with us; no vendor cost; fewer parties in the privacy policy. We own the security review. **Only if phase 0 shows the SDK handles CIMD and the 2026-07-28 spec version.** Phase 0 result: the SDK handles the version but not CIMD; strictly read, the condition fails. **Brian decided on 2026-12-12 to proceed with option A**: we own the code, with the named hand-written parts and the vendored `server-legacy` handlers (section 11 item 1). |
 | B. A hosted identity service with MCP support (for example WorkOS, Stytch or Clerk) | Less security code to get right, quicker to pass client quirks. Adds a sub-processor that holds user emails, a monthly cost at scale, and a dependency in the sign-in path. Not evaluated in depth. **Reopened automatically if the phase 0 check fails.** |
 
 ### D5. How long the server holds an agent's item text. DECIDED 2026-12-12: option A
@@ -1019,4 +1073,89 @@ Read by the architect:
 - App Store Review Guidelines (4.8, 5.1.1(v), 5.1.2(i)): https://developer.apple.com/app-store/review/guidelines/
 - Google OAuth brand verification: https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification
 
-Not re-checked today, so treat as unverified: Google Sign-In iOS setup and backend ID-token checks; Apple's privacy-label data-type definitions; Railway pricing; the MCP TypeScript SDK's current auth features; the full directory submission checklists and how ChatGPT test access is obtained; Gmail and Calendar scope review rules.
+Read in phase 0 (section 11): the Claude and ChatGPT directory submission pages, Railway backup docs, the Apple Sign in with Apple and APNs pages, Google's brand-verification and policy pages, and the MCP SDK packages' source.
+
+Still not re-checked, so treat as unverified: Google ID-token backend checks; Apple's privacy-label data-type definitions; Railway pricing beyond the Pro requirement for backups; Gmail and Calendar scope review rules.
+
+---
+
+## 11. Phase 0 findings (2026-12-12)
+
+Each item gives the finding, then its evidence. [observed] means seen in a doc, a source tree, a read-only tool call or a run on 2026-12-12. D1 to D12 are unchanged except where item 1 and item 2 say a decision is pending.
+
+### 1. D4 gate: the MCP SDK and the auth server (DECIDED by Brian, 2026-12-12: option A, own server)
+
+- **The SDK is split.** [observed]
+  - v1 `@modelcontextprotocol/sdk` 1.32.2 has a full authorization server, but its protocol stops at 2025-11-25.
+  - v2 `@modelcontextprotocol/server` 2.5.0 (with `-express` 2.0.2 and `-node` 2.1.2) implements 2026-07-28 and still accepts 2025-11-25 and 2025-06-18, but has **no authorization server**.
+  - The auth handlers live in `@modelcontextprotocol/server-legacy` 2.5.0, which npm describes as deprecated: use "a dedicated OAuth server in production".
+- **Out of the box:** DCR, PKCE S256 only, `iss` (complete when the redirect happens inside `provider.authorize`, one line to add otherwise), the audience check, and `401` with `resource_metadata`. [observed]
+- **Hand-written:** the CIMD fetcher (about 95 lines; no SDK package has server-side CIMD), the authorization-server metadata object (about 17 lines), the root protected-resource route (about 3), storing `resource` on the code and token (about 10), and refresh rotation (about 25). [observed]
+- **Scripted flow:** 57 of 57 checks passed against the Railway spike.
+- **Verdict.** Strict reading of phase 0 acceptance 2: **FAIL on CIMD**. Recommendation was **PASS with the named hand-written parts, and vendor `server-legacy`'s roughly 600 lines so we own them.** **Brian chose option A on 2026-12-12 (AskUserQuestion answer).**
+- **Independent verdict** (Opus `verifier`, fresh context): skeleton PASS; spike claims PASS. The 57 of 57 flow was reproduced twice and the SDK facts were confirmed from package source. The `server-legacy` deprecation text is verbatim: "frozen copy of v1's SSE transport and OAuth Authorization Server helpers for migration purposes only… Will not receive new features". [observed]
+- **Production requirements the verifier found in the CIMD template** (all carried into 7.4 and phase 2 acceptance 9): (HIGH) `redirect_uris` accept any scheme, including `javascript:`, `data:` and `vbscript:`; (warn) the 5-second timeout is socket inactivity only; (warn) the CIMD cache is unbounded; (note) the port is unrestricted and `Content-Type` is unchecked; (note) `isPrivateIp` misses IPv4-compatible IPv6 forms such as `::7f00:1`.
+- **Not done, still open.** A real Claude (claude.ai web) connect: Brian must add the connector in claude.ai settings, because agent browser tools may not change Claude settings. A ChatGPT run: blocked on the plan question (Q7). Expected registration path for both is CIMD. Claude web's client ID is `https://claude.ai/oauth/mcp-oauth-client-metadata` (found by probing, not in the docs) [inferred-observed]; Claude Code's is `https://claude.ai/oauth/claude-code-client-metadata`; ChatGPT's is `https://chatgpt.com/oauth/client.json`, which declares `private_key_jwt` but lists no keys. The issuer carries a trailing slash from `issuer.href`; not yet confirmed with real Claude.
+- **SDK nits to fix in our code:** a non-constant-time `client_secret` compare (line 437), a raw Zod message in the plain-PKCE error, and the token handler leaving `redirect_uri` and client binding to the provider.
+- **Evidence:** `/Users/brian/AgentScratch/dormer-connect-spike/2026-12-12/evidence/flow-transcript-railway.txt` and `/Users/brian/AgentScratch/dormer-connect-spike/2026-12-12/evidence/sdk-source-evidence.txt`. Spec lines updated: R8, D4, 4.1, 5.1, 7.4, phase 0 and phase 1.
+
+### 2. Railway backups need a Pro workspace (decided: not now; asked again before TestFlight)
+
+- Backups are not automatic. Schedules: daily kept 6 days, weekly 27, monthly 89; retention is not configurable. Postgres point-in-time recovery exists, off by default, about 4 weeks. [observed]
+- The Altai Ventures workspace is not Pro. `update-service-backup-schedule DAILY` was refused on staging and production Postgres. Both have 0 backups and 0 schedules. [observed]
+- **Decided by Brian on 2026-12-12: no Pro upgrade for now.** The upgrade is asked again, with the exact current price from Railway's pricing page, before the first real user's data reaches the server (before the TestFlight beta). It is a phase 1 gate item and risk R17. Spec says "6 days (daily schedule) once Pro is enabled" and the privacy sentence is in 7.1.
+- **Evidence:** `phase0-research-checklists.md` section C (side-session notes folder); https://docs.railway.com/volumes/backups; https://docs.railway.com/volumes/point-in-time-recovery.
+
+### 3. Directory checklists (5.7, R16)
+
+- Exact lists for Claude and ChatGPT are in 5.7. New items versus draft 6: ChatGPT display name and short description at 30 characters or fewer; a terms-of-service URL; the domain challenge route (4.3); 5 positive and 3 negative test cases plus a video; a reviewer account that works with no MFA or code (new **R16**, open); all three hints and a `title` on every tool; no upgrade call-to-action in the plugin; a host change means a new submission.
+- Claude: a paid plan to submit (Brian's Ultra qualifies), an Owner on Team or Enterprise, `title` and hints, names of 64 characters or fewer, read and write as separate tools, latency 10 and 30 seconds, the listing fields, and the health badge thresholds. A test account is needed only on escalation, but policy section 3D asks for one.
+- **Evidence:** `phase0-research-checklists.md` sections A and B.
+
+### 4. Q7: ChatGPT testing plan (pending Brian's yes)
+
+- The help article and the pricing page disagree (Q7). Cheapest documented: Business, $25 a month, one seat, monthly. Plus at $20 a month shows Developer mode, unconfirmed for custom servers with write tools. Nothing was bought.
+- **Evidence:** `phase0-research-checklists.md` section B8.
+
+### 5. Apple facts (3.3, 3.5, 4.3, 7.3, 7.4, phase 1)
+
+- The server-to-server notification URL sits on the **primary App ID**, one per Sign in with Apple app group, not on a Services ID. Staging holds it while we build and it moves to production before release (7.3 item 7). The notification `aud` is the bundle ID, so environments cannot be told apart by it. [inferred]
+- At most two Sign in with Apple keys per primary App ID: one shared key for both environments, the second slot kept for rotation. Event names: `email-enabled`, `email-disabled`, `consent-revoked`, `account-deleted`. Services IDs no longer need a domain verification file.
+- App ID `FHMM5QB4KN` (`com.openclaw.landlordhours`, team `G68NLC3DA3`) already has `PUSH_NOTIFICATIONS` and `APPLE_ID_AUTH`. Only the entitlements file lacks them. Signing is Automatic with `-allowProvisioningUpdates`, so "new provisioning profiles (manual signing)" becomes "profiles regenerate automatically" [inferred]. `U6UK26UGZD` is a distribution certificate ID, not the team.
+- APNs: three topic-specific keys (staging Sandbox, staging Production, production Production); variables `APNS_SANDBOX_KEY_*` and `APNS_PRODUCTION_KEY_*`.
+- **Evidence:** `docs/specs/agent-connector-phase0-brian-steps.md`; https://developer.apple.com/help/account/capabilities/enabling-server-to-server-notifications; https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns.
+
+### 6. Google (3.4)
+
+- Separate Cloud projects for testing and production are required by policy. Staging stays in Testing status and needs no brand verification. A brand-verification pass stays valid for 7 days before you must publish. The privacy page must describe Google user data use before the brand check. The server accepts both the web and iOS client IDs as `aud` when the app sets `GIDServerClientID`. [inferred]
+- **Evidence:** `docs/specs/agent-connector-phase0-brian-steps.md` steps 1 and 7; https://developers.google.com/identity/protocols/oauth2/production-readiness/policy-compliance; https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification.
+
+### 7. Hosts (Q1, 4.1)
+
+- Staging `dormer-connect-staging.altaiventures.co`, production `dormer-connect.altaiventures.co`, DNS-only records, because DNS is on Cloudflare and Railway cannot serve two-level subdomains through the Cloudflare proxy without paid ACM. Until the custom domain is added, staging is `https://dormer-connect-staging.up.railway.app`.
+- **Evidence:** `docs/specs/agent-connector-phase0-brian-steps.md` (why these host names).
+
+### 8. Skeleton
+
+- `/Users/brian/Projects/dormer-connect`: local git, commit `117f32f`, not pushed. Railway project `dormer-connect` (`0fe9bd8f-5aa3-4513-8336-d98507f2ad37`) with `staging` and `production` environments. Staging is deployed, `/healthz` returns 200 with the database ok. Production is configured, not deployed. The staging database password was rotated after it appeared in a local transcript. [observed]
+
+### 9. Intake agreement with Log time v2 (6.1, 6.2, 6.3, 6.7, phase 2)
+
+- Log time v2 builds `CaptureIntake` (landed on its branch at `abff8114`, not yet verified or merged; details in 6.7) and adds `TimeEntry.sourceText` (its production schema deploy is a release prerequisite). The connector adds `agent(label:entryId:)` and the `.agent` cases in phase 2, and no longer lists `sourceText` in its own work. The confirm sheet line is generic: "Sent from <label> · <time>". Source keys are unchanged. Spouse with tracking off stays Spouse and unconfirmable (that track tests it).
+- **Evidence:** `intake-agreement-connector.md` in the side-session notes folder; the final signature will be in `intake-contract.md` there.
+
+### 10. Plan and estimate changes (1, 9)
+
+| Change | Effect |
+|---|---|
+| Drop the manual-profile work (capabilities already on the App ID; automatic signing) | minus 0.5 day |
+| Vendor and own `server-legacy`'s handlers, plus CIMD hardening tests | plus 1 to 2 days |
+| ChatGPT listing items in phase 3 (terms page, domain challenge, test cases, video, review-friendly demo login) | plus 1 to 2 days |
+| Notification-URL switch added to the release checklist | no change in days |
+
+Net total for phases 0 to 3: **about 40 to 52 agent-days** [estimate].
+
+### Open after phase 0
+
+- Brian: the ChatGPT plan, adding the connector in claude.ai for the real connect run, and the console steps in `docs/specs/agent-connector-phase0-brian-steps.md`.
+- Agents: the real Claude and ChatGPT runs once the connector is added, and a choice for R16.
