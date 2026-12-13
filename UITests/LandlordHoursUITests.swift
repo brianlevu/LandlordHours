@@ -50,13 +50,14 @@ final class LandlordHoursUITests: XCTestCase {
         launch(scenario: "frequent", tab: 2)
 
         XCTAssertTrue(app.buttons["sheet.close"].waitForExistence(timeout: 8))
-        // The note comes first; "Enter details yourself" opens every row.
+        // The note comes first; "Enter details yourself" opens the record card with every detail
+        // (Beam: the rental, work, who and day menus, and how long on the beam).
         XCTAssertTrue(app.descendants(matching: .any)["log.note"].exists)
         app.buttons["log.enterDetails"].tap()
         XCTAssertTrue(app.buttons["log.property"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.buttons["log.category"].exists)
         XCTAssertTrue(app.buttons["log.date"].exists)
-        XCTAssertTrue(app.buttons["log.hours"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["log.beam"].firstMatch.exists, "how long is the beam")
     }
 
     func testTrackNoteTypingStaysInComposer() {
@@ -70,7 +71,13 @@ final class LandlordHoursUITests: XCTestCase {
 
         XCTAssertFalse(app.staticTexts["Top Hit"].exists)
         XCTAssertEqual(noteEditor.value as? String, "painted porch for 1 hour")
-        XCTAssertTrue(app.descendants(matching: .any)["log.fill.caption"].waitForExistence(timeout: 5))
+        // Beam: Next grows the note into the record card, which reads it back.
+        let next = app.buttons["log.next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        next.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["log.card"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["log.readback"].firstMatch.label.contains("Painted porch"),
+                      app.descendants(matching: .any)["log.readback"].firstMatch.label)
     }
 
     func testReportsExportGeneratesShareablePDFState() {
@@ -294,10 +301,10 @@ final class LandlordHoursUITests: XCTestCase {
         noteEditor.tap()
         noteEditor.typeText("Reviewed tenant message at Oak Street Duplex for 1 hour")
 
-        let logTime = app.buttons["log.save"]
-        XCTAssertTrue(logTime.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1.5)   // the 600 ms pause, then the read
         resolveLogGaps()
+        let logTime = app.buttons["log.save"]
+        XCTAssertTrue(logTime.waitForExistence(timeout: 5))
         logTime.tap()
 
         XCTAssertTrue(app.descendants(matching: .any)["shell.toast"].waitForExistence(timeout: 5))
@@ -484,14 +491,22 @@ final class LandlordHoursUITests: XCTestCase {
     }
 
     /// The Log button names what is missing and opens that editor; fill each gap with the first choice until it says "Log ...".
+    /// Beam (Log time v2): Next grows the note into the card; then the Log button names each gap
+    /// (the rental question, the kind of work, how long) until it reads "Log …".
     private func resolveLogGaps() {
+        let next = app.buttons["log.next"]
+        if next.exists { next.tap() }
         let save = app.buttons["log.save"]
+        _ = save.waitForExistence(timeout: 4)
         for _ in 0..<4 {
             if save.label.hasPrefix("Log ") { return }
-            save.tap()
             let rental = app.buttons["log.pick.property.0"]
-            let kind = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'log.pick.category.'")).firstMatch
-            if rental.waitForExistence(timeout: 2) { rental.tap() } else if kind.waitForExistence(timeout: 2) { kind.tap() } else { return }
+            if rental.exists { rental.tap(); continue }
+            save.tap()
+            let kind = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'picker.category.' OR identifier BEGINSWITH 'log.pick.category.'")).firstMatch
+            let hour = app.buttons["log.chip.1h"]
+            if rental.waitForExistence(timeout: 2) { rental.tap() } else if kind.waitForExistence(timeout: 2) { kind.tap() }
+            else if hour.exists { hour.tap() } else { return }
         }
     }
 }

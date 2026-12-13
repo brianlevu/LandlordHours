@@ -46,6 +46,7 @@ final class LogTimeHostingTests: XCTestCase {
         let form = LogForm.starting(properties: [pine, oak], entries: [], rentalShown: oak.id)
         var withKind = form
         withKind.setCategory(.repairs)
+        withKind.setHours(1)
         let title = LogTimeFormat.buttonTitle(form: withKind, properties: [pine, oak])
         XCTAssertTrue(title.hasPrefix("Log\u{00A0}1h"), title)
         XCTAssertTrue(title.contains("Oak\u{00A0}Street\u{00A0}Duplex"), title)

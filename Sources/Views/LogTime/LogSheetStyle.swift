@@ -101,43 +101,58 @@ struct LogSparkle: View {
 struct LogSheetChrome<Content: View, Footer: View>: View {
     let title: String
     var subtitle: String? = nil
+    /// The sheet's surface: `backgroundSecondary` (opaque white), or the tinted page under Beam's card.
+    var surface: Color? = nil
+    var headerStyle: LHHeaderStyle = .sheet
+    /// Whether the footer draws anything right now. A footer that is empty at runtime (a `@ViewBuilder`
+    /// branch with no view) still has a type, and its padding alone painted a 32pt band of the
+    /// surface over the rows (gate r3 B-A1), so the caller says when there is nothing to pin.
+    var footerShown: Bool = true
     var onClose: () -> Void
     @ViewBuilder var content: Content
     @ViewBuilder var footer: Footer
 
     @Environment(\.colorScheme) private var colorScheme
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
+    private var fill: Color { surface ?? colors.backgroundSecondary }
 
     var body: some View {
         ScrollView {
             content
                 .padding(.horizontal, LHMetrics.gutter)
-                .padding(.bottom, 16)
+                // The footer's fade (24) plus the 16 inset: the last line scrolls clear of the fade.
+                .padding(.bottom, 16 + Self.fadeHeight)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // No footer, no inset: an empty one painted an opaque 32pt block over the list.
-            if Footer.self != EmptyView.self {
+            if Footer.self != EmptyView.self && footerShown {
                 VStack(spacing: 4) { footer }
+                    // Full width, so content scrolling under a narrow footer (a text door above the
+                    // keyboard) meets one clean bar and fade, not a label-sized box.
+                    .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .padding(.bottom, 16)
-                    .background(colors.backgroundSecondary.ignoresSafeArea(edges: .bottom))
+                    .background(fill.ignoresSafeArea(edges: .bottom))
                     .overlay(alignment: .top) { fade(up: true) }
             }
         }
         // Screen anatomy: the one sheet header (same title face and size as the tabs).
-        .lhSheetScreen(title, subtitle: subtitle, onClose: onClose, background: colors.backgroundSecondary)
+        .lhSheetScreen(title, subtitle: subtitle, style: headerStyle, onClose: onClose, background: fill)
     }
 
     /// A short fade where content scrolls under the pinned header or footer, so a line is never
     /// cut flat mid-glyph (Reminders and Things fade here too).
+    static var fadeHeight: CGFloat { 24 }
+
+    /// §1.20: a 24pt fade above the pinned footer.
     private func fade(up: Bool) -> some View {
-        LinearGradient(colors: [colors.backgroundSecondary.opacity(0), colors.backgroundSecondary],
+        LinearGradient(colors: [fill.opacity(0), fill],
                        startPoint: up ? .top : .bottom, endPoint: up ? .bottom : .top)
-            .frame(height: 14)
-            .offset(y: up ? -14 : 14)
+            .frame(height: Self.fadeHeight)
+            .offset(y: up ? -Self.fadeHeight : Self.fadeHeight)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

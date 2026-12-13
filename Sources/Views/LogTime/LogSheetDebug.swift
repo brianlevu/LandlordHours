@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 // MARK: - DEBUG states for Log time captures and UI tests (compiled out of Release)
 //
@@ -13,6 +13,12 @@ import Foundation
 //       nfInitial | nfTyping | nfRules | nfModel | nfPartialHours | nfPartialKind | nfTwoRentals
 //       nfZero | nfZeroNamed (seed "empty") | nfEditHours | nfUndone | nfListening | nfMicIntro
 //       nfSwap | nfManual | nfToast (the toast over Today)   (timer review: timerReview)
+//   Beam states (Log time v2), each a settled frame of the record card:
+//       bEntry | bTyping | bReview | bQuestion | bHowLong | bManual | bFreeRental (seed "limit")
+//       bWin | bCelebrate   the card ready to log into a small win / the house moment (-LHAutoLog taps
+//                            Log after 1.2 s)
+//                            (bCelebrate needs a crossing: seed "layouts3" with -LHPropertiesGoal mp100)
+//   -LHHoldMoment         the moment after Log holds (no close) so a capture can settle on it
 //   -LHLogScript full|partial|two|swap   types that note into the real sheet, pauses, waits for the
 //                            model, then taps Log (the unfold / post-log videos); -LHLogNoLog 1 stops short
 //   -LHLogPlacement pane  builds the content for the two-pane right pane (no sheet surface, the header
@@ -45,7 +51,39 @@ enum LogSheetDebug {
 
     /// The typed capture is the moment before the 600ms read: nothing fills. The note-first
     /// presets are settled frames, so the live reading must not run over them.
-    static var holdsReading: Bool { state == "typed" || (state?.hasPrefix("nf") ?? false) }
+    static var holdsReading: Bool { state == "typed" || (state?.hasPrefix("nf") ?? false) || isBeamState }
+
+    /// A Beam preset (`-LHOpenLog b…`).
+    static var isBeamState: Bool { state.map { $0.count > 1 && $0.hasPrefix("b") && $0.dropFirst().first?.isUppercase == true } ?? false }
+
+    /// `-LHHoldMoment`: the house moment or the small win stays on screen (captures).
+    /// `-LHHoldFirstBeat`: the moment stays in its first beat (the end state never lights) and does
+    /// not end by itself, so a UI test can skip it before the end state (D6, conductor r3).
+    static var holdsFirstBeat: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-LHHoldFirstBeat")
+        #else
+        false
+        #endif
+    }
+
+    static var holdsMoment: Bool {
+        #if DEBUG
+        holdsFirstBeat || ProcessInfo.processInfo.arguments.contains("-LHHoldMoment")
+        #else
+        false
+        #endif
+    }
+
+    /// `-LHCutWholeHouse`: the complete-stage cut over the whole card house, glow included (the
+    /// INTEGRATION §7 sketch), kept only to capture what it does to the dark backlight.
+    static var cutsWholeHouse: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-LHCutWholeHouse")
+        #else
+        false
+        #endif
+    }
 
     /// Presets show the settled state at once: no leave-then-arrive wait.
     static var instantUnfold: Bool { state?.hasPrefix("nf") ?? false }
@@ -102,6 +140,8 @@ enum LogSheetDebug {
         var listening = false
         var script = false
         var focusNote = false
+        var cardShown = false
+        var autoLog = false
     }
 
     enum ModelStep { case confirm, swap }
@@ -161,6 +201,35 @@ enum LogSheetDebug {
         }
 
         switch state {
+        case "bEntry":
+            break
+        case "bTyping":
+            form.note = "fixed the sink at Pi"
+            preset.focusNote = true
+        case "bReview":
+            read("fixed the sink at Pine Cabin, 1 hour")
+            preset.cardShown = true
+        case "bQuestion":
+            read("replaced the smoke detector batteries")
+            preset.cardShown = true
+        case "bHowLong":
+            read("showing at Oak St")
+            preset.cardShown = true
+        case "bManual":
+            preset.manual = true
+            form.rememberLastRental(entries: viewModel.timeEntries, properties: properties)
+            preset.cardShown = true
+        case "bFreeRental":
+            read("tenant called about the lease renewal")
+            preset.cardShown = true
+        case "bWin":
+            read(properties.contains { $0.name == "Santa Ray Ave" } ? "fixed the sink at Santa Ray Ave, 1 hour" : "fixed the sink at Pine Cabin, 1 hour")
+            preset.cardShown = true
+            preset.autoLog = ProcessInfo.processInfo.arguments.contains("-LHAutoLog")
+        case "bCelebrate":
+            read("fixed the sink at Delaney Ct, 1 hour")
+            preset.cardShown = true
+            preset.autoLog = ProcessInfo.processInfo.arguments.contains("-LHAutoLog")
         case "nfInitial":
             preset.focusNote = true
         case "nfTyping":
@@ -331,6 +400,40 @@ extension LogTimeSheet {
             noteFocused = false
             try? await Task.sleep(for: .seconds(4.2))
             if taps { primaryTapped() }
+        }
+    }
+}
+#endif
+
+#if DEBUG
+/// `-LHCutWholeHouse` only: the cut in one compositing group with the whole readback (glow included).
+struct LogWholeHouseCut: ViewModifier {
+    let active: Bool
+    let landed: Bool
+    let width: CGFloat
+
+    func body(content: Content) -> some View {
+        if active {
+            content
+                .overlay {
+                    Color.clear
+                        .aspectRatio(1 / RentalTileHouse.heightRatio, contentMode: .fit)
+                        .overlay {
+                            GeometryReader { geo in
+                                let (side, center) = RentalTileHouse.placement(in: geo.size)
+                                Image(RentalTilePiece.completeCut).resizable().scaledToFit()
+                                    .frame(width: side, height: side)
+                                    .position(center)
+                            }
+                        }
+                        .frame(width: width)
+                        .blendMode(.destinationOut)
+                        .opacity(landed ? 0 : 1)
+                        .animation(.easeOut(duration: 0.15).delay(0.15), value: landed)
+                }
+                .compositingGroup()
+        } else {
+            content
         }
     }
 }

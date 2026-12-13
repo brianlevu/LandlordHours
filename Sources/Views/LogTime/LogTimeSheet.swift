@@ -60,7 +60,7 @@ struct LogTimeSheet: View {
     }
 
     /// The timer card still picks its rental and kind in a sheet; the Log form edits them in place.
-    enum Picker: String, Identifiable { case category, property; var id: String { rawValue } }
+    enum Picker: String, Identifiable { case category, property, day; var id: String { rawValue } }
 
     @EnvironmentObject var viewModel: AppViewModel
     @Environment(\.colorScheme) var colorScheme
@@ -113,6 +113,33 @@ struct LogTimeSheet: View {
     @State var debugListening = false
     var isListening: Bool { voice.isRecording || debugListening }
 
+    // Beam (Log time v2): the record card and the moment after Log. See LogRecordCard, LogLoggedMoment.
+    /// The note is done: the field has grown into the record card.
+    @State var cardShown = false
+    /// The one surface (field → card) and the house (card → moment) share this namespace.
+    @Namespace var beamSpace
+    @State var playing: LogMoment?
+    /// The house moment's second beat: the next stage and the windows.
+    @State var momentLit = false
+    /// The small win: the hours have counted up and the timber piece is in.
+    @State var winCounted = false
+    /// The moment's end state has rendered (house: lit; win: the piece has landed). D6: a skip
+    /// before this does not mark the page seen, so Today replays the change.
+    @State var momentEndLit = false
+    @State var momentProgress: LogHouseProgress?
+    @State var pendingToast: LogPendingToast?
+    @State var momentTask: Task<Void, Never>?
+    /// The rental whose house the moment shows (its page is marked seen when the moment completes).
+    @State var momentRentalID: UUID?
+    @Environment(\.scenePhase) var scenePhase
+    @State var beamDrags = 0
+    /// The "Log again" row this entry came from (it names the card when there is no note).
+    @State var usedRecent: LogRecent?
+    /// The block the Log button points at when something is missing.
+    @State var scrollTarget: String?
+    /// The rental question's width (for whether its names fit three tiles to a row).
+    @State var questionWidth: CGFloat = 0
+
     var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
     var spouseTracking: Bool { taxProfile.spouseTracking }
     var properties: [RentalProperty] { viewModel.properties }
@@ -128,12 +155,14 @@ struct LogTimeSheet: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            LogSheetChrome(title: title, subtitle: subtitle, onClose: onClose) {
+            LogSheetChrome(title: title, subtitle: subtitle, surface: surface, headerStyle: headerStyle,
+                           footerShown: footerHasContent, onClose: onClose) {
                 VStack(alignment: .leading, spacing: 16) {
                     switch mode {
                     case .timerIdle: timerIdle
                     case .timerRunning: timerRunning
-                    default: logContent
+                    default:
+                        if usesBeam { beamContent } else { logContent }
                     }
                 }
             } footer: {
@@ -145,8 +174,14 @@ struct LogTimeSheet: View {
                     withAnimation(AppAnimation.reveal) { proxy.scrollTo(field.rowID, anchor: .center) }
                 }
             }
+            .onChange(of: scrollTarget) { _, target in
+                guard let target else { return }
+                withAnimation(reduceMotion ? AppAnimation.reduced : AppAnimation.reveal) { proxy.scrollTo(target, anchor: .center) }
+                scrollTarget = nil
+            }
+            .overlay { momentLayer }
         }
-        .background { if placement == .sheet { colors.backgroundSecondary.ignoresSafeArea() } }
+        .background { if placement == .sheet { surface.ignoresSafeArea() } }
         .modifier(LogSheetPresentation(placement: placement))
         .sheet(item: $picker) { kind in
             Group {
@@ -155,6 +190,11 @@ struct LogTimeSheet: View {
                     LogCategoryPicker(selected: form.category) { picked in
                         withMotion { form.setCategory(picked) }
                         persistReviewDraft()
+                    }
+                    .presentationDetents([.large])
+                case .day:
+                    LogDayPicker(date: form.date) { picked in
+                        set(date: LogForm.merge(day: picked, timeOf: form.date))
                     }
                     .presentationDetents([.large])
                 case .property:
@@ -178,6 +218,9 @@ struct LogTimeSheet: View {
         .onAppear(perform: setUp)
         .onDisappear {
             readTask?.cancel()
+            // Swiped away mid-moment: the toast (and its Undo) still shows; nothing is marked seen.
+            endMoment(.dismissed)
+            momentTask?.cancel()
             if voice.isRecording { voice.finishRecording() }
         }
         .onChange(of: form.note) { _, text in
@@ -191,8 +234,16 @@ struct LogTimeSheet: View {
             form.note = cleaned
         }
         .onChange(of: voice.isRecording) { wasRecording, isRecording in
-            // On stop, read the note right away (no 600ms wait): rules, then the model.
-            if wasRecording, !isRecording { readNote(delay: 0, source: .voice) }
+            // On stop, read the note right away (no 600ms wait): rules, then the model. In Beam the
+            // field then grows into the card.
+            if wasRecording, !isRecording {
+                readNote(delay: 0, source: .voice)
+                if usesBeam, form.trimmedNote.count >= 3 { showCard() }
+            }
+        }
+        .onChange(of: noteFocused) { _, focused in noteFocusChanged(focused) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { endMoment(.backgrounded) }
         }
         .onChange(of: viewModel.isTimerRunning) { _, running in
             if !running, mode == .timerRunning { withMotion { mode = .timerIdle } }
@@ -217,6 +268,7 @@ struct LogTimeSheet: View {
         voice.refreshPermissionState()
         // The rental the shell is showing is the starting point, not the user's choice: a note can
         // still name another rental.
+        // D1: no hours are ever assumed, the first log included.
         form = LogForm.starting(properties: properties, entries: viewModel.timeEntries, rentalShown: rentalShown)
         recents = LogRecents.derive(entries: viewModel.timeEntries, properties: properties)
         switch route {
@@ -254,6 +306,14 @@ struct LogTimeSheet: View {
         noneFound = preset.noneFound
         mentioned = preset.mentioned
         if let name = preset.firstRunName { firstRunName = name }
+        // Beam: a preset that stands for a read note (or the manual door) shows the record card.
+        if preset.cardShown || (usesBeam && !preset.focusNote && !preset.listening && !showVoiceIntro
+                                && (preset.unfolded || preset.manual || form.trimmedNote.count >= 3)) {
+            cardShown = true
+        }
+        if preset.autoLog {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { primaryTapped() }
+        }
         if ["aiNote", "aiPartial", "aiTwoRentals"].contains(LogSheetDebug.state ?? "") {
             readNote(delay: 0.6, source: .note)
         }
@@ -298,6 +358,13 @@ struct LogTimeSheet: View {
     }
 
     // MARK: Header (the title and the day; the close button is `LHSheet`'s)
+
+    /// Beam puts the sheet on the tinted page with one white card (§1.20 `surface: .page` amendment);
+    /// the timer and the first rental keep the opaque white surface.
+    var surface: Color { usesBeam ? colors.background : colors.backgroundSecondary }
+
+    /// D7: the scaffold's task header (Fraunces) unless the owner flips it to the Beam frames' SF header.
+    var headerStyle: LHHeaderStyle { usesBeam && !LogBeamOptions.scaffoldTaskHeader ? .detail : .sheet }
 
     var title: String {
         switch mode {
@@ -387,8 +454,16 @@ struct LogTimeSheet: View {
         switch mode {
         case .timerIdle: timerIdleFooter
         case .timerRunning: timerRunningFooter
-        default: logFooter
+        default:
+            if usesBeam { beamFooter } else { logFooter }
         }
+    }
+
+    /// Whether the footer draws anything (see `LogSheetChrome.footerShown`). Only Beam's footer can be
+    /// empty: at AX with no note the manual door lives in the body, so nothing is pinned.
+    var footerHasContent: Bool {
+        guard usesBeam, mode != .timerIdle, mode != .timerRunning else { return true }
+        return saveError != nil || cardShown || isListening || form.trimmedNote.count >= 3 || (!isAX && !showVoiceIntro)
     }
 
     var buttonTitle: String {
@@ -439,6 +514,79 @@ struct LogTimeSheet: View {
         }
     }
 
+    /// Beam's footer: "Next" while the note is being written, the Log button once the card shows,
+    /// and "Enter details yourself" as the one tertiary while the note is empty (below AX).
+    var beamFooter: some View {
+        let label = beamButtonTitle
+        let gap = form.gap(properties: properties, firstRunName: firstRunNameArg)
+        return VStack(spacing: 0) {
+            if let saveError {
+                Label(saveError, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(colors.destructive)
+                    .multilineTextAlignment(.center)
+                    .padding(.bottom, 4)
+                    .accessibilityIdentifier("log.saveError")
+            }
+            if cardShown && receiptPinned {
+                receiptRow
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .opacity(playing == nil ? 1 : 0)
+                    .allowsHitTesting(playing == nil)
+            }
+            if cardShown {
+                Group {
+                    // While something is missing the button is quiet and names the gap (Beam frames);
+                    // a tap takes you to it. Never disabled.
+                    if gap == nil || playing != nil {
+                        Button(action: primaryTapped) { beamButtonLabel(label) }
+                            .buttonStyle(LHButton.primaryGlass)
+                    } else {
+                        Button(action: primaryTapped) { beamButtonLabel(label).frame(maxWidth: .infinity) }
+                            .buttonStyle(LHButton.secondary)
+                    }
+                }
+                .animation(reduceMotion ? AppAnimation.reduced : AppAnimation.feedback, value: label)
+                .disabled(isSaving)
+                .allowsHitTesting(playing == nil)
+                .accessibilityLabel(label.replacingOccurrences(of: "\u{00A0}", with: " "))
+                .accessibilityHint(gap == nil ? "" : lt("Shows what\u{2019}s missing."))
+                .accessibilityIdentifier("log.save")
+            } else if isListening {
+                Button(lt("Done")) { micTapped() }
+                    .buttonStyle(LHButton.primaryGlass)
+                    .accessibilityIdentifier("log.voice.done")
+            } else if form.trimmedNote.count >= 3 {
+                Button(lt("Next"), action: submitNote)
+                    .buttonStyle(LHButton.primaryGlass)
+                    .accessibilityIdentifier("log.next")
+            } else if !isAX && !showVoiceIntro {
+                enterDetailsButton
+            }
+        }
+    }
+
+    func beamButtonLabel(_ label: String) -> some View {
+        ZStack {
+            Text(label)
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+                .id(label)
+                .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 8)),
+                                                                   removal: .opacity.combined(with: .offset(y: -8))))
+        }
+    }
+
+    /// D5: production's fuller label ("Log 1h at Pine Cabin"), or Beam's "Log 1h"; the gaps say what's
+    /// missing ("Pick a rental to log", "Set the time to log"); "Logged 1h" while the moment plays.
+    var beamButtonTitle: String {
+        if playing != nil { return lt("Logged \(LogTimeFormat.hours(form.hours))") }
+        if LogBeamOptions.logButtonNamesRental || form.gap(properties: properties, firstRunName: firstRunNameArg) != nil {
+            return buttonTitle
+        }
+        return LogTimeFormat.logButton(form.hours)
+    }
+
     func openTimer() {
         Analytics.logTimerOpened()
         withMotion { mode = viewModel.isTimerRunning ? .timerRunning : .timerIdle }
@@ -446,6 +594,18 @@ struct LogTimeSheet: View {
 
     /// The button is never dead: with a gap it opens that editor; otherwise it logs.
     func primaryTapped() {
+        if usesBeam, let gap = form.gap(properties: properties, firstRunName: firstRunNameArg) {
+            // Beam: the card already asks for the missing thing; the button takes you to it.
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            noteFocused = false
+            if !cardShown { showCard() }
+            switch gap {
+            case .rental, .name: scrollTarget = "log.block.rental"
+            case .hours: scrollTarget = "log.block.hours"
+            case .kind: picker = .category
+            }
+            return
+        }
         if let gap = form.gap(properties: properties, firstRunName: firstRunNameArg) {
             showsMissing = true
             openEditor(for: gap)
@@ -617,7 +777,7 @@ struct LogTimeSheet: View {
     func readNote(delay: Double, source: LogFillSource, rulesOnly: Bool = false) {
         readTask?.cancel()
         let text = form.trimmedNote
-        guard text.count >= 6, mode == .log, !manual, !LogSheetDebug.holdsReading else {
+        guard LogReadGate.reads(text, isLog: mode == .log, manual: manual), !LogSheetDebug.holdsReading else {
             if !LogSheetDebug.holdsReading { isReading = false }
             noteDirty = false
             return
@@ -784,6 +944,14 @@ struct LogTimeSheet: View {
 
     func useRecent(_ recent: LogRecent) {
         Analytics.recentUsed()
+        if usesBeam {
+            readTask?.cancel()
+            usedRecent = recent
+            noteFocused = false
+            withMotion { form.applyRecent(recent) }
+            showCard()
+            return
+        }
         Task { @MainActor in
             await arriveRows {
                 form.applyRecent(recent)
@@ -796,6 +964,14 @@ struct LogTimeSheet: View {
         readTask?.cancel()
         Analytics.manualPathOpened()
         noteFocused = false   // manual entry is the rows, not the note: the keyboard would cover their editors
+        if usesBeam {
+            manual = true
+            form.rememberLastRental(entries: viewModel.timeEntries, properties: properties)
+            isReading = false
+            noneFound = false
+            showCard()
+            return
+        }
         Task { @MainActor in
             await arriveRows {
                 manual = true
@@ -910,16 +1086,26 @@ struct LogTimeSheet: View {
                 }
             }
         default:
+            // The rental's house before the save, for the moment after it (Beam).
+            let before = usesBeam ? houseHours(propertyId) : 0
             let result = viewModel.logTimeEntry(propertyId: propertyId, participant: participant, category: category,
                                                 hours: hours, date: form.date, notes: form.trimmedNote,
                                                 attachments: attachments, source: usedVoice ? .voice : .manual,
-                                                recordDescription: form.descriptionToSave)
+                                                // Beam never saves model-written text the user hasn't seen.
+                                                recordDescription: usesBeam ? LogBeamDescription.toSave(form) : form.descriptionToSave)
             switch result {
             case .failed(let message): fail(message)
             case .saved(let id):
-                succeed(LogTimeFormat.loggedToast(hours: hours, propertyName: propertyName)) { [weak viewModel = viewModel] in
+                let undo: () -> Void = { [weak viewModel = viewModel] in
                     if let entry = viewModel?.timeEntries.first(where: { $0.id == id }) { viewModel?.deleteTimeEntry(entry) }
                 }
+                guard usesBeam else {
+                    succeed(LogTimeFormat.loggedToast(hours: hours, propertyName: propertyName), undo: undo)
+                    return
+                }
+                let progress = LogHouseProgress(before: before, after: houseHours(propertyId), goal: houseGoal.targetHours)
+                finishLogged(LogTimeFormat.loggedToast(hours: hours, propertyName: propertyName), undo: undo,
+                             progress: progress, rentalID: propertyId)
             }
         }
     }

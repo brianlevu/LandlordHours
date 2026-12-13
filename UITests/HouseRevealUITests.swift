@@ -86,11 +86,8 @@ final class HouseRevealUITests: XCTestCase {
 
     // MARK: Log time sheet
 
-    /// Logging from Today: the drop waits until the sheet has finished dismissing, then plays once.
-    func testLoggingThroughTheSheetPlaysTheDropOnlyAfterTheSheetIsGone() {
-        launch()
-        settledOnToday()
-
+    /// Types a stage-crossing note (45 → 47h) into the sheet and taps Log (Beam: Next, then Log).
+    private func logTwoHours() -> XCUIElement {
         let logTab = app.buttons["tab.logTime"].exists ? app.buttons["tab.logTime"] : app.tabBars.firstMatch.buttons["Log time"]
         XCTAssertTrue(logTab.waitForExistence(timeout: 8), "The Log time tab")
         logTab.tap()
@@ -98,22 +95,104 @@ final class HouseRevealUITests: XCTestCase {
         XCTAssertTrue(notes.waitForExistence(timeout: 8))
         notes.tap()
         notes.typeText("Fixed the porch steps for 2 hours")
+        let next = app.buttons["log.next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        next.tap()
         let save = app.buttons["log.save"]
         XCTAssertTrue(save.waitForExistence(timeout: 5))
-        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: save)
-        waitForExpectations(timeout: 5)
-        XCTAssertEqual(probeLabel(), "none", "Nothing plays while the sheet is up")
+        expectation(for: NSPredicate(format: "label BEGINSWITH 'Log 2h'"), evaluatedWith: save)
+        waitForExpectations(timeout: 6)
+        XCTAssertEqual(probeLabel(), "none", "Nothing plays on Today while the sheet is up")
         save.tap()
+        return notes
+    }
 
-        // The only order allowed: the sheet finishes dismissing, then the drop plays.
+    /// D6 (Brian: no double celebration): the sheet's house moment ran to its end, so Today shows
+    /// the new state without replaying the drop, now or later.
+    func testAMomentTheSheetShowedIsNotReplayedOnToday() {
+        launch()
+        settledOnToday()
+        let notes = logTwoHours()
+        XCTAssertTrue(app.descendants(matching: .any)["log.houseMoment"].waitForExistence(timeout: 3),
+                      "a stage-crossing log plays the house moment in the sheet")
+        XCTAssertTrue(waitForProbe("logSheetDismissed", timeout: 8), "the sheet closes after the moment: \(probeLabel())")
+        XCTAssertFalse(notes.exists, "The sheet is gone")
+        XCTAssertTrue(waitForNumber("47"))
+        XCTAssertTrue(waitForHero(containing: "Frame finished"))
+        pause(4)
+        XCTAssertEqual(probeLabel(), "logSheetDismissed", "Today does not replay what the sheet showed")
+        attach("no-replay-after-sheet")
+    }
+
+    /// D6: swiped away mid-moment, the user did not see the end state, so Today plays the drop once
+    /// after the sheet is gone.
+    func testAMomentDismissedMidwayPlaysOnTodayAfterTheSheetIsGone() {
+        launch(extra: ["-LHHoldMoment"])
+        settledOnToday()
+        let notes = logTwoHours()
+        XCTAssertTrue(app.descendants(matching: .any)["log.houseMoment"].waitForExistence(timeout: 3))
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+        top.press(forDuration: 0.05, thenDragTo: bottom, withVelocity: .fast, thenHoldForDuration: 0)
         XCTAssertTrue(waitForProbe("logSheetDismissed,reveal:timberDrop:45->47"),
                       "The drop plays after the sheet is gone, once: \(probeLabel())")
         XCTAssertFalse(notes.exists, "The sheet is gone")
         XCTAssertTrue(waitForNumber("47"), "The number rolls as the last timber lands")
-        XCTAssertTrue(waitForHero(containing: "Frame finished"))
         pause(4)
         XCTAssertEqual(probeLabel(), "logSheetDismissed,reveal:timberDrop:45->47", "Nothing replays")
-        attach("reveal-after-sheet")
+        attach("reveal-after-dismissed-moment")
+    }
+
+    /// D6 (conductor r3): a tap that skips the moment before its end state is lit marks nothing, so
+    /// Today plays the drop once after the sheet is gone.
+    func testASkipBeforeTheEndStateIsLitPlaysOnToday() {
+        launch(extra: ["-LHHoldFirstBeat"])
+        settledOnToday()
+        let notes = logTwoHours()
+        let moment = app.descendants(matching: .any)["log.houseMoment"]
+        XCTAssertTrue(moment.waitForExistence(timeout: 3))
+        moment.tap()
+        XCTAssertTrue(waitForProbe("logSheetDismissed,reveal:timberDrop:45->47"),
+                      "Skipped before the end state: Today plays the drop: \(probeLabel())")
+        XCTAssertFalse(notes.exists, "The sheet is gone")
+        pause(4)
+        XCTAssertEqual(probeLabel(), "logSheetDismissed,reveal:timberDrop:45->47", "Once")
+        attach("reveal-after-early-skip")
+    }
+
+    /// D6: a tap after the end state is lit leaves it on screen, so it counts as seen.
+    func testASkipAfterTheEndStateIsLitIsNotReplayed() {
+        launch(extra: ["-LHHoldMoment"])
+        settledOnToday()
+        _ = logTwoHours()
+        let moment = app.descendants(matching: .any)["log.houseMoment"]
+        XCTAssertTrue(moment.waitForExistence(timeout: 3))
+        pause(1.2)   // past the 0.30 s first beat and the windows
+        moment.tap()
+        XCTAssertTrue(waitForProbe("logSheetDismissed", timeout: 8), probeLabel())
+        XCTAssertTrue(waitForNumber("47"))
+        pause(4)
+        XCTAssertEqual(probeLabel(), "logSheetDismissed", "Today does not replay what the sheet showed")
+        attach("no-replay-after-late-skip")
+    }
+
+    /// Reduce Motion (run with the simulator's Reduce Motion on, `TEST_RUNNER_LH_RM=1`): the sheet
+    /// plays no moment and marks nothing, so Today plays the change once (D6).
+    func testReduceMotionPlaysNoMomentInTheSheetAndTodayPlaysIt() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["LH_RM"] == "1", "needs Reduce Motion on")
+        launch()
+        settledOnToday()
+        let notes = logTwoHours()
+        let moment = app.descendants(matching: .any)["log.houseMoment"]
+        XCTAssertFalse(moment.waitForExistence(timeout: 1.5), "no house moment in the sheet under Reduce Motion")
+        attach("rm-sheet-after-log")
+        XCTAssertTrue(app.descendants(matching: .any)["shell.toast"].waitForExistence(timeout: 4), "the toast shows")
+        // Under Reduce Motion Today's reveal is its crossfade (stageFade), not the timber drop.
+        XCTAssertTrue(waitForProbe("logSheetDismissed,reveal:stageFade:45->47"), "Today plays it: \(probeLabel())")
+        XCTAssertFalse(notes.exists)
+        attach("rm-today-after-log")
+        pause(4)
+        XCTAssertEqual(probeLabel(), "logSheetDismissed,reveal:stageFade:45->47", "Once")
     }
 
     // MARK: Records

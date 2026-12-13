@@ -35,7 +35,7 @@ final class LogTimeUITests: XCTestCase {
 
     // MARK: Journeys
 
-    /// "+", the note, type, Log: three taps (the brief allows four).
+    /// "+", the note, type and Return, Log: four taps. Return grows the note into the record card.
     func testTypeAutoFillSaveInUnderFourTaps() {
         launch(seed: "four", extra: [])
         var taps = 0
@@ -43,21 +43,19 @@ final class LogTimeUITests: XCTestCase {
         let note = element("log.note")
         XCTAssertTrue(note.waitForExistence(timeout: 8))
         note.tap(); taps += 1
-        note.typeText("Fixed the sink at Pine Cabin, 1 hour")
-        let caption = element("log.fill.caption")
-        XCTAssertTrue(caption.waitForExistence(timeout: 6), "the note fills the fields")
-        XCTAssertTrue(shows("Matched from your words"), caption.label)
-        // The parser runs after each 600ms pause; wait for the read of the whole note.
+        note.typeText("Fixed the sink at Pine Cabin, 1 hour\n"); taps += 1   // Return = Next
+        XCTAssertTrue(element("log.card").waitForExistence(timeout: 6), "the note becomes the record card")
+        XCTAssertEqual(element("log.readback").label, "Fixed the sink at Pine Cabin.", "read back once, the duration dropped")
         let property = app.buttons["log.property"]
         expectation(for: NSPredicate(format: "label CONTAINS %@", "Pine Cabin"), evaluatedWith: property)
         waitForExpectations(timeout: 6)
         XCTAssertTrue(app.buttons["log.category"].label.contains("Repairs"), app.buttons["log.category"].label)
         let save = app.buttons["log.save"]
         XCTAssertEqual(save.label, "Log 1h at Pine Cabin")
-        XCTAssertTrue(save.isHittable, "the Log button rides above the keyboard")
+        XCTAssertTrue(save.isHittable)
         save.tap(); taps += 1
         let toast = element("shell.toast")
-        XCTAssertTrue(toast.waitForExistence(timeout: 5))
+        XCTAssertTrue(toast.waitForExistence(timeout: 6), "the small win, then the toast")
         XCTAssertTrue(app.staticTexts["Logged 1h at Pine Cabin"].exists)
         XCTAssertLessThanOrEqual(taps, 4)
         // Undo deletes the entry again.
@@ -65,50 +63,49 @@ final class LogTimeUITests: XCTestCase {
         XCTAssertTrue(toast.waitForNonExistence(timeout: 3))
     }
 
-    func testUndoFillPutsTheFieldsBack() {
+    /// Beam replaced the fill caption's Undo: the pencil takes you back to your words, and the Log
+    /// button names what is missing and is never dead.
+    func testThePencilReturnsToTheNoteAndTheButtonNamesTheGap() {
         launch(seed: "four", extra: [])
         app.buttons["tab.logTime"].tap()
         let note = element("log.note")
         XCTAssertTrue(note.waitForExistence(timeout: 8))
         note.tap()
-        note.typeText("Fixed the sink at Oak St for 2 hours")
-        XCTAssertTrue(element("log.fill.caption").waitForExistence(timeout: 6))
-        expectation(for: NSPredicate(format: "label BEGINSWITH %@", "Log 2h at Oak Street Duplex"), evaluatedWith: app.buttons["log.save"])
-        waitForExpectations(timeout: 6)
-        app.buttons["log.done"].tap()
-        app.buttons["log.fill.undo"].tap()
-        XCTAssertTrue(app.buttons["log.property"].label.contains("not chosen"), app.buttons["log.property"].label)
-        XCTAssertEqual(saveLabel, "Pick a rental", "the button names the gap and is never dead")
+        note.typeText("Fixed the sink for 2 hours\n")
+        XCTAssertTrue(element("log.rentalQuestion").waitForExistence(timeout: 6), "Which rental?")
+        XCTAssertEqual(saveLabel, "Pick a rental to log", "the button names the gap")
         XCTAssertTrue(app.buttons["log.save"].isEnabled)
-        // Tapping it opens the rental editor instead of logging.
         app.buttons["log.save"].tap()
         XCTAssertTrue(app.buttons["log.pick.property.0"].waitForExistence(timeout: 4))
-        XCTAssertTrue(element("log.missing").exists)
+        XCTAssertFalse(element("shell.toast").exists, "a gap never logs")
+        element("log.readback").tap()
+        XCTAssertTrue(note.waitForExistence(timeout: 4), "the card shrinks back into the field")
+        XCTAssertTrue(element("log.card").waitForNonExistence(timeout: 4), "the note is shown once")
+        XCTAssertTrue((note.value as? String ?? "").contains("Fixed the sink"), "\(String(describing: note.value))")
+        Thread.sleep(forTimeInterval: 0.8)
+        note.typeText(" at Oak St\n")
+        XCTAssertTrue(element("log.card").waitForExistence(timeout: 6))
+        expectation(for: NSPredicate(format: "label BEGINSWITH %@", "Log 2h at Oak Street Duplex"), evaluatedWith: app.buttons["log.save"])
+        waitForExpectations(timeout: 6)
+        XCTAssertFalse(element("log.rentalQuestion").exists)
     }
 
     // MARK: Apple's model fills the note (NoteReaderChain; -LHNoteModel scripts the model tier)
 
-    func testModelFillsEveryFieldAndUndoPutsThemBack() {
+    func testModelFillsEveryField() {
         launch(seed: "four", extra: ["-LHNoteModel", "fake"])
         app.buttons["tab.logTime"].tap()
         let note = element("log.note")
         XCTAssertTrue(note.waitForExistence(timeout: 8))
         note.tap()
-        note.typeText("fixed the sink at Oak St with Mike, about 2 hours yesterday")
-        let description = element("log.description")
-        XCTAssertTrue(description.waitForExistence(timeout: 8), "the model's description for the record")
+        note.typeText("fixed the sink at Oak St with Mike, about 2 hours yesterday\n")
+        XCTAssertTrue(element("log.card").waitForExistence(timeout: 6))
+        expectation(for: NSPredicate(format: "label BEGINSWITH %@", "Log 2h at Oak Street Duplex"), evaluatedWith: app.buttons["log.save"])
+        waitForExpectations(timeout: 8)
         XCTAssertTrue(app.buttons["log.property"].label.contains("Oak Street Duplex"), app.buttons["log.property"].label)
         XCTAssertTrue(app.buttons["log.category"].label.contains("Repairs"), app.buttons["log.category"].label)
         XCTAssertTrue(app.buttons["log.date"].label.contains("Yesterday"), app.buttons["log.date"].label)
-        XCTAssertTrue(saveLabel.hasPrefix("Log 2h at Oak Street Duplex"), saveLabel)
-        XCTAssertTrue(element("log.fill.caption").waitForExistence(timeout: 4))
-        XCTAssertTrue(shows("Filled from your note"))
-        app.buttons["log.done"].tap()
-        app.buttons["log.fill.undo"].tap()
-        XCTAssertTrue(description.waitForNonExistence(timeout: 4), "Undo clears the description")
-        XCTAssertTrue(app.buttons["log.property"].label.contains("not chosen"), app.buttons["log.property"].label)
-        XCTAssertTrue(app.buttons["log.date"].label.contains("Today"), app.buttons["log.date"].label)
-        XCTAssertEqual(saveLabel, "Pick a rental")
+        XCTAssertFalse(element("log.readback").label.contains("2 hours"), element("log.readback").label)
     }
 
     func testTwoRentalsLeaveThePropertyForTheUser() {
@@ -117,11 +114,11 @@ final class LogTimeUITests: XCTestCase {
         let note = element("log.note")
         XCTAssertTrue(note.waitForExistence(timeout: 8))
         note.tap()
-        note.typeText("Fixed the sink at Pine Cabin and mowed at Maple Court, 2 hours")
+        note.typeText("Fixed the sink at Pine Cabin and mowed at Maple Court, 2 hours\n")
         XCTAssertTrue(element("log.propertyHint").waitForExistence(timeout: 8))
         XCTAssertTrue(shows("mentions 2 rentals"))
-        XCTAssertTrue(app.buttons["log.property"].label.contains("not chosen"), app.buttons["log.property"].label)
-        XCTAssertEqual(saveLabel, "Pick a rental")
+        XCTAssertTrue(element("log.rentalQuestion").exists)
+        XCTAssertEqual(saveLabel, "Pick a rental to log")
     }
 
     func testWithoutAModelTheRulesStillFill() {
@@ -130,13 +127,12 @@ final class LogTimeUITests: XCTestCase {
         let note = element("log.note")
         XCTAssertTrue(note.waitForExistence(timeout: 8))
         note.tap()
-        note.typeText("fixed the sink at Oak St with Mike, about 2 hours yesterday")
-        XCTAssertTrue(element("log.fill.caption").waitForExistence(timeout: 6))
-        XCTAssertTrue(shows("Matched from your words"), "the rules still read the note, and say so")
-        XCTAssertTrue(app.buttons["log.property"].label.contains("Oak Street Duplex"))
+        note.typeText("fixed the sink at Oak St with Mike, about 2 hours yesterday\n")
+        XCTAssertTrue(element("log.card").waitForExistence(timeout: 6))
+        expectation(for: NSPredicate(format: "label CONTAINS %@", "Oak Street Duplex"), evaluatedWith: app.buttons["log.property"])
+        waitForExpectations(timeout: 6)
         XCTAssertTrue(saveLabel.hasPrefix("Log 2h at Oak Street Duplex"), saveLabel)
         XCTAssertFalse(element("log.reading").exists, "no drafting line without a model")
-        XCTAssertFalse(element("log.description").exists, "rules never write a description")
     }
 
     func testWhileTheModelThinksTheRulesHaveFilledAndLogStillWorks() {
@@ -145,53 +141,46 @@ final class LogTimeUITests: XCTestCase {
         let note = element("log.note")
         XCTAssertTrue(note.waitForExistence(timeout: 8))
         note.tap()
-        note.typeText("fixed the sink at Oak St, 2 hours")
+        note.typeText("fixed the sink at Oak St, 2 hours\n")
         XCTAssertTrue(element("log.reading").waitForExistence(timeout: 6), "the drafting line while Apple's model reads")
         XCTAssertTrue(app.buttons["log.property"].label.contains("Oak Street Duplex"), "the rules filled first")
         let save = app.buttons["log.save"]
         XCTAssertTrue(saveLabel.hasPrefix("Log 2h at Oak Street Duplex"), saveLabel)
         XCTAssertTrue(save.isEnabled, "the UI never blocks on the model")
         save.tap()
-        XCTAssertTrue(element("shell.toast").waitForExistence(timeout: 5), "Log cancels the read and logs what is on screen")
+        XCTAssertTrue(element("shell.toast").waitForExistence(timeout: 6), "Log cancels the read and logs what is on screen")
     }
 
-    /// "Read my notes with Apple's model" off: no model runs, the rules still fill and say so.
+    /// "Read my notes with Apple's model" off: no model runs, the rules still fill.
     func testWithTheModelSwitchOffTheRulesStillFillAndSayWhere() {
         launch(seed: "four", extra: ["-LHNoteModel", "off"])
         app.buttons["tab.logTime"].tap()
         let note = element("log.note")
         XCTAssertTrue(note.waitForExistence(timeout: 8))
         note.tap()
-        note.typeText("fixed the sink at Oak St, 2 hours")
-        XCTAssertTrue(element("log.fill.caption").waitForExistence(timeout: 6))
-        XCTAssertTrue(shows("Matched from your words"))
+        note.typeText("fixed the sink at Oak St, 2 hours\n")
+        XCTAssertTrue(element("log.card").waitForExistence(timeout: 6))
+        expectation(for: NSPredicate(format: "label CONTAINS %@", "Oak Street Duplex"), evaluatedWith: app.buttons["log.property"])
+        waitForExpectations(timeout: 6)
         XCTAssertFalse(element("log.reading").exists)
-        XCTAssertFalse(element("log.description").exists)
         Thread.sleep(forTimeInterval: 2)
-        XCTAssertFalse(element("log.description").exists, "no model ever answers")
+        XCTAssertFalse(element("log.reading").exists, "no model ever reads")
     }
 
-    /// The manual door: every field, no reading, four taps.
+    /// The manual door: every field, no reading, no hours assumed.
     func testEnterDetailsYourselfNeedsNoNote() {
         launch(seed: "four", extra: [])
         app.buttons["tab.logTime"].tap()
         let enter = app.buttons["log.enterDetails"]
         XCTAssertTrue(enter.waitForExistence(timeout: 8))
-        // The note takes focus on open, so the keyboard is up. The door must sit above the pinned
-        // footer (the timer link and Log), or a tap on it lands on Log instead.
-        var footerTop = app.buttons["log.save"].frame.minY
-        let timer = app.buttons["log.startTimer"]
-        if timer.exists { footerTop = min(footerTop, timer.frame.minY) }
-        XCTAssertLessThanOrEqual(enter.frame.maxY, footerTop, "Enter details yourself is hidden behind the footer")
+        XCTAssertTrue(enter.isHittable, "the door sits in the footer, above the keyboard")
         enter.tap()
-        XCTAssertTrue(app.buttons["log.property"].waitForExistence(timeout: 4))
-        XCTAssertTrue(element("log.autoFill.on").waitForExistence(timeout: 4), "the door turned auto-fill off for this entry")
+        XCTAssertTrue(element("log.card").waitForExistence(timeout: 4))
         XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1), "manual entry drops the note keyboard")
-        XCTAssertFalse(app.staticTexts["Pick a rental to log this."].exists, "the tap reached the door, not Log")
-        app.buttons["log.property"].tap()
-        app.buttons["log.pick.property.1"].tap()
-        XCTAssertFalse(saveLabel == "Pick a rental")
-        app.buttons["log.hours"].tap()
+        XCTAssertFalse(element("log.rentalQuestion").exists, "the door starts on the rental last logged")
+        XCTAssertTrue(element("log.footnote").label.contains("(last used)"), element("log.footnote").label)
+        XCTAssertTrue(element("log.hoursQuestion").waitForExistence(timeout: 4), "no hours are assumed")
+        XCTAssertEqual(saveLabel, "Set the time to log")
         app.buttons["log.chip.2h"].tap()
         XCTAssertTrue(saveLabel.hasPrefix("Log 2h at"), saveLabel)
     }
@@ -227,8 +216,8 @@ final class LogTimeUITests: XCTestCase {
         XCTAssertFalse(element("log.listening").exists, "nothing records")
         // Typing still works.
         element("log.note").tap()
-        element("log.note").typeText("Fixed the sink at Pine Cabin, 1 hour")
-        XCTAssertTrue(element("log.fill.caption").waitForExistence(timeout: 6))
+        element("log.note").typeText("Fixed the sink at Pine Cabin, 1 hour\n")
+        XCTAssertTrue(element("log.card").waitForExistence(timeout: 6))
     }
 
     func testVoiceFirstUseExplainsBeforeTheSystemAsks() {
@@ -249,9 +238,21 @@ final class LogTimeUITests: XCTestCase {
         // Only the primary is pinned (standard §S7): the timer link scrolls with the body, so drop the
         // note's keyboard and bring the link on screen before tapping it.
         if app.buttons["log.done"].exists { app.buttons["log.done"].tap() }
+        // With the keyboard up the pinned footer bar (and its 24pt fade) sits over the body's foot,
+        // so scroll the link clear of it, as a person would, before tapping.
+        let door = app.buttons["log.enterDetails"]
+        func clear() -> Bool { toTimer.isHittable && (!door.exists || toTimer.frame.maxY <= door.frame.minY - 8 - 24) }
+        let tip = app.buttons["Continue"]   // the keyboard's one-time slide-to-type card
+        if tip.waitForExistence(timeout: 2) { tip.tap(); Thread.sleep(forTimeInterval: 0.6) }
         var swipes = 0
-        while !toTimer.isHittable && swipes < 3 { app.swipeUp(); swipes += 1 }
-        XCTAssertTrue(toTimer.isHittable, "the timer link is reachable in the body")
+        let header = app.staticTexts["Log again"]
+        while !clear() && swipes < 4 {
+            // Drag the body from the "Log again" header, not the note (whose text view would scroll).
+            let from = header.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -160)))
+            swipes += 1
+        }
+        XCTAssertTrue(clear(), "the timer link is reachable in the body")
         toTimer.tap()
         let start = app.buttons["timer.start"]
         XCTAssertTrue(start.waitForExistence(timeout: 4))
@@ -325,22 +326,24 @@ final class LogTimeUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Doesn\u{2019}t count toward your hours")).firstMatch.waitForExistence(timeout: 4))
+        // Beam: the card's "Kind of work" menu opens the full picker sheet.
         for kind in ["investing", "financing", "negotiation"] {
-            XCTAssertTrue(app.buttons["log.pick.category.\(kind)"].exists, kind)
+            XCTAssertTrue(element("picker.category.\(kind)").exists, kind)
         }
-        app.buttons["log.pick.category.investing"].tap()
+        element("picker.category.investing").tap()
         XCTAssertTrue(element("log.notCounted").waitForExistence(timeout: 4))
     }
 
+    /// Free plan, one rental: the card says logging stays free; the rental menu's "Add a rental"
+    /// carries the lock and opens the paywall.
     func testAtTheFreeLimitTheRentalEditorShowsTheLock() {
         launch(seed: "limit", extra: ["-LHOpenLog", "nfModel"])
         let row = app.buttons["log.property"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(element("log.freeLine").exists, "Free covers one rental. Your hours here stay free.")
         row.tap()
-        // Scoped to the editor: Today's "Your record" lock under the sheet has its own Unlock Pro.
-        let unlock = element("log.editor.property").buttons["lock.unlock"].firstMatch
+        let unlock = app.buttons["Add a rental \u{00B7} Pro"]
         XCTAssertTrue(unlock.waitForExistence(timeout: 6))
-        XCTAssertTrue(app.staticTexts["Pine Cabin keeps tracking. Nothing is lost."].exists)
         unlock.tap()
         XCTAssertTrue(element("paywall.secondProperty").waitForExistence(timeout: 8))
     }
@@ -358,8 +361,8 @@ final class LogTimeUITests: XCTestCase {
             XCTAssertTrue(keyboard.waitForExistence(timeout: 4))
             Thread.sleep(forTimeInterval: 1)
             XCTAssertLessThanOrEqual(note.frame.maxY, keyboard.frame.minY, "note clears the keyboard (\(size ?? "default"))")
-            let save = app.buttons["log.save"]
-            XCTAssertLessThanOrEqual(save.frame.maxY, keyboard.frame.minY, "Log rides on the keyboard (\(size ?? "default"))")
+            let next = app.buttons["log.next"]
+            XCTAssertLessThanOrEqual(next.frame.maxY, keyboard.frame.minY, "Next rides on the keyboard (\(size ?? "default"))")
             XCTAssertFalse(app.buttons["tab.today"].isHittable, "the sheet covers the tab bar")
         }
     }
@@ -371,7 +374,68 @@ final class LogTimeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["tab.today"].isHittable)
     }
 
-    // MARK: Frames
+    // MARK: Retired 2.1/2.2 frames and scripts (coordinator r2, item 1)
+    //
+    // Beam replaced the note-first rows (DESIGN-STANDARD §1.29). Every capture or script below that
+    // drove a removed element is retired here with its reason or its Beam equivalent; none is a
+    // silent delete.
+    //
+    // - testCapture{Light,Dark}{Default,XXL,AX3}, testCaptureV2Extras, testCaptureExtras*,
+    //   testCaptureFixups, testCaptureEFinal, testCaptureWhoOnly: the 2.2 rows' frames. Beam's are
+    //   `testCaptureBeam*`; the states that are not Log time's card (timer, pickers, Today's timer
+    //   card, the failed save, the denied mic) keep their frames in `testCaptureOtherStates*` below.
+    //   - log-typed / log-filled / log-voice-filled / log-quick / log-invalid / log-keyboard: the card
+    //     states `beam-typing`, `beam-review`, `beam-howLong`, `beam-question`.
+    //   - log-filled-spouse ("Spouse segment"): Beam has no Who segment; Who is a card menu
+    //     (`log.who`), covered by testTypeAutoFillSaveInUnderFourTaps's menus.
+    //   - log-not-counted: testNotCountedWorkSaysSoAndStillLogs.
+    // - testCaptureNoteFirst* (nfShots 01-12): the 2.1 prototype's 17 states; superseded by the
+    //   approved round-4 Beam frames (`beam-*`). 10-enter-details-yourself → `beam-manual`, and
+    //   "auto-fill turns off" is LogReadGateTests.testEnterDetailsYourselfTurnsAutoFillOff.
+    // - testCaptureAIFill*, ai-*: the fill caption and the description row (`log.fill.caption`,
+    //   `log.description`) are gone. The model fill is testModelFillsEveryField; "a model-written
+    //   description is never saved unseen" is LogBeamDescriptionTests; "rules never write a
+    //   description" is LogBeamDescriptionTests.testRulesNeverWriteADescription.
+    // - testCapturePaneProbe: the 2.2 pane layout probe; Beam has no pane placement.
+    // - testScriptedModelSwapShowsTheRowsOwnUndo: the row's own "updated" Undo has no Beam
+    //   equivalent (no rows). Its Beam form is testALateModelAnswerUpdatesTheCard below: the late
+    //   answer lands on the card's work menu, which is the edit.
+
+    /// The post-log handoff for screen recordings: types a note into the real sheet, waits for the
+    /// rules and the scripted model, taps Log (Beam). `-LHLogScript` drives it.
+    func testScriptedUnfoldAndLog() {
+        launch(seed: "four", scheme: "dark", extra: ["-LHNoteModel", "fake", "-LHLogScript", "full"])
+        XCTAssertTrue(element("shell.toast").waitForExistence(timeout: 40), "the script logs the entry")
+    }
+
+    /// Beam form of the 2.2 "row's own Undo": a late model answer (another kind of work) lands on
+    /// the card the user is reviewing; the work menu shows it and stays the way to change it.
+    func testALateModelAnswerUpdatesTheCard() {
+        launch(seed: "four", scheme: "light", extra: ["-LHNoteModel", "swap", "-LHLogScript", "swap", "-LHLogNoLog", "1"])
+        let kind = element("log.category")
+        XCTAssertTrue(kind.waitForExistence(timeout: 20), "the card shows the work menu")
+        let first = kind.label
+        let changed = NSPredicate(format: "label != %@", first)
+        expectation(for: changed, evaluatedWith: kind)
+        waitForExpectations(timeout: 12)
+        XCTAssertTrue(kind.isHittable, "the menu is the edit")
+    }
+
+    /// Item 5: a swipe down during the moment must not lose the toast or its Undo.
+    func testDismissingMidMomentStillShowsTheUndo() {
+        launch(seed: "layouts3", extra: ["-LHOpenLog", "bCelebrate", "-LHPropertiesGoal", "mp100", "-LHHoldMoment"])
+        let save = app.buttons["log.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 15))
+        save.tap()
+        XCTAssertTrue(element("log.houseMoment").waitForExistence(timeout: 4), "a stage-crossing entry plays the moment")
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+        top.press(forDuration: 0.05, thenDragTo: bottom, withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(element("shell.toast").waitForExistence(timeout: 6), "the toast shows after a swipe away")
+        XCTAssertTrue(element("inbox.undo").waitForExistence(timeout: 2), "with its Undo")
+    }
+
+    // MARK: Other states' frames (not Log time's card)
 
     private struct Shot {
         let name: String
@@ -379,260 +443,222 @@ final class LogTimeUITests: XCTestCase {
         var extra: [String] = []
         let waitFor: String
         var settle: Double = 1.2
-        /// Tapped after `waitFor` appears (e.g. Undo), then `then` is awaited.
-        var tap: String? = nil
-        var then: String? = nil
-        /// Scrolled fully into view instead of `waitFor` (e.g. the Date row below the description).
-        var scrollTo: String? = nil
-        /// Taps the Spouse segment of the Who control and asserts it is selected before the capture.
-        var selectSpouse = false
     }
 
     private let shots: [Shot] = [
-        Shot(name: "log-empty", seed: "four", extra: ["-LHOpenLog", "empty"], waitFor: "log.note"),
-        Shot(name: "log-typed", seed: "four", extra: ["-LHOpenLog", "typed"], waitFor: "log.note"),
-        Shot(name: "log-filled", seed: "four", extra: ["-LHOpenLog", "filled"], waitFor: "log.fill.caption"),
-        Shot(name: "log-filled-spouse", seed: "four", extra: ["-LHOpenLog", "filled", "-LHLogSpouse"], waitFor: "log.who", scrollTo: "log.who", selectSpouse: true),
-        Shot(name: "log-quick", seed: "limit", extra: ["-LHOpenLog", "quick"], waitFor: "log.note"),
-        Shot(name: "log-invalid", seed: "four", extra: ["-LHOpenLog", "invalid"], waitFor: "log.save"),
-        Shot(name: "log-keyboard", seed: "four", extra: ["-LHOpenLog", "keyboard"], waitFor: "log.done", settle: 2),
-        Shot(name: "log-not-counted", seed: "four", extra: ["-LHOpenLog", "notCounted"], waitFor: "log.notCounted"),
         Shot(name: "log-save-failed", seed: "four", extra: ["-LHOpenLog", "saveFailed"], waitFor: "log.saveError"),
-        Shot(name: "log-voice-first", seed: "four", extra: ["-LHOpenLog", "voiceFirst", "-LHVoiceFirstUse"], waitFor: "log.voice.intro"),
-        Shot(name: "log-voice-listening", seed: "four", extra: ["-LHOpenLog", "listening"], waitFor: "log.listening"),
-        Shot(name: "log-voice-filled", seed: "four", extra: ["-LHOpenLog", "voiceFilled"], waitFor: "log.fill.caption"),
-        Shot(name: "log-voice-denied", seed: "four", extra: ["-LHOpenLog", "voiceDenied", "-LHVoiceDenied"], waitFor: "log.voice.denied"),
+        Shot(name: "log-voice-denied", seed: "four", extra: ["-LHOpenLog", "voiceDenied", "-LHVoiceDenied"], waitFor: "log.mic"),
         Shot(name: "timer-idle", seed: "four", extra: ["-LHOpenLog", "timerIdle"], waitFor: "timer.start"),
         Shot(name: "timer-running", seed: "four", extra: ["-LHOpenLog", "timerRunning"], waitFor: "timer.card"),
-        Shot(name: "timer-review", seed: "four", extra: ["-LHOpenLog", "timerReview"], waitFor: "log.timer.ran"),
-        // Apple's model filling the note (scripted model tier, the real reader and form).
-        Shot(name: "ai-thinking", seed: "four", extra: ["-LHOpenLog", "aiNote", "-LHNoteModel", "thinking"], waitFor: "log.reading", settle: 1.5),
-        Shot(name: "ai-filled", seed: "four", extra: ["-LHOpenLog", "aiNote", "-LHNoteModel", "fake"], waitFor: "log.description", settle: 1.5,
-             scrollTo: "log.date"),
-        Shot(name: "ai-undone", seed: "four", extra: ["-LHOpenLog", "aiNote", "-LHNoteModel", "fake"], waitFor: "log.description", settle: 1.0,
-             tap: "log.fill.undo", then: "log.property"),
-        Shot(name: "ai-partial", seed: "four", extra: ["-LHOpenLog", "aiPartial", "-LHNoteModel", "fake"], waitFor: "log.fill.caption", settle: 1.5),
-        Shot(name: "ai-two-rentals", seed: "four", extra: ["-LHOpenLog", "aiTwoRentals", "-LHNoteModel", "fake"], waitFor: "log.propertyHint", settle: 1.5),
-        Shot(name: "ai-rules-only", seed: "four", extra: ["-LHOpenLog", "aiNote", "-LHNoteModel", "unavailable"], waitFor: "log.fill.caption", settle: 1.5),
+        Shot(name: "timer-review", seed: "four", extra: ["-LHOpenLog", "timerReview"], waitFor: "log.save"),
         Shot(name: "picker-category", seed: "four", extra: ["-LHOpenLog", "pickerCategory"], waitFor: "picker.category", settle: 2),
         Shot(name: "picker-property", seed: "four", extra: ["-LHOpenLog", "pickerProperty"], waitFor: "picker.property", settle: 2),
-        Shot(name: "pane-probe", seed: "four", extra: ["-LHOpenLog", "nfModel", "-LHLogPlacement", "pane"], waitFor: "log.fill.caption"),
         Shot(name: "today-timer-running", seed: "four", extra: ["-LHTodayTimer", "running"], waitFor: "today.timer.stop", settle: 2),
         Shot(name: "today-timer-draft", seed: "four", extra: ["-LHTodayTimer", "draft"], waitFor: "today.timerDraft", settle: 2),
         Shot(name: "today-timer-discarded", seed: "four", extra: ["-LHTodayTimer", "discarded"], waitFor: "shell.toast", settle: 1),
     ]
 
-    func testCaptureLightDefault() { captureAll(scheme: "light", size: nil) }
-    func testCaptureDarkDefault() { captureAll(scheme: "dark", size: nil) }
-    func testCaptureLightXXL() { captureAll(scheme: "light", size: "xxl") }
-    func testCaptureDarkXXL() { captureAll(scheme: "dark", size: "xxl") }
-    func testCaptureLightAX3() { captureAll(scheme: "light", size: "ax3") }
-    func testCaptureDarkAX3() { captureAll(scheme: "dark", size: "ax3") }
+    func testCaptureOtherStatesLight() { for size in [nil, "xxl", "ax3"] as [String?] { captureAll(scheme: "light", size: size) } }
+    func testCaptureOtherStatesDark() { for size in [nil, "xxl", "ax3"] as [String?] { captureAll(scheme: "dark", size: size) } }
 
-
-    // MARK: Note-first frames (2.1)
-    //
-    // The 17 states of the approved prototype, as the real sheet: light and dark, default size and AX3.
-    // Names follow the prototype's frames: `{scheme}-{def|ax3}-{NN}-{state}`.
-
-    private struct NFShot {
-        let name: String
-        let state: String
-        let waitFor: String
-        var seed = "four"
-        var extra: [String] = []
-        var settle = 1.2
-    }
-
-    private let nfShots: [NFShot] = [
-        NFShot(name: "01-initial", state: "nfInitial", waitFor: "log.note", settle: 1.8),
-        NFShot(name: "02a-typing", state: "nfTyping", waitFor: "log.note", settle: 1.8),
-        NFShot(name: "02b-rules-fill", state: "nfRules", waitFor: "log.reading"),
-        NFShot(name: "03-model-landed", state: "nfModel", waitFor: "log.fill.caption"),
-        NFShot(name: "04a-partial-no-hours", state: "nfPartialHours", waitFor: "log.fill.caption"),
-        NFShot(name: "04b-partial-kind-empty", state: "nfPartialKind", waitFor: "log.category"),
-        NFShot(name: "05-two-rentals", state: "nfTwoRentals", waitFor: "log.propertyHint"),
-        NFShot(name: "06a-zero-property", state: "nfZero", waitFor: "log.rentalName", seed: "empty"),
-        NFShot(name: "06b-zero-named", state: "nfZeroNamed", waitFor: "log.rentalName", seed: "empty"),
-        NFShot(name: "07a-inline-edit-hours", state: "nfEditHours", waitFor: "log.hours.value"),
-        NFShot(name: "07b-undone", state: "nfUndone", waitFor: "log.rows"),
-        NFShot(name: "08a-voice-listening", state: "nfListening", waitFor: "log.listening"),
-        NFShot(name: "08b-mic-intro", state: "nfMicIntro", waitFor: "log.voice.intro"),
-        NFShot(name: "09-model-swap-caution", state: "nfSwap", waitFor: "log.updated.undo"),
-        NFShot(name: "10-enter-details-yourself", state: "nfManual", waitFor: "log.autoFill.on"),
-        NFShot(name: "11-toast", state: "nfToast", waitFor: "shell.toast", settle: 1.0),
-        NFShot(name: "12-timer-review", state: "timerReview", waitFor: "log.timer.ran"),
-    ]
-
-    func testCaptureNoteFirstLightDefault() { captureNoteFirst(scheme: "light", size: nil) }
-    func testCaptureNoteFirstDarkDefault() { captureNoteFirst(scheme: "dark", size: nil) }
-    func testCaptureNoteFirstLightXXL() { captureNoteFirst(scheme: "light", size: "xxl") }
-    func testCaptureNoteFirstDarkXXL() { captureNoteFirst(scheme: "dark", size: "xxl") }
-    func testCaptureNoteFirstLightAX3() { captureNoteFirst(scheme: "light", size: "ax3") }
-    func testCaptureNoteFirstDarkAX3() { captureNoteFirst(scheme: "dark", size: "ax3") }
-    func testCaptureNoteFirstLightAX5() { captureNoteFirst(scheme: "light", size: "ax5", only: ["01-initial", "03-model-landed", "05-two-rentals", "07a-inline-edit-hours", "06a-zero-property"]) }
-    func testCaptureNoteFirstDarkAX5() { captureNoteFirst(scheme: "dark", size: "ax5", only: ["01-initial", "03-model-landed", "05-two-rentals", "07a-inline-edit-hours", "06a-zero-property"]) }
-
-    private func captureNoteFirst(scheme: String, size: String?, only: Set<String>? = nil) {
+    private func captureAll(scheme: String, size: String?) {
         continueAfterFailure = true
-        let tag = size ?? "def"
-        for shot in nfShots where only?.contains(shot.name) ?? true {
+        for shot in shots {
             app.terminate()
-            launch(seed: shot.seed, scheme: scheme, extra: ["-LHOpenLog", shot.state] + shot.extra + sizeArgs(size))
+            launch(seed: shot.seed, scheme: scheme, extra: shot.extra + sizeArgs(size))
             XCTAssertTrue(element(shot.waitFor).waitForExistence(timeout: 15), "\(shot.name): \(shot.waitFor)")
             Thread.sleep(forTimeInterval: shot.settle)
-            // The keyboard's one-time "slide to type" card would sit over the sheet.
-            let tip = app.buttons["Continue"]
-            if tip.exists { tip.tap(); Thread.sleep(forTimeInterval: 0.6) }
-            capture("\(scheme)-\(tag)-\(shot.name)")
+            capture("\(shot.name)-\(scheme)\(size.map { "-\($0)" } ?? "")")
+            // At AX Today's timer card sits below the fold, so the plain frame matches its neighbour;
+            // scroll the card on screen for a frame that shows it (gate r3).
+            if size == "ax3", shot.name == "today-timer-running" || shot.name == "today-timer-draft" {
+                let card = element(shot.waitFor)
+                var swipes = 0
+                while !card.isHittable && swipes < 6 { app.swipeUp(); swipes += 1 }
+                Thread.sleep(forTimeInterval: 0.8)
+                XCTAssertTrue(card.isHittable, "\(shot.name): the card is on screen after scrolling")
+                capture("\(shot.name)-\(scheme)-ax3-scrolled")
+            }
         }
-    }
-
-    /// The post-log handoff, captured as a screen recording by the caller: types a note into the real
-    /// sheet, waits for the rules and the scripted model, taps Log. `-LHLogScript` drives it.
-    func testScriptedUnfoldAndLog() {
-        launch(seed: "four", scheme: "dark", extra: ["-LHNoteModel", "fake", "-LHLogScript", "full"])
-        XCTAssertTrue(element("shell.toast").waitForExistence(timeout: 40), "the script logs the entry")
-        Thread.sleep(forTimeInterval: 2)
-    }
-
-    func testScriptedModelSwapShowsTheRowsOwnUndo() {
-        launch(seed: "four", scheme: "light", extra: ["-LHNoteModel", "swap", "-LHLogScript", "swap", "-LHLogNoLog", "1"])
-        XCTAssertTrue(element("log.updated.undo").waitForExistence(timeout: 20), "a late model answer says it updated the row")
-        element("log.updated.undo").tap()
-        XCTAssertTrue(element("log.updated.undo").waitForNonExistence(timeout: 8))
     }
 
     private func sizeArgs(_ size: String?) -> [String] {
         switch size {
         case "xxl": return ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL"]
+        case "xxxl": return ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
         case "ax3": return ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
         case "ax5": return ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         default: return []
         }
     }
 
-    /// Package E (v2): the states the note-first set does not cover, light and dark, default / XXL / AX3.
-    func testCaptureV2Extras() {
-        let names: Set<String> = ["log-filled-spouse", "log-not-counted", "log-save-failed", "log-keyboard", "log-voice-denied",
-                                  "timer-idle", "timer-running", "picker-category", "picker-property",
-                                  "today-timer-running", "today-timer-draft"]
-        for scheme in ["light", "dark"] {
-            for size in [nil, "xxl", "ax3"] as [String?] { captureAll(scheme: scheme, size: size, names: names) }
-        }
+    // MARK: Beam frames (Log time v2, 2026-12-12)
+    //
+    // The baseline's states as the real sheet: `beam-<state>-<scheme>-<def|xxl|xxxl|ax3>.png`.
+    // Bursts: `beam-logged-*` (the small win) and `beam-celebrate-*` (the house moment) capture a and b
+    // frames after Log, then the toast.
+
+    private struct BeamShot {
+        let name: String
+        let state: String
+        let waitFor: String
+        var seed = "four"
+        var extra: [String] = []
+        /// Taps Log, then captures these offsets (seconds after the tap) as a burst.
+        var burst: [Double]? = nil
     }
 
-    private static let extraNames: Set<String> = ["log-filled-spouse", "log-not-counted", "log-save-failed", "log-keyboard", "log-voice-denied",
-                                                  "timer-idle", "timer-running", "picker-category", "picker-property"]
-    func testCaptureExtrasLightDefault() { captureAll(scheme: "light", size: nil, names: Self.extraNames) }
-    func testCaptureExtrasDarkDefault() { captureAll(scheme: "dark", size: nil, names: Self.extraNames) }
-    func testCaptureExtrasLightXXL() { captureAll(scheme: "light", size: "xxl", names: Self.extraNames) }
-    func testCaptureExtrasDarkXXL() { captureAll(scheme: "dark", size: "xxl", names: Self.extraNames) }
-    func testCaptureExtrasLightAX3() { captureAll(scheme: "light", size: "ax3", names: Self.extraNames) }
-    func testCaptureExtrasDarkAX3() { captureAll(scheme: "dark", size: "ax3", names: Self.extraNames) }
+    private let beamShots: [BeamShot] = [
+        BeamShot(name: "entry", state: "bEntry", waitFor: "log.note"),
+        BeamShot(name: "typing", state: "bTyping", waitFor: "log.note"),
+        BeamShot(name: "review", state: "bReview", waitFor: "log.card"),
+        BeamShot(name: "question", state: "bQuestion", waitFor: "log.rentalQuestion"),
+        BeamShot(name: "howLong", state: "bHowLong", waitFor: "log.hoursQuestion"),
+        BeamShot(name: "manual", state: "bManual", waitFor: "log.card"),
+        BeamShot(name: "freeRental", state: "bFreeRental", waitFor: "log.freeLine", seed: "limit"),
+        BeamShot(name: "logged", state: "bWin", waitFor: "log.card", burst: [0.25, 0.7, 1.6]),
+        BeamShot(name: "celebrate", state: "bCelebrate", waitFor: "log.card", seed: "layouts3",
+                 extra: ["-LHPropertiesGoal", "mp100", "-LHHoldMoment"], burst: [0.35, 1.2]),
+    ]
 
-    /// The Who control's selected state, scrolled clear of the pinned footer at every size.
-    func testCaptureWhoOnly() {
-        for scheme in ["light", "dark"] {
-            for size in [nil, "xxl", "ax3"] as [String?] { captureAll(scheme: scheme, size: size, names: ["log-filled-spouse"]) }
-        }
-    }
+    func testCaptureBeamLightDefault() { captureBeam(scheme: "light", size: nil) }
+    func testCaptureBeamDarkDefault() { captureBeam(scheme: "dark", size: nil) }
+    func testCaptureBeamLightXXL() { captureBeam(scheme: "light", size: "xxl") }
+    func testCaptureBeamDarkXXL() { captureBeam(scheme: "dark", size: "xxl") }
+    func testCaptureBeamLightXXXL() { captureBeam(scheme: "light", size: "xxxl") }
+    func testCaptureBeamDarkXXXL() { captureBeam(scheme: "dark", size: "xxxl") }
+    func testCaptureBeamLightAX3() { captureBeam(scheme: "light", size: "ax3", only: ["entry", "typing", "review", "howLong"]) }
+    func testCaptureBeamDarkAX3() { captureBeam(scheme: "dark", size: "ax3", only: ["entry", "typing", "review", "howLong"]) }
 
-    /// Final fix round: the disabled mic (log-voice-denied), the empty note's placeholder at every size
-    /// (log-empty), and the Who control with Spouse selected, light and dark, default / XXL / AX3.
-    func testCaptureEFinal() {
-        let names: Set<String> = ["log-empty", "log-voice-denied", "log-filled-spouse"]
-        for scheme in ["light", "dark"] {
-            for size in [nil, "xxl", "ax3"] as [String?] { captureAll(scheme: scheme, size: size, names: names) }
-        }
-    }
-
-    func testCapturePaneProbe() {
-        for scheme in ["light", "dark"] { captureAll(scheme: scheme, size: nil, names: ["pane-probe"]) }
-    }
-
-    /// The states a fix touched, in every scheme and size.
-    func testCaptureFixups() {
-        let names: Set<String> = ["log-typed", "log-filled-spouse", "log-save-failed", "log-not-counted", "log-invalid"] 
-        for scheme in ["light", "dark"] {
-            for size in [nil, "xxl", "ax3"] as [String?] { captureAll(scheme: scheme, size: size, names: names) }
-        }
-    }
-
-    /// Apple's model filling the note: thinking, filled, Undo, partial, no model → rules.
-    /// Frames changed by the 44pt Undo target and the Date-row scroll (round 2).
-    func testCaptureAIFillFixups() {
-        let names: Set<String> = ["ai-filled", "ai-partial", "ai-rules-only", "ai-two-rentals"]
-        for scheme in ["light", "dark"] {
-            for size in [nil, "xxl", "ax3"] as [String?] { captureAll(scheme: scheme, size: size, prefix: "ai-", names: names) }
-        }
-    }
-
-    func testCaptureAIFillStates() {
-        for scheme in ["light", "dark"] {
-            for size in [nil, "xxl", "ax3"] as [String?] { captureAll(scheme: scheme, size: size, prefix: "ai-") }
-        }
-    }
-
-    /// Today's timer card in every scheme and size (re-run after a Today-only fix).
-    func testCaptureTodayTimerCards() {
-        for scheme in ["light", "dark"] {
-            for size in [nil, "xxl", "ax3"] as [String?] { captureAll(scheme: scheme, size: size, prefix: "today-") }
-        }
-    }
-
-    private func captureAll(scheme: String, size: String?, prefix: String = "", names: Set<String>? = nil) {
-        // One missing state must not cost the rest of the board.
+    /// Gate r3 B-A1: at AX the entry's footer is empty, and its padding alone painted a 32pt band of
+    /// the page over the first "Log again" row. The row's fill must run unbroken across its width.
+    func testLogAgainRowFillIsContinuousAtAX() {
         continueAfterFailure = true
-        for shot in shots where shot.name.hasPrefix(prefix) && (names?.contains(shot.name) ?? true) {
+        for scheme in ["light", "dark"] {
+            for (state, extra) in [("voiceDenied", ["-LHVoiceDenied"]), ("bEntry", [])] {
+                app.terminate()
+                launch(seed: "four", scheme: scheme, extra: ["-LHOpenLog", state] + extra + sizeArgs("ax3"))
+                let row = app.buttons.matching(identifier: "log.recent").firstMatch
+                XCTAssertTrue(row.waitForExistence(timeout: 15), "\(state) \(scheme): a Log again row")
+                Thread.sleep(forTimeInterval: 1.2)
+                let gaps = fillBreaks(in: row.frame)
+                XCTAssertTrue(gaps.isEmpty, "\(state) \(scheme): the row's fill breaks at x \(gaps) (frame \(row.frame))")
+            }
+        }
+    }
+
+    /// Samples one line 3pt inside the row's top edge, 16pt in from each side (clear of the corner
+    /// radius and the text), and returns the x positions (pt) whose colour leaves the row's fill.
+    private func fillBreaks(in frame: CGRect) -> [Int] {
+        let shot = XCUIScreen.main.screenshot().image
+        guard let cg = shot.cgImage, let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return [-1] }
+        let scale = CGFloat(cg.width) / shot.size.width
+        let bpp = cg.bitsPerPixel / 8, row = cg.bytesPerRow
+        let y = Int((frame.minY + 3) * scale)
+        guard y >= 0, y < cg.height else { return [-2] }
+        func px(_ x: Int) -> (Int, Int, Int) {
+            let o = y * row + x * bpp
+            return (Int(bytes[o]), Int(bytes[o + 1]), Int(bytes[o + 2]))
+        }
+        let x0 = Int((frame.minX + 16) * scale), x1 = Int((frame.maxX - 16) * scale)
+        let ref = px(x0)
+        var breaks: [Int] = []
+        for x in stride(from: x0, through: min(x1, cg.width - 1), by: 1) {
+            let p = px(x)
+            if abs(p.0 - ref.0) > 6 || abs(p.1 - ref.1) > 6 || abs(p.2 - ref.2) > 6 {
+                let pt = Int(CGFloat(x) / scale)
+                if breaks.last != pt { breaks.append(pt) }
+            }
+        }
+        return breaks
+    }
+
+    /// Tap-to-skip at runtime. XCUITest waits for the app to idle before a tap, which is after the
+    /// 1.0 s win, so a timed race cannot show it. Instead the win is held (`-LHHoldMoment`: it never
+    /// ends by itself) and must still be on screen 2.5 s after Log; one tap then closes the sheet.
+    /// Frames: the held win before the tap, and Today after it.
+    func testCaptureATapShortensTheSmallWin() {
+        continueAfterFailure = true
+        for scheme in ["light", "dark"] {
             app.terminate()
-            launch(seed: shot.seed, scheme: scheme, extra: shot.extra + sizeArgs(size))
-            var target = element(shot.waitFor)
-            XCTAssertTrue(target.waitForExistence(timeout: 15), "\(shot.name): \(shot.waitFor)")
-            if let tap = shot.tap {
-                // Let the fill settle, then tap (Undo) and wait for the result.
+            launch(seed: "four", scheme: scheme, extra: ["-LHOpenLog", "bWin", "-LHHoldMoment"])
+            let save = app.buttons["log.save"]
+            XCTAssertTrue(save.waitForExistence(timeout: 15))
+            Thread.sleep(forTimeInterval: 1.4)
+            save.tap()
+            Thread.sleep(forTimeInterval: 2.5)
+            let card = element("log.card")
+            XCTAssertTrue(card.exists, "held, the win is still on the card 2.5 s after Log (\(scheme))")
+            XCTAssertFalse(element("shell.toast").exists, "no toast before the win ends (\(scheme))")
+            capture("skip-win-\(scheme)-a-held")
+            let tapAt = Date()
+            // The win's overlay covers the sheet (a clear layer, not an accessibility element).
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+            expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: card)
+            waitForExpectations(timeout: 3)
+            XCTAssertTrue(element("shell.toast").waitForExistence(timeout: 2), "the toast with Undo shows (\(scheme))")
+            let line = String(format: "SKIPWIN %@ tap→sheet gone %.2f s (held win: never ends untapped)", scheme, Date().timeIntervalSince(tapAt))
+            print(line)
+            let note = XCTAttachment(string: line); note.name = "skip-win-\(scheme)"; note.lifetime = .keepAlways; add(note)
+            capture("skip-win-\(scheme)-b-closed")
+        }
+    }
+
+    /// The entry state as it opens for real: the note takes focus and the keyboard fills the band
+    /// above "Enter details yourself" (the density exemption's proof).
+    func testCaptureBeamEntryKeyboard() {
+        continueAfterFailure = true
+        for scheme in ["light", "dark"] {
+            for size in [nil, "xxl"] as [String?] {
+                app.terminate()
+                launch(seed: "four", scheme: scheme, extra: sizeArgs(size))
+                app.buttons["tab.logTime"].tap()
+                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "the note takes focus on open")
+                // The keyboard's one-time "slide to type" card would sit over it.
+                let tip = app.buttons["Continue"]
+                if tip.waitForExistence(timeout: 2) { tip.tap(); Thread.sleep(forTimeInterval: 0.6) }
+                let enter = app.buttons["log.enterDetails"]
+                XCTAssertTrue(enter.waitForExistence(timeout: 4))
+                XCTAssertLessThanOrEqual(enter.frame.maxY, app.keyboards.firstMatch.frame.minY, "the door sits above the keyboard")
                 Thread.sleep(forTimeInterval: 1.2)
-                let button = element(tap)
-                if button.waitForExistence(timeout: 6) { button.tap() }
-                if let then = shot.then { XCTAssertTrue(element(then).waitForExistence(timeout: 6), "\(shot.name): \(then)") }
-                XCTAssertFalse(element("log.description").exists, "\(shot.name): Undo cleared the description")
-                // The waited-for element may be gone after the tap: scroll to the result instead.
-                target = element(shot.then ?? "log.property")
+                capture("beam-entryKeyboard-\(scheme)-\(size ?? "def")")
             }
-            if let scrollTo = shot.scrollTo {
-                // The fill lands after ~1 s; scroll once the row is final.
-                Thread.sleep(forTimeInterval: 1.2)
-                target = element(scrollTo)
+        }
+    }
+
+    /// Re-capture one state at every size (after a fix to that state).
+    func testCaptureBeamQuestionLight() { for size in [nil, "xxl", "xxxl"] as [String?] { captureBeam(scheme: "light", size: size, only: ["question"]) } }
+    func testCaptureBeamQuestionDark() { for size in [nil, "xxl", "xxxl"] as [String?] { captureBeam(scheme: "dark", size: size, only: ["question"]) } }
+
+    private func captureBeam(scheme: String, size: String?, only: Set<String>? = nil) {
+        continueAfterFailure = true
+        let tag = size ?? "def"
+        for shot in beamShots where only?.contains(shot.name) ?? true {
+            app.terminate()
+            launch(seed: shot.seed, scheme: scheme, extra: ["-LHOpenLog", shot.state] + shot.extra + sizeArgs(size))
+            XCTAssertTrue(element(shot.waitFor).waitForExistence(timeout: 15), "\(shot.name): \(shot.waitFor)")
+            let tip = app.buttons["Continue"]
+            if tip.exists { tip.tap(); Thread.sleep(forTimeInterval: 0.6) }
+            Thread.sleep(forTimeInterval: 1.4)
+            let base = "beam-\(shot.name)-\(scheme)-\(tag)"
+            guard let burst = shot.burst else {
+                capture(base)
+                continue
             }
-            if shot.waitFor != "shell.toast" && shot.waitFor != "log.done" {
-                // Today's card sits under the hero, and at AX sizes a sheet's state (the Who row,
-                // the save error) can sit below the fold: scroll it fully into view.
-                let today = app.buttons["tab.today"]
-                var bottom = shot.name.hasPrefix("today-") ? today.frame.minY : app.windows.firstMatch.frame.maxY - 24
-                // A row the pinned Log button would fade over must clear the button.
-                let save = app.buttons["log.save"]
-                if shot.scrollTo != nil, save.exists { bottom = min(bottom, save.frame.minY - 48) }
-                let bar = (bottom: bottom, minY: bottom)
-                // Short drags from mid-screen (never from an edge, which would leave the app)
-                // until the card sits fully above the tab bar.
-                var tries = 0
-                while target.frame.maxY > bar.minY - 12 && target.frame.minY > 140 && tries < 8 {
-                    let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
-                    let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
-                    from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
-                    Thread.sleep(forTimeInterval: 0.5)
-                    tries += 1
+            let save = app.buttons["log.save"]
+            XCTAssertTrue(save.isHittable, "\(shot.name): Log")
+            let start = Date()
+            save.tap()
+            for (i, offset) in burst.enumerated() {
+                let wait = offset - Date().timeIntervalSince(start)
+                if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+                if i == burst.count - 1 && !shot.extra.contains("-LHHoldMoment") {
+                    // The last frame is Today with the toast: wait until the sheet has fully gone.
+                    XCTAssertTrue(element("log.sheet").waitForNonExistence(timeout: 8), "\(shot.name): the sheet closes")
+                    Thread.sleep(forTimeInterval: 1.0)
                 }
+                capture(i == 0 ? base : "\(base)-\(Character(UnicodeScalar(97 + i)!))")
             }
-            if shot.selectSpouse {
-                let spouse = element("log.who").buttons["Spouse"]
-                XCTAssertTrue(spouse.waitForExistence(timeout: 6), "\(shot.name): Spouse segment")
-                spouse.tap()
-                Thread.sleep(forTimeInterval: 0.6)
-                XCTAssertTrue(spouse.isSelected, "\(shot.name): Spouse is the selected segment")
-            }
-            Thread.sleep(forTimeInterval: shot.settle)
-            capture("\(shot.name)-\(scheme)\(size.map { "-\($0)" } ?? "")")
         }
     }
 

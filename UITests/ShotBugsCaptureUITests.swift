@@ -56,9 +56,13 @@ final class ShotBugsCaptureUITests: XCTestCase {
                 XCTAssertTrue(note.waitForExistence(timeout: 8))
                 note.tap()
                 note.typeText("fixed the sink at Oak St with Mike, about 2 hours yesterday")
-                XCTAssertTrue(element("log.description").waitForExistence(timeout: 8), "note read \(size) \(scheme)")
+                // Beam (r2): the note is read on Next, and the record card carries the date menu.
+                let next = app.buttons["log.next"]
+                XCTAssertTrue(next.waitForExistence(timeout: 8), "Next \(size) \(scheme)")
+                next.tap()
+                XCTAssertTrue(element("log.card").waitForExistence(timeout: 8), "note read \(size) \(scheme)")
+                XCTAssertTrue(app.buttons["log.date"].waitForExistence(timeout: 4))
                 XCTAssertTrue(app.buttons["log.date"].label.contains("Yesterday"), app.buttons["log.date"].label)
-                app.buttons["log.done"].tap()
                 Thread.sleep(forTimeInterval: 0.6)
                 let header = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Yesterday'")).firstMatch
                 XCTAssertTrue(header.waitForExistence(timeout: 4), "header says Yesterday (\(size) \(scheme))")

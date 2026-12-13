@@ -195,6 +195,13 @@ struct HouseSeenLedger {
         if let data = try? JSONEncoder().encode(map) { defaults.set(data, forKey: key) }
     }
 
+    /// Drops the seen state for one `focus` (Log time's Undo puts the page back to unseen).
+    func forget(focus: String, year: Int) {
+        var map = load()
+        map[Self.token(focus: focus, year: year)] = nil
+        if let data = try? JSONEncoder().encode(map) { defaults.set(data, forKey: key) }
+    }
+
     func reset() { defaults.removeObject(forKey: key) }
 }
 

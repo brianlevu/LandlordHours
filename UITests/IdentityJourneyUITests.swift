@@ -75,6 +75,9 @@ class IdentityJourneyUITests: XCTestCase {
     func openSettings() {
         // A top toast replaces Today's chip row for a few seconds; the account button comes back.
         if !element("today.account").waitForExistence(timeout: 12) { tap(app.tabBars.buttons["Today"]) }
+        // At large text a capture may have scrolled Today past its header; scroll back to it.
+        var swipes = 0
+        while !element("today.account").isHittable && swipes < 8 { app.swipeDown(); swipes += 1 }
         tap(element("today.account"))
         tap(app.buttons["Settings"])
         XCTAssertTrue(element("settings.screen").waitForExistence(timeout: 10), "Settings")
