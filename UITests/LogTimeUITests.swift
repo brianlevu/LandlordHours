@@ -517,6 +517,9 @@ final class LogTimeUITests: XCTestCase {
                 launch(seed: "four", scheme: scheme, extra: sizeArgs(size))
                 app.buttons["tab.logTime"].tap()
                 XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "the note takes focus on open")
+                // The keyboard's one-time "slide to type" card would sit over it.
+                let tip = app.buttons["Continue"]
+                if tip.waitForExistence(timeout: 2) { tip.tap(); Thread.sleep(forTimeInterval: 0.6) }
                 let enter = app.buttons["log.enterDetails"]
                 XCTAssertTrue(enter.waitForExistence(timeout: 4))
                 XCTAssertLessThanOrEqual(enter.frame.maxY, app.keyboards.firstMatch.frame.minY, "the door sits above the keyboard")

@@ -277,7 +277,8 @@ extension LogTimeSheet {
         let choices = rentalChoices
         // One row of houses (two at AX); the rest sit in "Another rental".
         let shown = Array(choices.prefix(isAX ? 4 : 3))
-        let perRow = isAX ? 2 : 3
+        // Three to a row (round 4); two when a name would not fit two lines at a readable size.
+        let perRow = isAX || !LogTileFit.fitsThree(shown.map(\.name), width: questionWidth, size: dynamicTypeSize) ? 2 : 3
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text(lt("Which rental?")).font(.headline).foregroundStyle(colors.textPrimary)
@@ -312,6 +313,7 @@ extension LogTimeSheet {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { questionWidth = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("log.rentalQuestion")
     }
@@ -332,7 +334,7 @@ extension LogTimeSheet {
                     .foregroundStyle(colors.textPrimary)
                     .multilineTextAlignment(.center)
                     .lineLimit(tileLines, reservesSpace: true)
-                    .minimumScaleFactor(0.55)
+                    .minimumScaleFactor(LogTileFit.minimumScale)
                     .allowsTightening(true)
             }
             .padding(.vertical, 8)

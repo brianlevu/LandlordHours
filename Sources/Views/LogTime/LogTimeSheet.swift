@@ -134,6 +134,8 @@ struct LogTimeSheet: View {
     @State var usedRecent: LogRecent?
     /// The block the Log button points at when something is missing.
     @State var scrollTarget: String?
+    /// The rental question's width (for whether its names fit three tiles to a row).
+    @State var questionWidth: CGFloat = 0
 
     var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
     var spouseTracking: Bool { taxProfile.spouseTracking }

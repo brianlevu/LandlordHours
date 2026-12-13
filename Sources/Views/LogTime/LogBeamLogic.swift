@@ -1,3 +1,4 @@
+import SwiftUI
 import Foundation
 
 // MARK: - Log time v2 "Beam": the record card's rules, kept out of the view so they are unit-tested
@@ -208,5 +209,31 @@ enum LogReadGate {
     /// the entry: nothing the user types afterwards fills a field.
     static func reads(_ trimmedNote: String, isLog: Bool, manual: Bool) -> Bool {
         trimmedNote.count >= 6 && isLog && !manual
+    }
+}
+
+// MARK: Rental tiles
+
+
+enum LogTileFit {
+    /// A tile name may shrink this far, and no further, before the row drops to two tiles.
+    static let minimumScale: CGFloat = 0.8
+    static let spacing: CGFloat = 8
+    static let padding: CGFloat = 6
+
+    /// Whether every name fits two lines of a three-to-a-row tile at `minimumScale` (gate r2:
+    /// equal tiles, at most two lines below AX, no truncation). `width` 0 (not measured yet) = fits.
+    static func fitsThree(_ names: [String], width: CGFloat, size: DynamicTypeSize) -> Bool {
+        guard width > 0 else { return true }
+        let text = (width - spacing * 2) / 3 - padding * 2
+        let base = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size)))
+        let font = UIFont.systemFont(ofSize: base.pointSize * minimumScale, weight: .semibold)
+        return names.allSatisfy { lines($0, font: font, width: text) <= 2 }
+    }
+
+    static func lines(_ name: String, font: UIFont, width: CGFloat) -> Int {
+        let rect = (name as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                                                   options: [.usesLineFragmentOrigin], attributes: [.font: font], context: nil)
+        return Int((rect.height / font.lineHeight).rounded(.up))
     }
 }

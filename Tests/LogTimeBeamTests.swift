@@ -247,3 +247,17 @@ final class LogReadGateTests: XCTestCase {
                                                     year: year), 0)
     }
 }
+
+final class LogTileFitTests: XCTestCase {
+    func testShortNamesKeepThreeToARow() {
+        XCTAssertTrue(LogTileFit.fitsThree(["Pine Cabin", "Oak Street Duplex", "Elm Cottage"], width: 330, size: .large))
+    }
+
+    func testANameThatWouldTruncateDropsToTwo() {
+        XCTAssertFalse(LogTileFit.fitsThree(["Pine Cabin", "The Arroyo Seco Schoolhouse Lofts, Unit 4B"], width: 330, size: .xxLarge))
+    }
+
+    func testUnmeasuredWidthKeepsThree() {
+        XCTAssertTrue(LogTileFit.fitsThree(["The Arroyo Seco Schoolhouse Lofts, Unit 4B"], width: 0, size: .large))
+    }
+}
