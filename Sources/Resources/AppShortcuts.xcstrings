@@ -1,0 +1,150 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Add rental work to ${applicationName}": {
+      "extractionState": "manual",
+      "comment": "App Shortcut phrase. Keep ${applicationName} in every phrase.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add rental work to ${applicationName}"
+          }
+        }
+      }
+    },
+    "How am I doing in ${applicationName}": {
+      "extractionState": "manual",
+      "comment": "App Shortcut phrase. Keep ${applicationName} in every phrase.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How am I doing in ${applicationName}"
+          }
+        }
+      }
+    },
+    "How many hours do I have in ${applicationName}": {
+      "extractionState": "manual",
+      "comment": "App Shortcut phrase. Keep ${applicationName} in every phrase.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How many hours do I have in ${applicationName}"
+          }
+        }
+      }
+    },
+    "Log hours in ${applicationName}": {
+      "extractionState": "manual",
+      "comment": "App Shortcut phrase. Keep ${applicationName} in every phrase.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log hours in ${applicationName}"
+          }
+        }
+      }
+    },
+    "Log rental hours in ${applicationName}": {
+      "extractionState": "manual",
+      "comment": "App Shortcut phrase. Keep ${applicationName} in every phrase.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log rental hours in ${applicationName}"
+          }
+        }
+      }
+    },
+    "Log rental work in ${applicationName}": {
+      "extractionState": "manual",
+      "comment": "App Shortcut phrase. Keep ${applicationName} in every phrase.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log rental work in ${applicationName}"
+          }
+        }
+      }
+    },
+    "Log time in ${applicationName}": {
+      "extractionState": "manual",
+      "comment": "App Shortcut phrase. Keep ${applicationName} in every phrase.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log time in ${applicationName}"
+          }
+        }
+      }
+    },
+    "Show my records in ${applicationName}": {
+      "extractionState": "manual",
+      "comment": "App Shortcut phrase. Keep ${applicationName} in every phrase.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show my records in ${applicationName}"
+          }
+        }
+      }
+    },
+    "Show what to confirm in ${applicationName}": {
+      "extractionState": "manual",
+      "comment": "App Shortcut phrase. Keep ${applicationName} in every phrase.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show what to confirm in ${applicationName}"
+          }
+        }
+      }
+    },
+    "Tell ${applicationName} what I did": {
+      "extractionState": "manual",
+      "comment": "App Shortcut phrase. Keep ${applicationName} in every phrase.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tell ${applicationName} what I did"
+          }
+        }
+      }
+    },
+    "What should I do next in ${applicationName}": {
+      "extractionState": "manual",
+      "comment": "App Shortcut phrase. Keep ${applicationName} in every phrase.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What should I do next in ${applicationName}"
+          }
+        }
+      }
+    },
+    "What’s waiting in ${applicationName}": {
+      "extractionState": "manual",
+      "comment": "App Shortcut phrase. Keep ${applicationName} in every phrase.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What’s waiting in ${applicationName}"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -1,6 +1,342 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%lld to confirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld to confirm"
+          }
+        }
+      },
+      "comment": "Siri result card (snippet)"
+    },
+    "Add a rental to start counting.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a rental to start counting."
+          }
+        }
+      },
+      "comment": "Siri result card (snippet)"
+    },
+    "Check my hours": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check my hours"
+          }
+        }
+      },
+      "comment": "Siri and Shortcuts: action title"
+    },
+    "Inbox": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inbox"
+          }
+        }
+      },
+      "comment": "Shortcuts app: a place Dormer can open"
+    },
+    "Log ${text} in Dormer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log ${text} in Dormer"
+          }
+        }
+      },
+      "comment": "Shortcuts app: parameter summary line. ${…} is the parameter."
+    },
+    "Log hours": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log hours"
+          }
+        }
+      },
+      "comment": "App Shortcut short title (Shortcuts app and Spotlight)"
+    },
+    "Log rental work": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log rental work"
+          }
+        }
+      },
+      "comment": "Siri and Shortcuts: action title"
+    },
+    "Log time": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log time"
+          }
+        }
+      },
+      "comment": "Shortcuts app: a place Dormer can open"
+    },
+    "My hours": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My hours"
+          }
+        }
+      },
+      "comment": "App Shortcut short title (Shortcuts app and Spotlight)"
+    },
+    "Open ${destination}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open ${destination}"
+          }
+        }
+      },
+      "comment": "Shortcuts app: parameter summary line. ${…} is the parameter."
+    },
+    "Open Dormer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Dormer"
+          }
+        }
+      },
+      "comment": "Siri and Shortcuts: action title"
+    },
+    "Open Dormer to Today, Inbox, Records, Properties or Log time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Dormer to Today, Inbox, Records, Properties or Log time."
+          }
+        }
+      },
+      "comment": "Siri and Shortcuts: action description"
+    },
+    "Open what needs you next, starting with anything to confirm.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open what needs you next, starting with anything to confirm."
+          }
+        }
+      },
+      "comment": "Siri and Shortcuts: action description"
+    },
+    "Place": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Place"
+          }
+        }
+      },
+      "comment": "Shortcuts app: parameter title"
+    },
+    "Place in Dormer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Place in Dormer"
+          }
+        }
+      },
+      "comment": "Shortcuts app: name of the place picker"
+    },
+    "Properties": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Properties"
+          }
+        }
+      },
+      "comment": "Shortcuts app: a place Dormer can open"
+    },
+    "Records": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Records"
+          }
+        }
+      },
+      "comment": "Shortcuts app: a place Dormer can open"
+    },
+    "Reports": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reports"
+          }
+        }
+      },
+      "comment": "Shortcuts app: a place Dormer can open"
+    },
+    "Say what you did. It waits in your Inbox until you confirm it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say what you did. It waits in your Inbox until you confirm it."
+          }
+        }
+      },
+      "comment": "Siri and Shortcuts: action description"
+    },
+    "See what’s waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See what’s waiting"
+          }
+        }
+      },
+      "comment": "Siri and Shortcuts: action title"
+    },
+    "See what’s waiting in Dormer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See what’s waiting in Dormer"
+          }
+        }
+      },
+      "comment": "Shortcuts app: parameter summary line. ${…} is the parameter."
+    },
+    "Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        }
+      },
+      "comment": "Shortcuts app: a place Dormer can open"
+    },
+    "Tax year": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tax year"
+          }
+        }
+      },
+      "comment": "Shortcuts app: parameter title"
+    },
+    "To confirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To confirm"
+          }
+        }
+      },
+      "comment": "App Shortcut short title (Shortcuts app and Spotlight)"
+    },
+    "Today": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today"
+          }
+        }
+      },
+      "comment": "Shortcuts app: a place Dormer can open"
+    },
+    "What did you do, and for how long?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What did you do, and for how long?"
+          }
+        }
+      },
+      "comment": "Siri asks this when you did not say what you did"
+    },
+    "What you did": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you did"
+          }
+        }
+      },
+      "comment": "Shortcuts app: parameter title"
+    },
+    "Your hours this year, your pace, and what’s waiting to confirm.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your hours this year, your pace, and what’s waiting to confirm."
+          }
+        }
+      },
+      "comment": "Siri and Shortcuts: action description"
+    },
     "common.cpaFootnote": {
       "comment": "Canonical footnote (standard 1.22, C.5)",
       "extractionState": "manual",

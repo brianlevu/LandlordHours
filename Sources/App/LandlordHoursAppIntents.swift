@@ -46,15 +46,16 @@ enum LandlordHoursIntentDestination: String, AppEnum {
         }
     }
 
+    /// The spoken reply after the app opens. Whole sentences, one key per place, so each can be translated.
     var confirmation: String {
         switch self {
-        case .home: return "Opening Today."
-        case .inbox: return "Opening Inbox."
-        case .records: return "Opening Records."
-        case .properties: return "Opening Properties."
-        case .track: return "Opening Log time."
-        case .reports: return "Opening Reports."
-        case .settings: return "Opening Settings."
+        case .home: return String(localized: "intent.open.home", defaultValue: "Opening Today.", table: "Inbox")
+        case .inbox: return String(localized: "intent.open.inbox", defaultValue: "Opening Inbox.", table: "Inbox")
+        case .records: return String(localized: "intent.open.records", defaultValue: "Opening Records.", table: "Inbox")
+        case .properties: return String(localized: "intent.open.properties", defaultValue: "Opening Properties.", table: "Inbox")
+        case .track: return String(localized: "intent.open.track", defaultValue: "Opening Log time.", table: "Inbox")
+        case .reports: return String(localized: "intent.open.reports", defaultValue: "Opening Reports.", table: "Inbox")
+        case .settings: return String(localized: "intent.open.settings", defaultValue: "Opening Settings.", table: "Inbox")
         }
     }
 }
@@ -294,40 +295,66 @@ enum LandlordHoursIntentCopy {
         pendingCount: Int = 0
     ) -> String {
         guard !context.properties.isEmpty else {
-            return "You haven’t added a property yet. Add one in Dormer and we’ll start finding your rental work."
+            return String(localized: "intent.summary.noProperty", defaultValue: "You haven’t added a property yet. Add one in Dormer and we’ll start finding your rental work.", table: "Inbox")
         }
 
+        // Numbers go in as text so a year never gets a thousands separator ("2026", not "2,026").
         let hours = Int(max(0, snapshot.yearHours).rounded(.down))
         let target = Int(context.targetHours)
-        let waiting = pendingCount == 1 ? "1 visit is waiting for you to confirm" : "\(pendingCount) visits are waiting for you to confirm"
+        let hoursText = String(hours)
+        let targetText = String(target)
+        let yearText = String(year)
+        let waiting = waitingPhrase(pendingCount)
 
         if snapshot.yearHours > context.targetHours {
-            let lead = "You have \(hours) hours for \(year), past your \(target)-hour goal."
-            return pendingCount > 0 ? "\(lead) \(waiting.prefix(1).uppercased() + waiting.dropFirst())." : lead
+            let lead = String(localized: "intent.summary.pastGoal", defaultValue: "You have \(hoursText) hours for \(yearText), past your \(targetText)-hour goal.", table: "Inbox")
+            let sentence = waiting.prefix(1).uppercased() + waiting.dropFirst()
+            return pendingCount > 0 ? String(localized: "intent.join.sentences", defaultValue: "\(lead) \(sentence)", table: "Inbox") : lead
         }
 
-        let lead = "You have \(hours) of your \(target) hours for \(year)."
+        let lead = String(localized: "intent.summary.progress", defaultValue: "You have \(hoursText) of your \(targetText) hours for \(yearText).", table: "Inbox")
         let gap = Int(max(0, snapshot.requiredHoursToDate - snapshot.yearHours).rounded(.up))
-        let pace = snapshot.isBehindPace ? "You’re \(gap) \(gap == 1 ? "hour" : "hours") behind pace" : "You’re on pace"
-        if pendingCount > 0 {
-            return "\(lead) \(pace), and \(waiting)."
+        let gapText = String(gap)
+        let pace: String
+        if !snapshot.isBehindPace {
+            pace = String(localized: "intent.summary.onPace", defaultValue: "You’re on pace", table: "Inbox")
+        } else if gap == 1 {
+            pace = String(localized: "intent.summary.behind.one", defaultValue: "You’re \(gapText) hour behind pace", table: "Inbox")
+        } else {
+            pace = String(localized: "intent.summary.behind.other", defaultValue: "You’re \(gapText) hours behind pace", table: "Inbox")
         }
-        return "\(lead) \(pace)."
+        if pendingCount > 0 {
+            let paceAndWaiting = String(localized: "intent.join.paceAndWaiting", defaultValue: "\(pace), and \(waiting).", table: "Inbox")
+            return String(localized: "intent.join.sentences", defaultValue: "\(lead) \(paceAndWaiting)", table: "Inbox")
+        }
+        let paceSentence = String(localized: "intent.join.period", defaultValue: "\(pace).", table: "Inbox")
+        return String(localized: "intent.join.sentences", defaultValue: "\(lead) \(paceSentence)", table: "Inbox")
+    }
+
+    /// "1 visit is waiting for you to confirm" / "3 visits are waiting for you to confirm" (no full stop).
+    private static func waitingPhrase(_ count: Int) -> String {
+        let countText = String(count)
+        if count == 1 {
+            return String(localized: "intent.waiting.one", defaultValue: "1 visit is waiting for you to confirm", table: "Inbox")
+        }
+        return String(localized: "intent.waiting.other", defaultValue: "\(countText) visits are waiting for you to confirm", table: "Inbox")
     }
 
     /// Where "See what's waiting" goes: anything to confirm first, then the next useful action.
     static func nextAction(recommendation: EngagementRecommendation, pendingCount: Int, hasProperty: Bool) -> (String, LandlordHoursIntentDestination) {
         if !hasProperty {
-            return ("You haven’t added a property yet. Opening Properties.", .properties)
+            return (String(localized: "intent.next.noProperty", defaultValue: "You haven’t added a property yet. Opening Properties.", table: "Inbox"), .properties)
         }
         if pendingCount > 0 {
-            let line = pendingCount == 1 ? "1 visit is waiting for you to confirm." : "\(pendingCount) visits are waiting for you to confirm."
-            return (line, .inbox)
+            let waiting = waitingPhrase(pendingCount)
+            return (String(localized: "intent.join.period", defaultValue: "\(waiting).", table: "Inbox"), .inbox)
         }
         if recommendation.surface == .none {
-            return ("You’re all caught up. Nothing is waiting for you.", .home)
+            return (String(localized: "intent.next.caughtUp", defaultValue: "You’re all caught up. Nothing is waiting for you.", table: "Inbox"), .home)
         }
-        return ("\(recommendation.title). \(recommendation.message)", intentDestination(for: recommendation))
+        let title = recommendation.title
+        let message = recommendation.message
+        return (String(localized: "intent.next.recommendation", defaultValue: "\(title). \(message)", table: "Inbox"), intentDestination(for: recommendation))
     }
 
     static func intentDestination(for recommendation: EngagementRecommendation) -> LandlordHoursIntentDestination {

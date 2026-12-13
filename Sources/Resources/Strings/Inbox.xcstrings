@@ -1408,6 +1408,39 @@
         }
       }
     },
+    "intent.join.paceAndWaiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, and %@."
+          }
+        }
+      }
+    },
+    "intent.join.period": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@."
+          }
+        }
+      }
+    },
+    "intent.join.sentences": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@"
+          }
+        }
+      }
+    },
     "intent.logWork.added": {
       "extractionState": "manual",
       "localizations": {
@@ -1448,6 +1481,204 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Dormer once, then try again."
+          }
+        }
+      }
+    },
+    "intent.next.caughtUp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You’re all caught up. Nothing is waiting for you."
+          }
+        }
+      }
+    },
+    "intent.next.noProperty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You haven’t added a property yet. Opening Properties."
+          }
+        }
+      }
+    },
+    "intent.next.recommendation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. %@"
+          }
+        }
+      }
+    },
+    "intent.open.home": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening Today."
+          }
+        }
+      }
+    },
+    "intent.open.inbox": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening Inbox."
+          }
+        }
+      }
+    },
+    "intent.open.properties": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening Properties."
+          }
+        }
+      }
+    },
+    "intent.open.records": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening Records."
+          }
+        }
+      }
+    },
+    "intent.open.reports": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening Reports."
+          }
+        }
+      }
+    },
+    "intent.open.settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening Settings."
+          }
+        }
+      }
+    },
+    "intent.open.track": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening Log time."
+          }
+        }
+      }
+    },
+    "intent.summary.behind.one": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You’re %@ hour behind pace"
+          }
+        }
+      }
+    },
+    "intent.summary.behind.other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You’re %@ hours behind pace"
+          }
+        }
+      }
+    },
+    "intent.summary.noProperty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You haven’t added a property yet. Add one in Dormer and we’ll start finding your rental work."
+          }
+        }
+      }
+    },
+    "intent.summary.onPace": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You’re on pace"
+          }
+        }
+      }
+    },
+    "intent.summary.pastGoal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have %@ hours for %@, past your %@-hour goal."
+          }
+        }
+      }
+    },
+    "intent.summary.progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have %@ of your %@ hours for %@."
+          }
+        }
+      }
+    },
+    "intent.waiting.one": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 visit is waiting for you to confirm"
+          }
+        }
+      }
+    },
+    "intent.waiting.other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ visits are waiting for you to confirm"
           }
         }
       }

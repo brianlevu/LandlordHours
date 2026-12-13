@@ -37,6 +37,16 @@ SPEC = {
     "inbox.row.from": "From %@",
     "confirm.from": "From %@ · %@",
     "confirm.sharedFrom": "Shared from another app · %@",
+    # Siri and Shortcuts replies (LandlordHoursAppIntents.swift). Numbers are passed as text, so %@.
+    "intent.summary.pastGoal": "You have %@ hours for %@, past your %@-hour goal.",
+    "intent.summary.progress": "You have %@ of your %@ hours for %@.",
+    "intent.summary.behind.one": "You’re %@ hour behind pace",
+    "intent.summary.behind.other": "You’re %@ hours behind pace",
+    "intent.waiting.other": "%@ visits are waiting for you to confirm",
+    "intent.join.sentences": "%@ %@",
+    "intent.join.paceAndWaiting": "%@, and %@.",
+    "intent.join.period": "%@.",
+    "intent.next.recommendation": "%@. %@",
 }
 
 def pattern(table):
