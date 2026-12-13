@@ -295,8 +295,12 @@ extension LogTimeSheet {
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                 ForEach(Array(stride(from: 0, to: shown.count, by: perRow)), id: \.self) { start in
                     GridRow(alignment: .top) {
-                        ForEach(start..<min(start + perRow, shown.count), id: \.self) { index in
+                        let end = min(start + perRow, shown.count)
+                        ForEach(start..<end, id: \.self) { index in
+                            // A short last row's final tile takes the row's empty cells, so no blank
+                            // band sits beside it (density D4).
                             rentalTile(shown[index], index: index)
+                                .gridCellColumns(index == end - 1 ? perRow - (end - start) + 1 : 1)
                         }
                     }
                 }
