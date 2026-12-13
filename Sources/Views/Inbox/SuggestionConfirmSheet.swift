@@ -28,6 +28,10 @@ struct SuggestionConfirmSheet: View {
     /// shown selected, no person is sent and it can't be logged (never logged as Me on its own).
     @State private var participant: Participant?
     @State private var notes: String
+    /// The work day. Editable (spec §6.3: every field); never later than today.
+    @State private var day: Date
+    /// The scroll content runs on under the pinned footer (the footer's hairline shows only then).
+    @State private var contentUnderFooter = false
     @State private var showMuteOptions = false
     /// The free plan is full and this item is at a new rental.
     @State private var showRentalPicker = false
@@ -49,6 +53,7 @@ struct SuggestionConfirmSheet: View {
         let proposedPerson = suggestion.proposedParticipant ?? .selfParticipant
         _participant = State(initialValue: model.showsSpousePicker || proposedPerson != .spouse ? proposedPerson : nil)
         _notes = State(initialValue: suggestion.kind == .calendar ? suggestion.title : "")
+        _day = State(initialValue: suggestion.start)
     }
 
     private var badges: SuggestionBadges { model.badges(for: suggestion) }
@@ -60,6 +65,9 @@ struct SuggestionConfirmSheet: View {
             propertyId: propertyId,
             category: category,
             hours: hours > 0 ? hours : nil,
+            // Unchanged, the entry keeps the suggestion's own start (a calendar event's time).
+            date: Calendar.current.isDate(day, inSameDayAs: suggestion.start)
+                ? nil : InboxLogic.confirmDate(picked: day, original: suggestion.start, now: InboxClock.now()),
             participant: !showsWho ? .selfParticipant : participant,
             // Unchanged calendar notes stay nil so the entry keeps 1.x's title match.
             notes: trimmed == defaultNotes ? nil : trimmed
@@ -88,16 +96,20 @@ struct SuggestionConfirmSheet: View {
                 // At accessibility sizes the free plan's previewing line leads the scroll; the
                 // unlock stays pinned and the back-out scrolls after the content (§1.20 AX policy).
                 if ax && atLimit { limitExplanation }
-                // The user's own sentence, whole, when the title's line cap cut it.
-                if suggestion.kind.isUserSent { ConfirmFullSentence(text: suggestion.title) }
                 notice
                 hoursBlock
                 valueRows
+                // At AX the reason the primary is off scrolls with the body, directly above the
+                // picker it is about (pinned, it and the primary hid Me / Spouse at AX3).
+                if ax && !atLimit && showsWho { missingLine }
                 if showsWho { whoBlock }
+                if ax && !atLimit && !showsWho { missingLine }
                 // One line: the note is a few words, and a 104pt field around one line is 50% empty (D4).
                 LHField(confirmText(.notePlaceholder), text: $notes, multiline: false,
                         accessibilityLabel: confirmText(.noteLabel), identifier: "confirm.notes")
-                secondaryActions
+                muteAction
+                // Below AX the footnote sits in the footer, a standard gap under its hairline.
+                if ax { nothingCountsLine }
                 if ax { axScrollingChoices }
             }
             .padding(.horizontal, LHMetrics.gutter)
@@ -112,6 +124,9 @@ struct SuggestionConfirmSheet: View {
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
             topFade = min(max(offset / 12, 0), 1)
         }
+        .onScrollGeometryChange(for: Bool.self) { geo in
+            geo.contentOffset.y + geo.containerSize.height - geo.contentInsets.bottom < geo.contentSize.height - 1
+        } action: { _, under in contentUnderFooter = under }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { headerInset = $0 }
         .mask {
             VStack(spacing: 0) {
@@ -131,8 +146,9 @@ struct SuggestionConfirmSheet: View {
                        subtitle: subtitle,
                        style: .detail,
                        leading: AnyView(CategoryToolTile(category: category, size: 56)),
-                       // The user's own sentence may take a third line below AX (AX never caps it).
-                       titleLines: suggestion.kind.isUserSent ? 3 : 2,
+                       // No line cap at any size (§S8): the title wraps, and a user's sentence is
+                       // read whole in the header (r2's XXL cap cut it to "…" and repeated it below).
+                       titleLines: .max,
                        onClose: { dismiss() },
                        background: colors.backgroundSecondary)
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
@@ -191,10 +207,9 @@ struct SuggestionConfirmSheet: View {
             ConfirmNotice(symbol: "questionmark.circle", tone: .caution,
                           title: confirmText(.notSureTitle), message: confirmText(.notSureBody))
                 .accessibilityIdentifier("confirm.notSure")
-        } else if badges.needsHours {
-            ConfirmNotice(symbol: "clock", tone: .caution, title: confirmText(.needsHoursTitle), message: confirmText(.needsHoursBody))
-                .accessibilityIdentifier("confirm.needsHours")
         }
+        // No "needs hours" notice: the hours field's own prompt is the one ask (r3; the sheet asked
+        // four times).
     }
 
     // MARK: Hours
@@ -255,8 +270,35 @@ struct SuggestionConfirmSheet: View {
                 LHRow.Value(confirmText(.category), value: category?.inboxLabel ?? confirmText(.choose), accessory: .menu)
             }
             .accessibilityIdentifier("confirm.category")
-            LHRow.Value(confirmText(.date), value: InboxFormat.longDay(suggestion.start), accessory: .none)
+            dateRow
         }
+    }
+
+    /// The work day as a value row with the system date picker (the Records edit sheet's control),
+    /// limited to today and earlier.
+    private var dateRow: some View {
+        let layout = ax ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+        return layout {
+            if ax {
+                Text(confirmText(.date))
+                    .font(.subheadline)
+                    .foregroundStyle(colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                DatePicker(confirmText(.date), selection: $day, in: ...InboxClock.now(), displayedComponents: .date)
+                    .labelsHidden()
+                    .tint(colors.action)
+            } else {
+                DatePicker(confirmText(.date), selection: $day, in: ...InboxClock.now(), displayedComponents: .date)
+                    .tint(colors.action)
+                    .foregroundStyle(colors.textPrimary)
+            }
+        }
+        .padding(.horizontal, LHMetrics.cardPadding)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: LHMetrics.rowMinHeight, alignment: .leading)
+        .background(colors.backgroundTertiary, in: RoundedRectangle(cornerRadius: LHMetrics.innerRadius, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("confirm.date")
     }
 
     /// "Calendar · Thu, Oct 22". A user-sent item has one source line instead: "From Siri · Oct 16,
@@ -283,28 +325,30 @@ struct SuggestionConfirmSheet: View {
 
     // MARK: Footer
 
-    /// Pinned at every size. Below AX: the previewing line or the missing reason, the one tertiary,
-    /// then the primary. At AX: the one reason line (when the primary is off) and the primary, with
-    /// the §1.20 fade above them; a disabled button never sits alone without its reason.
+    /// Below AX: the footnote, the previewing line or the missing reason, the one tertiary, then the
+    /// primary; the hairline shows only while content runs on under it. At AX only the primary is
+    /// pinned (§1.20 AX policy), with the 24pt fade above it; its reason line and the tertiary
+    /// scroll with the body.
     @ViewBuilder private var footer: some View {
         VStack(spacing: 4) {
             if atLimit {
                 if !ax { limitExplanation; keepButton }
                 unlockButton
             } else {
-                missingLine
+                if !ax { nothingCountsLine.padding(.bottom, 4) }
+                if !ax { missingLine }
                 if !ax { notWorkSheetButton }
                 logButton
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, LHMetrics.gutter)
         .padding(.top, 8)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity)
         .background(
             colors.backgroundSecondary
                 .overlay(alignment: .top) {
-                    if !ax { Rectangle().fill(colors.border).frame(height: LHMetrics.hairline) }
+                    if !ax && contentUnderFooter { Rectangle().fill(colors.border).frame(height: LHMetrics.hairline) }
                 }
                 .ignoresSafeArea(edges: .bottom)
         )
@@ -402,25 +446,29 @@ struct SuggestionConfirmSheet: View {
         .accessibilityIdentifier("confirm.log")
     }
 
-    private var secondaryActions: some View {
-        VStack(spacing: 0) {
-            if InboxLogic.muteRule(forTitleOf: suggestion) != nil || InboxLogic.muteRule(forCalendarOf: suggestion) != nil {
-                Button(confirmText(.muteTitle)) { showMuteOptions = true }
-                    .buttonStyle(LHButton.tertiary)
-                    .accessibilityIdentifier("confirm.mute")
-            }
-            Text(confirmText(.nothingCounts))
-                .font(.footnote)
-                .foregroundStyle(colors.textSecondary)
+    @ViewBuilder private var muteAction: some View {
+        if InboxLogic.muteRule(forTitleOf: suggestion) != nil || InboxLogic.muteRule(forCalendarOf: suggestion) != nil {
+            Button(confirmText(.muteTitle)) { showMuteOptions = true }
+                .buttonStyle(LHButton.tertiary)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("confirm.mute")
         }
-        .frame(maxWidth: .infinity)
+    }
+
+    private var nothingCountsLine: some View {
+        Text(confirmText(.nothingCounts))
+            .font(.footnote)
+            .foregroundStyle(colors.textSecondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("confirm.nothingCounts")
     }
 
     private var missingReason: String? {
         let missing = missing
         guard !missing.isEmpty else { return nil }
         var parts: [String] = []
-        if missing.contains(.hours) { parts.append(confirmText(.partHours)) }
+        // Missing hours are asked for once, by the hours field's own prompt; not repeated here.
         if missing.contains(.property) { parts.append(model.properties.isEmpty ? confirmText(.partPropertyAdd) : confirmText(.partProperty)) }
         if missing.contains(.category) { parts.append(confirmText(.partCategory)) }
         let person = missing.contains(.person) ? confirmText(.partPerson) : nil
@@ -434,28 +482,6 @@ struct SuggestionConfirmSheet: View {
     private func mute(_ rule: CaptureMuteRule) {
         model.mute(suggestion, rule: rule)
         dismiss()
-    }
-}
-
-// MARK: - The user's sentence
-
-/// A user-sent item's own words, shown whole in the body only when the header's line cap cut the
-/// title (`\.lhSheetTitleCut`), so the sentence is always readable somewhere on the sheet.
-private struct ConfirmFullSentence: View {
-    let text: String
-    @Environment(\.lhSheetTitleCut) private var titleCut
-    @Environment(\.colorScheme) private var colorScheme
-    private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
-
-    var body: some View {
-        if titleCut {
-            // Verbatim: outside text, never looked up as a key.
-            Text(verbatim: text)
-                .font(.body)
-                .foregroundStyle(colors.textPrimary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("confirm.fullText")
-        }
     }
 }
 
@@ -503,9 +529,9 @@ private struct ConfirmNotice: View {
 
 private enum ConfirmText {
     case notePlaceholder, noteLabel, muteTitle, muteCalendar, cancel, muteMessage
-    case mightTitle, mightBody, notSureTitle, notSureBody, needsHoursTitle, needsHoursBody
+    case mightTitle, mightBody, notSureTitle, notSureBody
     case hoursLabel, hoursA11y, property, category, date, choose, who, me, spouse
-    case unlockRental, keep, notWork, nothingCounts, partHours, partProperty, partPropertyAdd, partCategory, partPerson
+    case unlockRental, keep, notWork, nothingCounts, partProperty, partPropertyAdd, partCategory, partPerson
 }
 
 private func confirmText(_ key: ConfirmText) -> String {
@@ -520,8 +546,6 @@ private func confirmText(_ key: ConfirmText) -> String {
     case .mightBody: return String(localized: "confirm.might.body", defaultValue: "You have hours around this time. Check Records so it isn’t counted twice.", table: "Inbox")
     case .notSureTitle: return String(localized: "confirm.notSure.title", defaultValue: "Not sure this is rental work", table: "Inbox")
     case .notSureBody: return String(localized: "confirm.notSure.body", defaultValue: "Log it only if it was work on a rental.", table: "Inbox")
-    case .needsHoursTitle: return String(localized: "confirm.needsHours.title", defaultValue: "How long did it take?", table: "Inbox")
-    case .needsHoursBody: return String(localized: "confirm.needsHours.body", defaultValue: "We can’t tell the hours from this, so add them below.", table: "Inbox")
     case .hoursLabel: return String(localized: "confirm.hours.label", defaultValue: "How long were you working?", table: "Inbox")
     case .hoursA11y: return String(localized: "confirm.hours.a11y", defaultValue: "Hours", table: "Inbox")
     case .property: return String(localized: "confirm.property", defaultValue: "Property", table: "Inbox")
@@ -535,7 +559,6 @@ private func confirmText(_ key: ConfirmText) -> String {
     case .keep: return String(localized: "confirm.keep", defaultValue: "Keep it in my inbox", table: "Inbox")
     case .notWork: return String(localized: "inbox.row.notWork", defaultValue: "Not rental work", table: "Inbox")
     case .nothingCounts: return String(localized: "confirm.nothingCounts", defaultValue: "Nothing counts until you log it.", table: "Inbox")
-    case .partHours: return String(localized: "confirm.part.hours", defaultValue: "the hours", table: "Inbox")
     case .partProperty: return String(localized: "confirm.part.property", defaultValue: "a property", table: "Inbox")
     case .partPropertyAdd: return String(localized: "confirm.part.propertyAdd", defaultValue: "a property (add one in Rentals)", table: "Inbox")
     case .partCategory: return String(localized: "confirm.part.category", defaultValue: "a category", table: "Inbox")
