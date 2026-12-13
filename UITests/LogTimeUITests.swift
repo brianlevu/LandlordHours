@@ -507,6 +507,25 @@ final class LogTimeUITests: XCTestCase {
     func testCaptureBeamDarkXXXL() { captureBeam(scheme: "dark", size: "xxxl") }
     func testCaptureBeamLightAX3() { captureBeam(scheme: "light", size: "ax3", only: ["review", "howLong"]) }
     func testCaptureBeamDarkAX3() { captureBeam(scheme: "dark", size: "ax3", only: ["review", "howLong"]) }
+    /// The entry state as it opens for real: the note takes focus and the keyboard fills the band
+    /// above "Enter details yourself" (the density exemption's proof).
+    func testCaptureBeamEntryKeyboard() {
+        continueAfterFailure = true
+        for scheme in ["light", "dark"] {
+            for size in [nil, "xxl"] as [String?] {
+                app.terminate()
+                launch(seed: "four", scheme: scheme, extra: sizeArgs(size))
+                app.buttons["tab.logTime"].tap()
+                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "the note takes focus on open")
+                let enter = app.buttons["log.enterDetails"]
+                XCTAssertTrue(enter.waitForExistence(timeout: 4))
+                XCTAssertLessThanOrEqual(enter.frame.maxY, app.keyboards.firstMatch.frame.minY, "the door sits above the keyboard")
+                Thread.sleep(forTimeInterval: 1.2)
+                capture("beam-entryKeyboard-\(scheme)-\(size ?? "def")")
+            }
+        }
+    }
+
     /// Re-capture one state at every size (after a fix to that state).
     func testCaptureBeamQuestionLight() { for size in [nil, "xxl", "xxxl"] as [String?] { captureBeam(scheme: "light", size: size, only: ["question"]) } }
     func testCaptureBeamQuestionDark() { for size in [nil, "xxl", "xxxl"] as [String?] { captureBeam(scheme: "dark", size: size, only: ["question"]) } }
@@ -533,6 +552,11 @@ final class LogTimeUITests: XCTestCase {
             for (i, offset) in burst.enumerated() {
                 let wait = offset - Date().timeIntervalSince(start)
                 if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+                if i == burst.count - 1 && !shot.extra.contains("-LHHoldMoment") {
+                    // The last frame is Today with the toast: wait until the sheet has fully gone.
+                    XCTAssertTrue(element("log.sheet").waitForNonExistence(timeout: 8), "\(shot.name): the sheet closes")
+                    Thread.sleep(forTimeInterval: 1.0)
+                }
                 capture(i == 0 ? base : "\(base)-\(Character(UnicodeScalar(97 + i)!))")
             }
         }

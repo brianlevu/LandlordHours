@@ -22,6 +22,8 @@ struct LHHouseReadback: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    static let cardNightLift = 0.09
+
     var crosses: Bool { before != after }
     private var shown: CraftStage { celebrating && crosses ? after : before }
 
@@ -46,6 +48,9 @@ struct LHHouseReadback: View {
             .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: CraftMotion.stageFadeStartScale)))
         }
         .frame(width: width)
+        // The card is a lighter navy than the Rentals page the tile recipe was tuned on: lift the
+        // night exposure a step so the house reads as a house, not a smudge (gate r1, dark).
+        .brightness(colorScheme == .dark ? Self.cardNightLift : 0)
         .animation(reduceMotion ? AppAnimation.reduced : AppAnimation.stageFade, value: shown)
         .accessibilityElement()
         .accessibilityLabel(CraftHouseView.accessibilityLabel(stage: shown, lit: celebrating))

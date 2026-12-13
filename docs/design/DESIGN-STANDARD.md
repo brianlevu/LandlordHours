@@ -408,6 +408,7 @@ System `.sheet`, detents `[.medium, .large]` when content allows, drag indicator
 - **H-L2 [judgment]** the note is on screen once: the field while typing, the read-back sentence after.
 - **H-L3 [measured]** empty bands inside the card ≤ 35% (`frame_check.py density`, D6).
 - **H-L4 [measured]** at AX3 the duration control is reached in one scroll, and the numerals never touch the ruler.
+- **H-L5 [measured]** the record card is the declared hero: it is exempt from the 20% non-hero card cap and from the row checks D1/D2 (it is one card, not a list item), and is capped at **72% of the viewport** below AX (no cap at AX, where H-L4 governs). Its frames are listed in `scripts/qa/density_exemptions.json`. The entry state's band above the pinned "Enter details yourself" is the keyboard's space (the note takes focus on open), exempt by the same file.
 
 ### 1.21 Alerts and dialogs
 
@@ -455,6 +456,9 @@ A ruler of timber under a fixed reading line: drag it, the hours follow. 24pt pe
 ### 1.29 Record card (Log time v2 Beam)
 
 Order: the read-back sentence (§1.14 amendment) → one footnote naming what the note didn't say ("Not in your note: You, Today.") → the duration (numerals, beam, presets) → the rental's house (`LHHouseReadback`) with "Pine Cabin · 59 → 60 of 100h" → rental, work, who and day as quiet menus (`action` text + chevron). The menus wrap evenly: when they need two lines they share the items out, so one menu never sits alone under a full line (`LogEvenFlow`). Needs-you states ask only for what is missing, with an `LHTag` "Needs you": "Which rental?" (house tiles; the duration collapses to its numerals) and "How long did it take?" (no hours are ever assumed). The Log button names the first gap ("Pick a rental to log", "Set the time to log").
+
+
+**Menu wrap (decided 2026-12-12, r2).** 3 menus on 2 lines: 1+2 with Today on the full line; no orphan Today. `LogEvenFlow` keeps the most even split (critic fix 3); the gate's "1+2 at xxxl" finding is this rule, not a defect.
 
 ### 1.30 House read-back `LHHouseReadback` (amendment, 2026-12-12)
 

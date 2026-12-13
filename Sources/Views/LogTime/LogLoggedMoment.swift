@@ -91,7 +91,9 @@ extension LogTimeSheet {
                     VStack(spacing: 16) {
                         Spacer(minLength: 0)
                         LHHouseReadback(before: progress.stageBefore, after: progress.stageAfter, celebrating: momentLit,
-                                        width: min(geo.size.width * 0.78, 340))
+                                        // The art fills ~0.86 of this width: 0.92 puts the house at
+                                        // ~36% of the window's height on iPhone 17 Pro (§1.30 band).
+                                        width: min(geo.size.width * 0.92, 372))
                             .modifier(LogMatched(id: "house", namespace: beamSpace, enabled: !reduceMotion))
                             .transition(reduceMotion ? .opacity : .identity)
                         VStack(spacing: 6) {

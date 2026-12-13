@@ -116,7 +116,8 @@ struct LogSheetChrome<Content: View, Footer: View>: View {
         ScrollView {
             content
                 .padding(.horizontal, LHMetrics.gutter)
-                .padding(.bottom, 16)
+                // The footer's fade (24) plus the 16 inset: the last line scrolls clear of the fade.
+                .padding(.bottom, 16 + Self.fadeHeight)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.interactively)
@@ -137,11 +138,14 @@ struct LogSheetChrome<Content: View, Footer: View>: View {
 
     /// A short fade where content scrolls under the pinned header or footer, so a line is never
     /// cut flat mid-glyph (Reminders and Things fade here too).
+    static var fadeHeight: CGFloat { 24 }
+
+    /// §1.20: a 24pt fade above the pinned footer.
     private func fade(up: Bool) -> some View {
         LinearGradient(colors: [fill.opacity(0), fill],
                        startPoint: up ? .top : .bottom, endPoint: up ? .bottom : .top)
-            .frame(height: 14)
-            .offset(y: up ? -14 : 14)
+            .frame(height: Self.fadeHeight)
+            .offset(y: up ? -Self.fadeHeight : Self.fadeHeight)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

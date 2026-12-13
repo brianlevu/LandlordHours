@@ -316,21 +316,28 @@ extension LogTimeSheet {
         .accessibilityIdentifier("log.rentalQuestion")
     }
 
+    /// The rental tiles' label lines: 2 below AX (where three sit in a row), 4 at AX (two in a row).
+    var tileLines: Int { isAX ? 4 : 2 }
+
     func rentalTile(_ property: RentalProperty, index: Int) -> some View {
         Button { pick(property: property.id) } label: {
             VStack(spacing: 4) {
                 RentalTileHouse(stage: houseStage(property.id), lit: false)
                     .frame(width: 64)
                     .accessibilityHidden(true)
+                // Every tile reserves the same label block (2 lines, 4 at AX), so the row's tiles are
+                // one height whatever the names; a long name shrinks to fit before it truncates.
                 Text(property.name)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(colors.textPrimary)
                     .multilineTextAlignment(.center)
-                    .lineLimit(isAX ? nil : 3)
-                    .minimumScaleFactor(0.7)   // a long name shrinks before it truncates
+                    .lineLimit(tileLines, reservesSpace: true)
+                    .minimumScaleFactor(0.55)
+                    .allowsTightening(true)
             }
-            .padding(8)
-            .frame(maxWidth: .infinity, minHeight: 104, alignment: .top)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, alignment: .top)
             .background(colors.backgroundTertiary, in: RoundedRectangle(cornerRadius: LHMetrics.innerRadius, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: LHMetrics.innerRadius, style: .continuous))
         }
