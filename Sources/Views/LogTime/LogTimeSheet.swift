@@ -152,7 +152,8 @@ struct LogTimeSheet: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            LogSheetChrome(title: title, subtitle: subtitle, surface: surface, headerStyle: headerStyle, onClose: onClose) {
+            LogSheetChrome(title: title, subtitle: subtitle, surface: surface, headerStyle: headerStyle,
+                           footerShown: footerHasContent, onClose: onClose) {
                 VStack(alignment: .leading, spacing: 16) {
                     switch mode {
                     case .timerIdle: timerIdle
@@ -453,6 +454,13 @@ struct LogTimeSheet: View {
         default:
             if usesBeam { beamFooter } else { logFooter }
         }
+    }
+
+    /// Whether the footer draws anything (see `LogSheetChrome.footerShown`). Only Beam's footer can be
+    /// empty: at AX with no note the manual door lives in the body, so nothing is pinned.
+    var footerHasContent: Bool {
+        guard usesBeam, mode != .timerIdle, mode != .timerRunning else { return true }
+        return saveError != nil || cardShown || isListening || form.trimmedNote.count >= 3 || (!isAX && !showVoiceIntro)
     }
 
     var buttonTitle: String {

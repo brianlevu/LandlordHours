@@ -517,8 +517,53 @@ final class LogTimeUITests: XCTestCase {
     func testCaptureBeamDarkXXL() { captureBeam(scheme: "dark", size: "xxl") }
     func testCaptureBeamLightXXXL() { captureBeam(scheme: "light", size: "xxxl") }
     func testCaptureBeamDarkXXXL() { captureBeam(scheme: "dark", size: "xxxl") }
-    func testCaptureBeamLightAX3() { captureBeam(scheme: "light", size: "ax3", only: ["review", "howLong"]) }
-    func testCaptureBeamDarkAX3() { captureBeam(scheme: "dark", size: "ax3", only: ["review", "howLong"]) }
+    func testCaptureBeamLightAX3() { captureBeam(scheme: "light", size: "ax3", only: ["entry", "typing", "review", "howLong"]) }
+    func testCaptureBeamDarkAX3() { captureBeam(scheme: "dark", size: "ax3", only: ["entry", "typing", "review", "howLong"]) }
+
+    /// Gate r3 B-A1: at AX the entry's footer is empty, and its padding alone painted a 32pt band of
+    /// the page over the first "Log again" row. The row's fill must run unbroken across its width.
+    func testLogAgainRowFillIsContinuousAtAX() {
+        continueAfterFailure = true
+        for scheme in ["light", "dark"] {
+            for (state, extra) in [("voiceDenied", ["-LHVoiceDenied"]), ("bEntry", [])] {
+                app.terminate()
+                launch(seed: "four", scheme: scheme, extra: ["-LHOpenLog", state] + extra + sizeArgs("ax3"))
+                let row = app.buttons.matching(identifier: "log.recent").firstMatch
+                XCTAssertTrue(row.waitForExistence(timeout: 15), "\(state) \(scheme): a Log again row")
+                Thread.sleep(forTimeInterval: 1.2)
+                let gaps = fillBreaks(in: row.frame)
+                XCTAssertTrue(gaps.isEmpty, "\(state) \(scheme): the row's fill breaks at x \(gaps) (frame \(row.frame))")
+            }
+        }
+    }
+
+    /// Samples one line 3pt inside the row's top edge, 16pt in from each side (clear of the corner
+    /// radius and the text), and returns the x positions (pt) whose colour leaves the row's fill.
+    private func fillBreaks(in frame: CGRect) -> [Int] {
+        let shot = XCUIScreen.main.screenshot().image
+        guard let cg = shot.cgImage, let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return [-1] }
+        let scale = CGFloat(cg.width) / shot.size.width
+        let bpp = cg.bitsPerPixel / 8, row = cg.bytesPerRow
+        let y = Int((frame.minY + 3) * scale)
+        guard y >= 0, y < cg.height else { return [-2] }
+        func px(_ x: Int) -> (Int, Int, Int) {
+            let o = y * row + x * bpp
+            return (Int(bytes[o]), Int(bytes[o + 1]), Int(bytes[o + 2]))
+        }
+        let x0 = Int((frame.minX + 16) * scale), x1 = Int((frame.maxX - 16) * scale)
+        let ref = px(x0)
+        var breaks: [Int] = []
+        for x in stride(from: x0, through: min(x1, cg.width - 1), by: 1) {
+            let p = px(x)
+            if abs(p.0 - ref.0) > 6 || abs(p.1 - ref.1) > 6 || abs(p.2 - ref.2) > 6 {
+                let pt = Int(CGFloat(x) / scale)
+                if breaks.last != pt { breaks.append(pt) }
+            }
+        }
+        return breaks
+    }
+
+
     /// The entry state as it opens for real: the note takes focus and the keyboard fills the band
     /// above "Enter details yourself" (the density exemption's proof).
     func testCaptureBeamEntryKeyboard() {

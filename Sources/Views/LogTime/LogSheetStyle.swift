@@ -104,6 +104,10 @@ struct LogSheetChrome<Content: View, Footer: View>: View {
     /// The sheet's surface: `backgroundSecondary` (opaque white), or the tinted page under Beam's card.
     var surface: Color? = nil
     var headerStyle: LHHeaderStyle = .sheet
+    /// Whether the footer draws anything right now. A footer that is empty at runtime (a `@ViewBuilder`
+    /// branch with no view) still has a type, and its padding alone painted a 32pt band of the
+    /// surface over the rows (gate r3 B-A1), so the caller says when there is nothing to pin.
+    var footerShown: Bool = true
     var onClose: () -> Void
     @ViewBuilder var content: Content
     @ViewBuilder var footer: Footer
@@ -123,7 +127,7 @@ struct LogSheetChrome<Content: View, Footer: View>: View {
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // No footer, no inset: an empty one painted an opaque 32pt block over the list.
-            if Footer.self != EmptyView.self {
+            if Footer.self != EmptyView.self && footerShown {
                 VStack(spacing: 4) { footer }
                     // Full width, so content scrolling under a narrow footer (a text door above the
                     // keyboard) meets one clean bar and fade, not a label-sized box.
