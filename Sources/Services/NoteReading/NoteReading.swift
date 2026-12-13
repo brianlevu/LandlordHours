@@ -409,6 +409,18 @@ enum NoteDateResolver {
     /// The phrase naming a day still to come: "tomorrow", "next Friday", "this coming week".
     static let daysAheadPattern = #" (?:tomorrow|tmrw|(?:next|this coming|coming|upcoming) (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|week|weekend|month)s?)(?= )"#
 
+    /// The whole note names a day still to come: a day-ahead phrase ("next week", "tomorrow"), or a
+    /// month and day / "12/25" that `resolve` turned down as still ahead. A model's date phrase may not
+    /// override this (it can hand back "on the 20th" from "next week on the 20th").
+    static func marksFutureDay(_ text: String, now: Date, calendar: Calendar) -> Bool {
+        if pointsAhead(" " + RulesEngine.normalize(text) + " ") { return true }
+        guard resolve(text, now: now, calendar: calendar) == nil else { return false }
+        let lowered = text.lowercased()
+        let monthDay = #"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)(?:[a-z]*)\.?[ ]+(\d{1,2})(?:st|nd|rd|th)?\b"#
+        let numeric = #"(?<![\d/])(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?(?![\d/])"#
+        return match(monthDay, lowered) != nil || match(numeric, lowered) != nil
+    }
+
     /// The note names a day still to come. `t` is the normalized text padded with spaces.
     static func pointsAhead(_ t: String) -> Bool {
         match(daysAheadPattern, t) != nil
@@ -699,9 +711,13 @@ enum NoteReadMerge {
             out.hours = hours
         }
 
-        // Date: resolved by code from the note's own words.
+        // Date: resolved by code from the note's own words. When the whole note names a day still to
+        // come, no model phrase can set a past one (r4: "next week on the 20th" came back as "on the
+        // 20th" and landed on last month's 20th).
         if let date = rules.date {
             out.date = date
+        } else if NoteDateResolver.marksFutureDay(request.text, now: request.now, calendar: request.calendar) {
+            out.date = nil
         } else if let phrase = draft.datePhrase?.trimmingCharacters(in: .whitespacesAndNewlines), !phrase.isEmpty,
                   request.text.range(of: phrase, options: [.caseInsensitive, .diacriticInsensitive]) != nil {
             out.date = NoteDateResolver.resolve(phrase, now: request.now, calendar: request.calendar)
