@@ -396,8 +396,9 @@ extension LogTimeSheet {
     var houseWidth: CGFloat { isAX ? 120 : 132 }
 
     @ViewBuilder var houseRow: some View {
-        // While the moment plays the saved entry is already counted: keep the figures it started from.
-        if let progress = (playing != nil ? momentProgress : nil) ?? cardProgress, let property = selectedProperty {
+        // Once Log is tapped the saved entry is already counted: keep the figures the moment started
+        // from (through the card's exit too, so "46 → 47" never flips to "47 → 48" as it fades).
+        if let progress = momentProgress ?? cardProgress, let property = selectedProperty {
             let layout = isAX ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
             layout {
                 cardHouse(progress)
