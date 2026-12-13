@@ -277,8 +277,8 @@ extension LogTimeSheet {
         let choices = rentalChoices
         // One row of houses (two at AX); the rest sit in "Another rental".
         let shown = Array(choices.prefix(isAX ? 4 : 3))
-        // Three to a row (round 4); two when a name would not fit two lines at a readable size.
-        let perRow = isAX || !LogTileFit.fitsThree(shown.map(\.name), width: questionWidth, size: dynamicTypeSize) ? 2 : 3
+        // Three to a row (round 4; two at AX); fewer when a name would not fit its lines at a readable size.
+        let perRow = LogTileFit.perRow(shown.map(\.name), width: questionWidth, size: dynamicTypeSize)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text(lt("Which rental?")).font(.headline).foregroundStyle(colors.textPrimary)

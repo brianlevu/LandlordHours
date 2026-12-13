@@ -224,11 +224,24 @@ enum LogTileFit {
     /// Whether every name fits two lines of a three-to-a-row tile at `minimumScale` (gate r2:
     /// equal tiles, at most two lines below AX, no truncation). `width` 0 (not measured yet) = fits.
     static func fitsThree(_ names: [String], width: CGFloat, size: DynamicTypeSize) -> Bool {
+        fits(names, perRow: 3, width: width, size: size)
+    }
+
+    /// Tiles per row: 3 below AX and 2 at AX (round 4), dropping to 2, then 1, until every name fits
+    /// its lines (2 below AX, 4 at AX) at `minimumScale`.
+    static func perRow(_ names: [String], width: CGFloat, size: DynamicTypeSize) -> Int {
+        let start = size.isAccessibilitySize ? 2 : 3
+        return (1...start).reversed().first { fits(names, perRow: $0, width: width, size: size) } ?? 1
+    }
+
+    static func fits(_ names: [String], perRow: Int, width: CGFloat, size: DynamicTypeSize) -> Bool {
         guard width > 0 else { return true }
-        let text = (width - spacing * 2) / 3 - padding * 2
+        let n = CGFloat(perRow)
+        let text = (width - spacing * (n - 1)) / n - padding * 2
         let base = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size)))
         let font = UIFont.systemFont(ofSize: base.pointSize * minimumScale, weight: .semibold)
-        return names.allSatisfy { lines($0, font: font, width: text) <= 2 }
+        let maxLines = size.isAccessibilitySize ? 4 : 2
+        return names.allSatisfy { lines($0, font: font, width: text) <= maxLines }
     }
 
     static func lines(_ name: String, font: UIFont, width: CGFloat) -> Int {

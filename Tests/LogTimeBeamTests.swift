@@ -257,6 +257,18 @@ final class LogTileFitTests: XCTestCase {
         XCTAssertFalse(LogTileFit.fitsThree(["Pine Cabin", "The Arroyo Seco Schoolhouse Lofts, Unit 4B"], width: 330, size: .xxLarge))
     }
 
+    func testShortNamesKeepThreeAtXXL() {
+        XCTAssertEqual(LogTileFit.perRow(["Pine Cabin", "Oak Street Duplex", "Elm Cottage"], width: 330, size: .xxLarge), 3)
+    }
+
+    func testAVeryLongNameAtXXLGetsAWholeRow() {
+        XCTAssertEqual(LogTileFit.perRow(["Pine Cabin", "Oak Street Duplex", "The Arroyo Seco Schoolhouse Lofts, Unit 4B"], width: 330, size: .xxLarge), 1)
+    }
+
+    func testAXStartsAtTwo() {
+        XCTAssertEqual(LogTileFit.perRow(["Pine Cabin", "Elm Cottage"], width: 330, size: .accessibility3), 2)
+    }
+
     func testUnmeasuredWidthKeepsThree() {
         XCTAssertTrue(LogTileFit.fitsThree(["The Arroyo Seco Schoolhouse Lofts, Unit 4B"], width: 0, size: .large))
     }
