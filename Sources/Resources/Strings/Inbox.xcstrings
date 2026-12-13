@@ -470,7 +470,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "How long were you working?"
+            "value": "Hours"
           }
         }
       }
@@ -673,6 +673,18 @@
           }
         }
       }
+    },
+    "confirm.part.hours": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "how long you worked"
+          }
+        }
+      },
+      "comment": "Fills 'Add %@ to log this.': Add how long you worked to log this."
     },
     "confirm.part.person": {
       "extractionState": "manual",
@@ -1180,11 +1192,11 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · %@"
+            "value": "%@ · %@"
           }
         }
       },
-      "comment": "Row meta: where an item came from, then the time it was sent, e.g. From Siri · 3:00"
+      "comment": "Row meta: where an item came from, then the time it was sent, e.g. From Siri · 3:00. Keep the no-break space after the dot so the time never wraps away from it."
     },
     "inbox.row.notWork": {
       "extractionState": "manual",

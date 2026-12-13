@@ -33,7 +33,7 @@ SPEC = {
     "confirm.log.hours": "Log %@",
     "confirm.missing": "Add %@ to log this.",
     "confirm.missing.andPerson": "%@ %@",
-    "inbox.row.meta": "%@ · %@",
+    "inbox.row.meta": "%@ ·\u00a0%@",
     "inbox.row.from": "From %@",
     "confirm.from": "From %@ · %@",
     "confirm.sharedFrom": "Shared from another app · %@",

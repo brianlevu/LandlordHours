@@ -280,9 +280,11 @@ struct SuggestionConfirmSheet: View {
         let layout = ax ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
         return layout {
             if ax {
+                // The same label style as the Property and Category rows (`LHRow.Value`).
                 Text(confirmText(.date))
-                    .font(.subheadline)
-                    .foregroundStyle(colors.textSecondary)
+                    .font(.body)
+                    .foregroundStyle(colors.textPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 DatePicker(confirmText(.date), selection: $day, in: ...InboxClock.now(), displayedComponents: .date)
                     .labelsHidden()
                     .tint(colors.action)
@@ -468,7 +470,9 @@ struct SuggestionConfirmSheet: View {
         let missing = missing
         guard !missing.isEmpty else { return nil }
         var parts: [String] = []
-        // Missing hours are asked for once, by the hours field's own prompt; not repeated here.
+        // A disabled Log always has its reason (r4 ruling). Missing hours are asked for here, once;
+        // the hours field's label is a plain "Hours", not a second question.
+        if missing.contains(.hours) { parts.append(confirmText(.partHours)) }
         if missing.contains(.property) { parts.append(model.properties.isEmpty ? confirmText(.partPropertyAdd) : confirmText(.partProperty)) }
         if missing.contains(.category) { parts.append(confirmText(.partCategory)) }
         let person = missing.contains(.person) ? confirmText(.partPerson) : nil
@@ -531,7 +535,7 @@ private enum ConfirmText {
     case notePlaceholder, noteLabel, muteTitle, muteCalendar, cancel, muteMessage
     case mightTitle, mightBody, notSureTitle, notSureBody
     case hoursLabel, hoursA11y, property, category, date, choose, who, me, spouse
-    case unlockRental, keep, notWork, nothingCounts, partProperty, partPropertyAdd, partCategory, partPerson
+    case unlockRental, keep, notWork, nothingCounts, partHours, partProperty, partPropertyAdd, partCategory, partPerson
 }
 
 private func confirmText(_ key: ConfirmText) -> String {
@@ -546,7 +550,7 @@ private func confirmText(_ key: ConfirmText) -> String {
     case .mightBody: return String(localized: "confirm.might.body", defaultValue: "You have hours around this time. Check Records so it isn’t counted twice.", table: "Inbox")
     case .notSureTitle: return String(localized: "confirm.notSure.title", defaultValue: "Not sure this is rental work", table: "Inbox")
     case .notSureBody: return String(localized: "confirm.notSure.body", defaultValue: "Log it only if it was work on a rental.", table: "Inbox")
-    case .hoursLabel: return String(localized: "confirm.hours.label", defaultValue: "How long were you working?", table: "Inbox")
+    case .hoursLabel: return String(localized: "confirm.hours.label", defaultValue: "Hours", table: "Inbox")
     case .hoursA11y: return String(localized: "confirm.hours.a11y", defaultValue: "Hours", table: "Inbox")
     case .property: return String(localized: "confirm.property", defaultValue: "Property", table: "Inbox")
     case .category: return String(localized: "confirm.category", defaultValue: "Category", table: "Inbox")
@@ -559,6 +563,8 @@ private func confirmText(_ key: ConfirmText) -> String {
     case .keep: return String(localized: "confirm.keep", defaultValue: "Keep it in my inbox", table: "Inbox")
     case .notWork: return String(localized: "inbox.row.notWork", defaultValue: "Not rental work", table: "Inbox")
     case .nothingCounts: return String(localized: "confirm.nothingCounts", defaultValue: "Nothing counts until you log it.", table: "Inbox")
+    case .partHours: return String(localized: "confirm.part.hours", defaultValue: "how long you worked", table: "Inbox",
+                                   comment: "Fills 'Add %@ to log this.': Add how long you worked to log this.")
     case .partProperty: return String(localized: "confirm.part.property", defaultValue: "a property", table: "Inbox")
     case .partPropertyAdd: return String(localized: "confirm.part.propertyAdd", defaultValue: "a property (add one in Rentals)", table: "Inbox")
     case .partCategory: return String(localized: "confirm.part.category", defaultValue: "a category", table: "Inbox")
