@@ -422,23 +422,16 @@ extension LogTimeSheet {
         } else {
             LHHouseReadback(before: progress.stageBefore, after: progress.stageAfter, celebrating: false, width: houseWidth)
                 .modifier(LogMatched(id: "house", namespace: beamSpace, enabled: !reduceMotion))
-                .overlay(alignment: .bottom) { if playing == .smallWin { timberPiece } }
+                .overlay {
+                    // The small win: one piece of this house slides into its place (§1.30).
+                    if playing == .smallWin {
+                        RentalTilePiece(stage: progress.stageBefore, landed: winCounted)
+                            .frame(width: houseWidth)
+                            .brightness(colorScheme == .dark ? LHHouseReadback.cardNightLift : 0)
+                    }
+                }
                 .accessibilityIdentifier("log.house")
         }
-    }
-
-    /// The small win's one timber piece: it slides in onto the lot (a fade under Reduce Motion).
-    var timberPiece: some View {
-        Rectangle()
-            .fill(colors.timber)
-            .overlay {
-                Capsule().fill(colors.timberInk.opacity(0.28)).frame(height: 1).padding(.horizontal, 4)
-            }
-            .frame(width: 34, height: 7)
-            .offset(x: winCounted || reduceMotion ? 0 : houseWidth * 0.45, y: -6)
-            .opacity(winCounted ? 1 : 0)
-            .animation(reduceMotion ? AppAnimation.reduced : AppAnimation.flow, value: winCounted)
-            .accessibilityHidden(true)
     }
 
     /// "Pine Cabin · 59 → 60 of 100h. The roof goes on." During the small win the number counts up:

@@ -31,9 +31,7 @@ struct RentalTileHouse: View {
             .aspectRatio(1 / Self.heightRatio, contentMode: .fit)
             .overlay {
                 GeometryReader { geo in
-                    let side = geo.size.width * Self.scale
-                    let center = CGPoint(x: geo.size.width / 2 - side * (Self.art.centerX - 0.5),
-                                         y: geo.size.height - side * (Self.art.bottom - 0.5))
+                    let (side, center) = Self.placement(in: geo.size)
                     ZStack {
                         backlight(side: side, strength: Self.backlightStrength(stage)).position(center)
                         Image(stage.assetName(lit: lit))
@@ -63,6 +61,14 @@ struct RentalTileHouse: View {
 }
 
 extension RentalTileHouse {
+    /// Where the still sits in a tile frame of `size`: its square side and its centre. Shared with
+    /// `RentalTilePiece`, whose layers are registered to the same still, so the two cannot drift.
+    static func placement(in size: CGSize) -> (side: CGFloat, center: CGPoint) {
+        let side = size.width * scale
+        return (side, CGPoint(x: size.width / 2 - side * (art.centerX - 0.5),
+                              y: size.height - side * (art.bottom - 0.5)))
+    }
+
     /// Night only (standard §H.4 `backlight`, the Today night page's recipe at the tile's art side):
     /// a cool light behind the lot, 0.50 → 0 inside 0.88 × side, plus a rim ellipse 0.34 → 0, both
     /// times `strength`. Roofed stages take the hero's 1.0; the framing stages draw none (any glow
@@ -207,5 +213,81 @@ struct RentalTile: View {
                 .foregroundStyle(paceInk)
         }
         .multilineTextAlignment(.leading)
+    }
+}
+
+// MARK: - RentalTilePiece (Log time v2 Beam: the small win's timber piece)
+//
+// One piece of the rental's own house slides into its place on the tile still (art:
+// Assets.xcassets/Craft/craft_piece_<stage>[-shadow], registered to `craft_<stage>-unlit`;
+// timber-piece INTEGRATION.md). Drawn over a `RentalTileHouse` of the same frame:
+//   - the piece slides from its start offset along its wall's normal (the rafter drops) to rest,
+//     `AppAnimation.flow`, fading in over the first 0.12 s;
+//   - the shadow layer fades in 0.15 s later (0.15 s ease-out), so it lands as the piece settles;
+//   - Reduce Motion: no offset, both layers crossfade in (`AppAnimation.reduced`);
+//   - dark: the still's night exposure (brightness lift + plus-lighter self-add), no backlight.
+// It is a reward overlay, not a state: the still is the truth the next time the card shows.
+
+struct RentalTilePiece: View {
+    let stage: CraftStage
+    /// The piece has landed (the small win's `winCounted`).
+    let landed: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var dark: Bool { colorScheme == .dark }
+
+    /// The start offset as a fraction of the still's side (INTEGRATION.md §4, 0.9 m out).
+    static func startOffset(_ stage: CraftStage) -> CGVector {
+        switch stage {
+        case .started: return CGVector(dx: 0.0358, dy: 0.0162)
+        case .frame70: return CGVector(dx: -0.0543, dy: 0.0108)
+        case .framing: return CGVector(dx: -0.0010, dy: -0.0646)
+        case .half: return CGVector(dx: 0.0345, dy: 0.0166)
+        case .complete: return CGVector(dx: -0.0513, dy: 0.0111)
+        }
+    }
+
+    static func assetName(_ stage: CraftStage, shadow: Bool) -> String {
+        "craft_piece_" + stage.rawValue.dropFirst("craft_".count) + (shadow ? "-shadow" : "")
+    }
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(1 / RentalTileHouse.heightRatio, contentMode: .fit)
+            .overlay {
+                GeometryReader { geo in
+                    let (side, center) = RentalTileHouse.placement(in: geo.size)
+                    let start = Self.startOffset(stage)
+                    ZStack {
+                        layer(Self.assetName(stage, shadow: true), side: side)
+                            .opacity(landed ? 1 : 0)
+                            .animation(reduceMotion ? AppAnimation.reduced : .easeOut(duration: 0.15).delay(0.15), value: landed)
+                        layer(Self.assetName(stage, shadow: false), side: side)
+                            .offset(x: landed || reduceMotion ? 0 : start.dx * side,
+                                    y: landed || reduceMotion ? 0 : start.dy * side)
+                            .animation(reduceMotion ? nil : AppAnimation.flow, value: landed)
+                            .opacity(landed ? 1 : 0)
+                            .animation(reduceMotion ? AppAnimation.reduced : AppAnimation.feedback, value: landed)
+                    }
+                    .position(center)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    /// One layer with the still's night treatment.
+    private func layer(_ name: String, side: CGFloat) -> some View {
+        ZStack {
+            Image(name).resizable().interpolation(.high).scaledToFit()
+                .brightness(dark ? RentalTileHouse.nightLift(stage) : 0)
+            if dark {
+                Image(name).resizable().interpolation(.high).scaledToFit()
+                    .opacity(RentalTileHouse.nightExposure(stage))
+                    .blendMode(.plusLighter)
+            }
+        }
+        .frame(width: side, height: side)
     }
 }
