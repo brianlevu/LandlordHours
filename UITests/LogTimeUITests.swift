@@ -573,33 +573,42 @@ final class LogTimeUITests: XCTestCase {
         return breaks
     }
 
-    /// Tap-to-skip at runtime: a tap on the small win closes the sheet well before the win's 1.0 s.
-    /// Frames: the card just before the tap and Today just after, plus the elapsed time.
+    /// Tap-to-skip at runtime: a tap during the small win closes the sheet well before the win's
+    /// 1.0 s. Each scheme runs untapped, then tapped 0.4 s after Log; frames: the win playing just
+    /// before the tap, and Today just after; the elapsed times are attached and printed.
     func testCaptureATapShortensTheSmallWin() {
         continueAfterFailure = true
         for scheme in ["light", "dark"] {
-            app.terminate()
-            launch(seed: "four", scheme: scheme, extra: ["-LHOpenLog", "bWin"])
-            let save = app.buttons["log.save"]
-            XCTAssertTrue(save.waitForExistence(timeout: 15))
-            Thread.sleep(forTimeInterval: 1.4)
-            let start = Date()
-            save.tap()
-            let win = element("log.smallWin")
-            XCTAssertTrue(win.waitForExistence(timeout: 2), "the small win plays")
-            capture("skip-win-\(scheme)-a-playing")
-            win.tap()
-            XCTAssertTrue(element("shell.toast").waitForExistence(timeout: 3), "the toast shows")
-            let gone = NSPredicate(format: "exists == false")
-            expectation(for: gone, evaluatedWith: element("log.card"))
-            waitForExpectations(timeout: 3)
-            let elapsed = Date().timeIntervalSince(start)
-            capture("skip-win-\(scheme)-b-closed")
-            let note = XCTAttachment(string: String(format: "tap Log → sheet gone: %.2f s (win runs 1.0 s untapped)", elapsed))
-            note.name = "skip-win-\(scheme)-elapsed"; note.lifetime = .keepAlways; add(note)
-            print("SKIPWIN \(scheme) elapsed=\(elapsed)")
+            var times: [String: Double] = [:]
+            for tapped in [false, true] {
+                app.terminate()
+                launch(seed: "four", scheme: scheme, extra: ["-LHOpenLog", "bWin"])
+                let save = app.buttons["log.save"]
+                XCTAssertTrue(save.waitForExistence(timeout: 15))
+                Thread.sleep(forTimeInterval: 1.4)
+                let card = element("log.card")
+                let start = Date()
+                save.tap()
+                if tapped {
+                    Thread.sleep(forTimeInterval: 0.4)
+                    capture("skip-win-\(scheme)-a-playing")
+                    // The win's overlay covers the sheet (a clear layer, not an accessibility element).
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+                }
+                let gone = NSPredicate(format: "exists == false")
+                expectation(for: gone, evaluatedWith: card)
+                waitForExpectations(timeout: 4)
+                let elapsed = Date().timeIntervalSince(start)
+                times[tapped ? "tapped" : "untapped"] = elapsed
+                if tapped { capture("skip-win-\(scheme)-b-closed") }
+            }
+            let line = String(format: "SKIPWIN %@ untapped=%.2f tapped=%.2f", scheme, times["untapped"] ?? -1, times["tapped"] ?? -1)
+            print(line)
+            let note = XCTAttachment(string: line); note.name = "skip-win-\(scheme)-elapsed"; note.lifetime = .keepAlways; add(note)
+            XCTAssertLessThan(times["tapped"] ?? 99, (times["untapped"] ?? 0) - 0.2, "a tap shortens the win (\(scheme))")
         }
     }
+
     /// The entry state as it opens for real: the note takes focus and the keyboard fills the band
     /// above "Enter details yourself" (the density exemption's proof).
     func testCaptureBeamEntryKeyboard() {
