@@ -157,7 +157,7 @@ extension LHRow {
                     // The row's label names the source; the glyph alone would be read as its system
                     // name ("square.and.arrow.down" is "Download").
                     if let sourceSymbol { Image(systemName: sourceSymbol).accessibilityHidden(true) }
-                    if let meta { Text(meta).fixedSize(horizontal: false, vertical: lines != 1) }
+                    if let meta { Text(meta) }
                 }
                 .font(.subheadline)
                 .foregroundStyle(colors.textSecondary)

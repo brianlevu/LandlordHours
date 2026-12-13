@@ -283,7 +283,6 @@ struct SuggestionConfirmSheet: View {
                 Text(confirmText(.date))
                     .font(.subheadline)
                     .foregroundStyle(colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 DatePicker(confirmText(.date), selection: $day, in: ...InboxClock.now(), displayedComponents: .date)
                     .labelsHidden()
                     .tint(colors.action)
