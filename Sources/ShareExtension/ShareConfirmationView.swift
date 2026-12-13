@@ -2,12 +2,14 @@ import SwiftUI
 
 // MARK: - Share confirmation (design standard tokens only; light and dark)
 //
-// One card at content height (not a full-screen page): it sits at the bottom of a clear view, so
-// the sheet is as tall as the card. An SF Symbol, one line saying what happened, one line saying what is
-// next, the shared words (verbatim, untrusted), and one capsule "Done". Gutter 20, card padding
-// 16, card radius 20, inner radius 12. Colours are `BrandHex` tokens resolved per appearance.
+// A full-height page on the canvas token (iOS gives a share extension a full-height sheet): one card
+// at the top with an SF Symbol, one line saying what happened, one line saying what is next and the
+// shared words (verbatim, untrusted); the one capsule "Done" pinned at the foot. Gutter 20, card
+// padding 16, card radius 20, inner radius 12. Colours are `BrandHex` tokens resolved per appearance.
 
 private enum ShareInk {
+    static let canvas = Color.brandDynamic(light: BrandHex.canvas, dark: BrandHex.darkCanvas)
+    static let destructive = Color.brandDynamic(light: BrandHex.destructive, dark: BrandHex.darkDestructive)
     static let border = Color.brandDynamic(light: BrandHex.border, dark: BrandHex.darkBorder)
     static let card = Color.brandDynamic(light: BrandHex.card, dark: BrandHex.darkCard)
     static let inner = Color.brandDynamic(light: BrandHex.tertiary, dark: BrandHex.darkTertiary)
@@ -25,28 +27,30 @@ struct ShareConfirmationView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 12) {
                 content
-                Button(action: onDone) {
-                    Text(ShareCopy.done)
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .foregroundStyle(ShareInk.onAction)
-                        .background(ShareInk.action, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(state.phase == .reading)
-                .padding(.top, 4)
-                .accessibilityIdentifier("share.done")
             }
             .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(ShareInk.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(ShareInk.border, lineWidth: 1))
-            .padding(.horizontal, 20)
-            .padding(.bottom, 12)
+            .padding(.top, 24)
+            Spacer(minLength: 24)
+            Button(action: onDone) {
+                Text(ShareCopy.done)
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .foregroundStyle(ShareInk.onAction)
+                    .background(ShareInk.action, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(state.phase == .reading)
+            .accessibilityIdentifier("share.done")
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(ShareInk.canvas.ignoresSafeArea())
     }
 
     @ViewBuilder private var content: some View {
@@ -68,7 +72,7 @@ struct ShareConfirmationView: View {
         case .nothingToSend:
             header(symbol: "text.badge.xmark", tint: ShareInk.caution, title: ShareCopy.emptyTitle, body: ShareCopy.emptyBody)
         case .failed:
-            header(symbol: "exclamationmark.circle", tint: ShareInk.caution, title: ShareCopy.failedTitle, body: ShareCopy.failedBody)
+            header(symbol: "exclamationmark.circle", tint: ShareInk.destructive, title: ShareCopy.failedTitle, body: ShareCopy.failedBody)
         }
     }
 

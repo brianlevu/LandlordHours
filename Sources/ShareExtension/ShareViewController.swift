@@ -9,18 +9,6 @@ import UIKit
 // active, and the item counts only after the user confirms it there.
 final class ShareViewController: UIViewController {
     private let state = ShareState()
-    private weak var host: UIViewController?
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        if let sheet = sheetPresentationController ?? parent?.sheetPresentationController {
-            sheet.detents = [.custom { [weak self] context in
-                min(context.maximumDetentValue, self?.host?.preferredContentSize.height ?? 320)
-            }]
-            sheet.prefersGrabberVisible = true
-        }
-    }
-
     override func viewDidLoad() {
         super.viewDidLoad()
         let host = UIHostingController(rootView: ShareConfirmationView(state: state) { [weak self] in
@@ -28,12 +16,11 @@ final class ShareViewController: UIViewController {
         })
         addChild(host)
         host.view.translatesAutoresizingMaskIntoConstraints = false
-        // Content height, not full screen: the view is clear and the card sits at the bottom
-        // (`ShareConfirmationView`); where the system gives a sheet controller, it gets a detent
-        // sized to the card.
-        view.backgroundColor = .clear
+        // iOS hosts a share extension in a full-height system sheet (a custom detent and
+        // `.overFullScreen` were both ignored on iOS 27), so the whole view is painted with the
+        // canvas token and the page is composed for that height (`ShareConfirmationView`).
+        view.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(brandHex: BrandHex.darkCanvas) : UIColor(brandHex: BrandHex.canvas) }
         host.view.backgroundColor = .clear
-        host.sizingOptions = .preferredContentSize
         view.addSubview(host.view)
         NSLayoutConstraint.activate([
             host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -43,7 +30,6 @@ final class ShareViewController: UIViewController {
         ])
         host.didMove(toParent: self)
 
-        self.host = host
         let items = (extensionContext?.inputItems as? [NSExtensionItem]) ?? []
         Task { @MainActor in
             let text = await ShareSend.sharedText(in: items)
