@@ -125,6 +125,9 @@ struct LogSheetChrome<Content: View, Footer: View>: View {
             // No footer, no inset: an empty one painted an opaque 32pt block over the list.
             if Footer.self != EmptyView.self {
                 VStack(spacing: 4) { footer }
+                    // Full width, so content scrolling under a narrow footer (a text door above the
+                    // keyboard) meets one clean bar and fade, not a label-sized box.
+                    .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .padding(.bottom, 16)
