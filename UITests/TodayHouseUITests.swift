@@ -143,10 +143,10 @@ final class TodayHouseUITests: XCTestCase {
         XCTAssertTrue(notes.waitForExistence(timeout: 8))
         notes.tap()
         notes.typeText("Fixed the porch steps for 2 hours")
+        Thread.sleep(forTimeInterval: 1.5)   // the 600 ms pause, then the read
+        resolveLogGaps()   // Next, then more than one rental: the card asks, pick the first
         let logTime = app.buttons["log.save"]
         XCTAssertTrue(logTime.waitForExistence(timeout: 5))
-        Thread.sleep(forTimeInterval: 1.5)   // the 600 ms pause, then the read
-        resolveLogGaps()   // more than one rental: the button asks, pick the first
         logTime.tap()
         XCTAssertTrue(app.descendants(matching: .any)["shell.toast"].waitForExistence(timeout: 6))
 
@@ -218,14 +218,22 @@ final class TodayHouseUITests: XCTestCase {
     }
 
     /// The Log button names what is missing and opens that editor; fill each gap with the first choice until it says "Log ...".
+    /// Beam (Log time v2): Next grows the note into the card; then the Log button names each gap
+    /// (the rental question, the kind of work, how long) until it reads "Log …".
     private func resolveLogGaps() {
+        let next = app.buttons["log.next"]
+        if next.exists { next.tap() }
         let save = app.buttons["log.save"]
+        _ = save.waitForExistence(timeout: 4)
         for _ in 0..<4 {
             if save.label.hasPrefix("Log ") { return }
-            save.tap()
             let rental = app.buttons["log.pick.property.0"]
-            let kind = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'log.pick.category.'")).firstMatch
-            if rental.waitForExistence(timeout: 2) { rental.tap() } else if kind.waitForExistence(timeout: 2) { kind.tap() } else { return }
+            if rental.exists { rental.tap(); continue }
+            save.tap()
+            let kind = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'picker.category.' OR identifier BEGINSWITH 'log.pick.category.'")).firstMatch
+            let hour = app.buttons["log.chip.1h"]
+            if rental.waitForExistence(timeout: 2) { rental.tap() } else if kind.waitForExistence(timeout: 2) { kind.tap() }
+            else if hour.exists { hour.tap() } else { return }
         }
     }
 }
