@@ -81,3 +81,34 @@ python3 sheets5.py compare --before <pass-3 stills> --after $OUT/renders/stills 
 python3 measure3.py --probes <probes.json> --light ... --dark ...;  python3 measure_night.py $OUT/renders/stills/*_dark.png
 ```
 Clips and install are the same as pass 3 (`ffmpeg ... hevc_videotoolbox`, `install_craft3.py`).
+
+## Log time small win: one timber piece (2026-12-12)
+
+Brian decided on 2026-12-12 that the Log time "small win" builds ONE timber piece into the house. The piece is an added
+layer over the shipped `craft_<stage>-unlit` stills; the stills themselves do not change.
+
+- `timber_piece.py` runs on top of `craft5.py` (the shipped sculpt pass: same build, pinned camera, rig and palette). Per
+  stage it picks the next thing the build would add on a camera-facing wall and copies that one box from the house's own
+  object (same material, UVs, bevel, light links): started and frame70 a stud of an upcoming framing bay, framing the
+  camera-side rafter on the front gable wall (`rafter_m01`), half the longest camera-facing board of the next siding row,
+  complete one existing left-wall siding board that re-settles into its own slot. It renders the base still, the still
+  with the piece, the piece lifted 0.9, 0.4 and 0.12 m (the drop frames), and holdout coverage masks.
+- `timber_piece_post.py` applies the shipped edge post (`craft_post.py`, `craft3_post.py`), checks each base render
+  against the lossless master (`repro_check.py`; the masters are the PNGs in commit 348ea141, before the HEIC
+  conversion), writes two layers per stage and exposure, measures registration and the drop, and draws the contact sheet.
+  - `craft_piece_<stage>`: the piece (rgb from the full render, alpha = its holdout-cut coverage).
+  - `craft_piece_<stage>-shadow`: what the piece changes around itself (contact shadow, bounce), never the piece.
+  Both are full 1206² canvases in the still's own frame (3x, light = dusk, dark = night), so they register by
+  construction. PNG, not HEIC, so the alpha edges stay exact.
+
+```
+cd design/blueprint-house/scripts; OUT=~/AgentScratch/landlordhours/<date>/timber-piece
+uv venv --python 3.11 $OUT/.venv && uv pip install --python $OUT/.venv/bin/python bpy==5.0.1 pillow
+export LH_CC0_DIR=$OUT/cc0   # then fetch_ph.py: tex rough_wood, plywood, worn_rock_natural_01, red_brick_03, leafy_grass,
+                             # brown_mud_rocks_01, excavated_soil_wall (1k); hdri kloofendal_48d_partly_cloudy_puresky (2k)
+mkdir -p $OUT/ref && for n in started frame70 framing half complete; do for v in light dark; do git show 348ea141:Assets.xcassets/Craft/craft_$n-unlit.imageset/craft_$n-unlit_$v.png > $OUT/ref/craft_$n-unlit_$v.png; done; done
+$OUT/.venv/bin/python timber_piece.py --out $OUT/renders                     # ~70 renders, ~25 s each on the Mini (Metal)
+$OUT/.venv/bin/python timber_piece_post.py --renders $OUT/renders --ref $OUT/ref --catalog ../../../Assets.xcassets/Craft --qa $OUT
+```
+The first render in a fresh venv spends about 3.5 minutes compiling the Metal kernels. `timber_piece_post.py` exits 1 if
+any base render drifts from the shipped master (any alpha shift, or a mean difference over 0.05 levels).
