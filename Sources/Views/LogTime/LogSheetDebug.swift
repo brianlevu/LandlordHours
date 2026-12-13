@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 // MARK: - DEBUG states for Log time captures and UI tests (compiled out of Release)
 //
@@ -60,6 +60,16 @@ enum LogSheetDebug {
     static var holdsMoment: Bool {
         #if DEBUG
         ProcessInfo.processInfo.arguments.contains("-LHHoldMoment")
+        #else
+        false
+        #endif
+    }
+
+    /// `-LHCutWholeHouse`: the complete-stage cut over the whole card house, glow included (the
+    /// INTEGRATION §7 sketch), kept only to capture what it does to the dark backlight.
+    static var cutsWholeHouse: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-LHCutWholeHouse")
         #else
         false
         #endif
@@ -380,6 +390,40 @@ extension LogTimeSheet {
             noteFocused = false
             try? await Task.sleep(for: .seconds(4.2))
             if taps { primaryTapped() }
+        }
+    }
+}
+#endif
+
+#if DEBUG
+/// `-LHCutWholeHouse` only: the cut in one compositing group with the whole readback (glow included).
+struct LogWholeHouseCut: ViewModifier {
+    let active: Bool
+    let landed: Bool
+    let width: CGFloat
+
+    func body(content: Content) -> some View {
+        if active {
+            content
+                .overlay {
+                    Color.clear
+                        .aspectRatio(1 / RentalTileHouse.heightRatio, contentMode: .fit)
+                        .overlay {
+                            GeometryReader { geo in
+                                let (side, center) = RentalTileHouse.placement(in: geo.size)
+                                Image(RentalTilePiece.completeCut).resizable().scaledToFit()
+                                    .frame(width: side, height: side)
+                                    .position(center)
+                            }
+                        }
+                        .frame(width: width)
+                        .blendMode(.destinationOut)
+                        .opacity(landed ? 0 : 1)
+                        .animation(.easeOut(duration: 0.15).delay(0.15), value: landed)
+                }
+                .compositingGroup()
+        } else {
+            content
         }
     }
 }

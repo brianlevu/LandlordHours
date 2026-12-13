@@ -423,6 +423,12 @@ extension LogTimeSheet {
             Color.clear.frame(width: houseWidth, height: houseWidth * RentalTileHouse.heightRatio)
         } else {
             LHHouseReadback(before: progress.stageBefore, after: progress.stageAfter, celebrating: false, width: houseWidth)
+                // The complete stage's roof is cut from the still while the porch roof is in the air.
+                .environment(\.houseCut, playing == .smallWin && !reduceMotion && !LogSheetDebug.cutsWholeHouse ? (winCounted ? 0 : 1) : nil)
+                #if DEBUG
+                .modifier(LogWholeHouseCut(active: LogSheetDebug.cutsWholeHouse && playing == .smallWin && progress.stageBefore == .complete,
+                                           landed: winCounted, width: houseWidth))
+                #endif
                 .modifier(LogMatched(id: "house", namespace: beamSpace, enabled: !reduceMotion))
                 .overlay {
                     // The small win: one piece of this house slides into its place (§1.30).

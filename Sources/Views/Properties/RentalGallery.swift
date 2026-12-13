@@ -17,6 +17,7 @@ struct RentalTileHouse: View {
 
     @Environment(\.colorScheme) private var colorScheme
     private var dark: Bool { colorScheme == .dark }
+    @Environment(\.houseCut) private var houseCut
 
     /// Measured on the five stills (alpha > 8): art spans x 0.085–0.949 and y 0.05–0.939 of the
     /// square, centred at x 0.5165, ground at y 0.939.
@@ -34,6 +35,34 @@ struct RentalTileHouse: View {
                     let (side, center) = Self.placement(in: geo.size)
                     ZStack {
                         backlight(side: side, strength: Self.backlightStrength(stage)).position(center)
+                        if stage == .complete, let houseCut {
+                            // The small win's porch roof is in the air: its place on the still is cut
+                            // out (INTEGRATION round 2 §7). The cut sits in the still's own group, so it
+                            // erases the still and never the backlight behind it.
+                            ZStack {
+                                still(side: side, center: center)
+                                Image(RentalTilePiece.completeCut)
+                                    .resizable()
+                                    .interpolation(.high)
+                                    .scaledToFit()
+                                    .frame(width: side, height: side)
+                                    .position(center)
+                                    .blendMode(.destinationOut)
+                                    .opacity(houseCut)
+                                    .animation(.easeOut(duration: 0.15).delay(0.15), value: houseCut)
+                            }
+                            .compositingGroup()
+                        } else {
+                            still(side: side, center: center)
+                        }
+                    }
+                }
+            }
+            .accessibilityHidden(true)
+    }
+
+    /// The still with its night exposure.
+    @ViewBuilder private func still(side: CGFloat, center: CGPoint) -> some View {
                         Image(stage.assetName(lit: lit))
                             .resizable()
                             .interpolation(.high)
@@ -53,10 +82,17 @@ struct RentalTileHouse: View {
                                 .blendMode(.plusLighter)
                                 .position(center)
                         }
-                    }
-                }
-            }
-            .accessibilityHidden(true)
+    }
+}
+
+private struct HouseCutKey: EnvironmentKey { static let defaultValue: Double? = nil }
+
+extension EnvironmentValues {
+    /// The complete stage's roof cut on `RentalTileHouse`: nil draws no cut; 0...1 is the cut's opacity
+    /// while the small win's porch roof is in the air (`LogRecordCard`).
+    var houseCut: Double? {
+        get { self[HouseCutKey.self] }
+        set { self[HouseCutKey.self] = newValue }
     }
 }
 
@@ -237,16 +273,22 @@ struct RentalTilePiece: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var dark: Bool { colorScheme == .dark }
 
-    /// The start offset as a fraction of the still's side (INTEGRATION.md §4, 0.9 m out).
+    /// The start offset as a fraction of the still's side (INTEGRATION.md round 2 §4): each piece
+    /// drops from above, about 12pt at the 132pt card; framing keeps its 9pt rafter.
     static func startOffset(_ stage: CraftStage) -> CGVector {
         switch stage {
-        case .started: return CGVector(dx: 0.0358, dy: 0.0162)
-        case .frame70: return CGVector(dx: -0.0543, dy: 0.0108)
+        case .started: return CGVector(dx: 0.0005, dy: -0.0872)
+        case .frame70: return CGVector(dx: -0.0039, dy: -0.0870)
         case .framing: return CGVector(dx: -0.0010, dy: -0.0646)
-        case .half: return CGVector(dx: 0.0345, dy: 0.0166)
-        case .complete: return CGVector(dx: -0.0513, dy: 0.0111)
+        case .half: return CGVector(dx: -0.0004, dy: -0.0873)
+        case .complete: return CGVector(dx: 0.0029, dy: -0.0871)
         }
     }
+
+    /// The complete stage's extra layers (§7): the still's roof, cut out while the porch roof is in
+    /// the air, and the house without that roof painted over the cut.
+    static let completeCut = "craft_piece_complete-cut"
+    static let completeGap = "craft_piece_complete-gap"
 
     static func assetName(_ stage: CraftStage, shadow: Bool) -> String {
         "craft_piece_" + stage.rawValue.dropFirst("craft_".count) + (shadow ? "-shadow" : "")
@@ -260,6 +302,12 @@ struct RentalTilePiece: View {
                     let (side, center) = RentalTileHouse.placement(in: geo.size)
                     let start = Self.startOffset(stage)
                     ZStack {
+                        if stage == .complete && !reduceMotion {
+                            // The house without its porch roof, over the cut still, until the roof lands (§7).
+                            layer(Self.completeGap, side: side)
+                                .opacity(landed ? 0 : 1)
+                                .animation(.easeOut(duration: 0.15).delay(0.15), value: landed)
+                        }
                         layer(Self.assetName(stage, shadow: true), side: side)
                             .opacity(landed ? 1 : 0)
                             .animation(reduceMotion ? AppAnimation.reduced : .easeOut(duration: 0.15).delay(0.15), value: landed)
