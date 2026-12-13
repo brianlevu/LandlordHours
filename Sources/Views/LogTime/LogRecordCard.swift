@@ -37,6 +37,12 @@ extension LogTimeSheet {
 
     var hoursNeeded: Bool { form.hours <= 0 }
 
+    /// The card's one tertiary ("Receipt or photo").
+    var receiptShown: Bool { !manual || !form.trimmedNote.isEmpty }
+    /// §1.20: below AX the tertiary is pinned above the primary, so it never scrolls under the
+    /// footer's fade (gate r3: at XXL and XXXL it faded to 2.6:1). At AX it scrolls with the card.
+    var receiptPinned: Bool { receiptShown && !isAX }
+
     var selectedProperty: RentalProperty? { properties.first { $0.id == form.propertyId } }
 
     // MARK: Content
@@ -47,7 +53,7 @@ extension LogTimeSheet {
                 recordCard
                     .modifier(LogMatched(id: "surface", namespace: beamSpace, enabled: !reduceMotion))
                     .transition(reduceMotion ? .opacity : .identity)
-                if !manual || !form.trimmedNote.isEmpty { receiptRow }
+                if receiptShown && !receiptPinned { receiptRow }
             }
         } else {
             entryScreen

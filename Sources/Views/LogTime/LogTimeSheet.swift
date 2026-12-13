@@ -525,6 +525,12 @@ struct LogTimeSheet: View {
                     .padding(.bottom, 4)
                     .accessibilityIdentifier("log.saveError")
             }
+            if cardShown && receiptPinned {
+                receiptRow
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .opacity(playing == nil ? 1 : 0)
+                    .allowsHitTesting(playing == nil)
+            }
             if cardShown {
                 Group {
                     // While something is missing the button is quiet and names the gap (Beam frames);
