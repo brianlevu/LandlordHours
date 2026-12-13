@@ -238,9 +238,21 @@ final class LogTimeUITests: XCTestCase {
         // Only the primary is pinned (standard §S7): the timer link scrolls with the body, so drop the
         // note's keyboard and bring the link on screen before tapping it.
         if app.buttons["log.done"].exists { app.buttons["log.done"].tap() }
+        // With the keyboard up the pinned footer bar (and its 24pt fade) sits over the body's foot,
+        // so scroll the link clear of it, as a person would, before tapping.
+        let door = app.buttons["log.enterDetails"]
+        func clear() -> Bool { toTimer.isHittable && (!door.exists || toTimer.frame.maxY <= door.frame.minY - 8 - 24) }
+        let tip = app.buttons["Continue"]   // the keyboard's one-time slide-to-type card
+        if tip.waitForExistence(timeout: 2) { tip.tap(); Thread.sleep(forTimeInterval: 0.6) }
         var swipes = 0
-        while !toTimer.isHittable && swipes < 3 { app.swipeUp(); swipes += 1 }
-        XCTAssertTrue(toTimer.isHittable, "the timer link is reachable in the body")
+        let header = app.staticTexts["Log again"]
+        while !clear() && swipes < 4 {
+            // Drag the body from the "Log again" header, not the note (whose text view would scroll).
+            let from = header.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -160)))
+            swipes += 1
+        }
+        XCTAssertTrue(clear(), "the timer link is reachable in the body")
         toTimer.tap()
         let start = app.buttons["timer.start"]
         XCTAssertTrue(start.waitForExistence(timeout: 4))
