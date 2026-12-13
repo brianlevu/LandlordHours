@@ -35,6 +35,7 @@ struct LHSegmented<Value: Hashable>: View {
     @Namespace private var thumb
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
 
     static var height: CGFloat { 36 }
@@ -59,6 +60,54 @@ struct LHSegmented<Value: Hashable>: View {
     }
 
     var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            stacked
+        } else {
+            pill
+        }
+    }
+
+    /// At accessibility sizes the capsule cannot hold the labels whole (they truncated to "Au…"), so the
+    /// choice becomes option rows in one grouped container, each at least 44pt tall, with a trailing
+    /// checkmark on the selected row (§1.24's option rows). Same selection, same traits, same labels.
+    private var stacked: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
+                let selected = option.value == selection
+                Button {
+                    guard !selected else { return }
+                    withAnimation(reduceMotion ? AppAnimation.quick : AppAnimation.standard) { selection = option.value }
+                } label: {
+                    HStack(spacing: 12) {
+                        Text(option.label)
+                            .font(.body)
+                            .foregroundStyle(colors.textPrimary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if selected {
+                            Image(systemName: "checkmark")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(colors.action)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: LHMetrics.minTap)
+                    .background(selected ? colors.primarySurface : Color.clear)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                if index < options.count - 1 { LHDivider(leadingInset: 16) }
+            }
+        }
+        .background(colors.backgroundTertiary, in: RoundedRectangle(cornerRadius: LHMetrics.innerRadius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: LHMetrics.innerRadius, style: .continuous))
+        .sensoryFeedback(.selection, trigger: selection)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(accessibilityLabel ?? "")
+    }
+
+    private var pill: some View {
         HStack(spacing: 0) {
             ForEach(options) { option in
                 let selected = option.value == selection

@@ -829,7 +829,6 @@ struct TaxProfileView: View {
     @ObservedObject private var goalManager = GoalManager.shared
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var typeSize
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
 
     @State private var showWorkHoursInput = false
@@ -1048,38 +1047,11 @@ struct TaxProfileView: View {
     private var addPropertySheet: some View {
         LHSheet(HS.t("filing.add.title", "Add a rental"), onClose: { showAddProperty = false }) {
             VStack(alignment: .leading, spacing: 16) {
-                if typeSize.isAccessibilitySize {
-                    // Two long labels do not fit one capsule track at AX sizes: stack them.
-                    VStack(spacing: 8) {
-                        ForEach([PropertyType.ltr, PropertyType.str], id: \.self) { kind in
-                            Button { newPropertyType = kind } label: {
-                                HStack {
-                                    Text(kind.fullName)
-                                        .font(.body)
-                                        .foregroundStyle(colors.textPrimary)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                    if newPropertyType == kind {
-                                        Image(systemName: "checkmark").foregroundStyle(colors.action)
-                                    }
-                                }
-                                .padding(LHRow.insets)
-                                .frame(minHeight: LHMetrics.minTap)
-                                .background(newPropertyType == kind ? colors.primarySurface : colors.backgroundTertiary,
-                                            in: RoundedRectangle(cornerRadius: LHMetrics.innerRadius, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(newPropertyType == kind ? .isSelected : [])
-                        }
-                    }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel(HS.t("filing.add.type", "Type"))
-                } else {
-                    LHSegmented(
-                        [.init(PropertyType.ltr, PropertyType.ltr.fullName), .init(PropertyType.str, PropertyType.str.fullName)],
-                        selection: $newPropertyType,
-                        accessibilityLabel: HS.t("filing.add.type", "Type")
-                    )
-                }
+                LHSegmented(
+                    [.init(PropertyType.ltr, PropertyType.ltr.fullName), .init(PropertyType.str, PropertyType.str.fullName)],
+                    selection: $newPropertyType,
+                    accessibilityLabel: HS.t("filing.add.type", "Type")
+                )
                 LHField(HS.t("filing.add.name", "Rental name"), text: $newPropertyName)
                 LHField(HS.t("filing.add.address", "Address"), text: $newPropertyAddress)
             }
