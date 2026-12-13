@@ -176,6 +176,24 @@ final class HouseRevealUITests: XCTestCase {
         attach("no-replay-after-late-skip")
     }
 
+    /// Reduce Motion (run with the simulator's Reduce Motion on, `TEST_RUNNER_LH_RM=1`): the sheet
+    /// plays no moment and marks nothing, so Today plays the change once (D6).
+    func testReduceMotionPlaysNoMomentInTheSheetAndTodayPlaysIt() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["LH_RM"] == "1", "needs Reduce Motion on")
+        launch()
+        settledOnToday()
+        let notes = logTwoHours()
+        let moment = app.descendants(matching: .any)["log.houseMoment"]
+        XCTAssertFalse(moment.waitForExistence(timeout: 1.5), "no house moment in the sheet under Reduce Motion")
+        attach("rm-sheet-after-log")
+        XCTAssertTrue(app.descendants(matching: .any)["shell.toast"].waitForExistence(timeout: 4), "the toast shows")
+        XCTAssertTrue(waitForProbe("logSheetDismissed,reveal:timberDrop:45->47"), "Today plays it: \(probeLabel())")
+        XCTAssertFalse(notes.exists)
+        attach("rm-today-after-log")
+        pause(4)
+        XCTAssertEqual(probeLabel(), "logSheetDismissed,reveal:timberDrop:45->47", "Once")
+    }
+
     // MARK: Records
 
     /// An edit in Records plays nothing there; Today plays it once on return, and never again.

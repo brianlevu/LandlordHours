@@ -469,6 +469,16 @@ final class LogTimeUITests: XCTestCase {
             XCTAssertTrue(element(shot.waitFor).waitForExistence(timeout: 15), "\(shot.name): \(shot.waitFor)")
             Thread.sleep(forTimeInterval: shot.settle)
             capture("\(shot.name)-\(scheme)\(size.map { "-\($0)" } ?? "")")
+            // At AX Today's timer card sits below the fold, so the plain frame matches its neighbour;
+            // scroll the card on screen for a frame that shows it (gate r3).
+            if size == "ax3", shot.name == "today-timer-running" || shot.name == "today-timer-draft" {
+                let card = element(shot.waitFor)
+                var swipes = 0
+                while !card.isHittable && swipes < 6 { app.swipeUp(); swipes += 1 }
+                Thread.sleep(forTimeInterval: 0.8)
+                XCTAssertTrue(card.isHittable, "\(shot.name): the card is on screen after scrolling")
+                capture("\(shot.name)-\(scheme)-ax3-scrolled")
+            }
         }
     }
 
@@ -563,7 +573,33 @@ final class LogTimeUITests: XCTestCase {
         return breaks
     }
 
-
+    /// Tap-to-skip at runtime: a tap on the small win closes the sheet well before the win's 1.0 s.
+    /// Frames: the card just before the tap and Today just after, plus the elapsed time.
+    func testCaptureATapShortensTheSmallWin() {
+        continueAfterFailure = true
+        for scheme in ["light", "dark"] {
+            app.terminate()
+            launch(seed: "four", scheme: scheme, extra: ["-LHOpenLog", "bWin"])
+            let save = app.buttons["log.save"]
+            XCTAssertTrue(save.waitForExistence(timeout: 15))
+            Thread.sleep(forTimeInterval: 1.4)
+            let start = Date()
+            save.tap()
+            let win = element("log.smallWin")
+            XCTAssertTrue(win.waitForExistence(timeout: 2), "the small win plays")
+            capture("skip-win-\(scheme)-a-playing")
+            win.tap()
+            XCTAssertTrue(element("shell.toast").waitForExistence(timeout: 3), "the toast shows")
+            let gone = NSPredicate(format: "exists == false")
+            expectation(for: gone, evaluatedWith: element("log.card"))
+            waitForExpectations(timeout: 3)
+            let elapsed = Date().timeIntervalSince(start)
+            capture("skip-win-\(scheme)-b-closed")
+            let note = XCTAttachment(string: String(format: "tap Log → sheet gone: %.2f s (win runs 1.0 s untapped)", elapsed))
+            note.name = "skip-win-\(scheme)-elapsed"; note.lifetime = .keepAlways; add(note)
+            print("SKIPWIN \(scheme) elapsed=\(elapsed)")
+        }
+    }
     /// The entry state as it opens for real: the note takes focus and the keyboard fills the band
     /// above "Enter details yourself" (the density exemption's proof).
     func testCaptureBeamEntryKeyboard() {
