@@ -434,7 +434,8 @@ private struct InboxBottomFadeMask: ViewModifier {
     var enabled = true
     /// The list's bottom safe area: the tab bar plus the pinned slot (the slot is an inset on the list).
     @State private var bottomInset: CGFloat = 0
-    private let fadeHeight: CGFloat = 56
+    /// The standard 24pt fade (§1.20; r2 measured 51.7pt at 56).
+    private let fadeHeight: CGFloat = 24
 
     func body(content: Content) -> some View {
         content

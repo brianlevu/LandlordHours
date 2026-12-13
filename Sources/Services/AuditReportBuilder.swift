@@ -302,7 +302,11 @@ enum AuditReportBuilder {
 
         // Counts per source label, in a stable order.
         let sourceCounts = Dictionary(grouping: rows, by: \.sourceLabel).mapValues(\.count)
-        let sourceTotals = AuditReportFormat.sourceLabelOrder.compactMap { label in
+        // A label missing from the order (a source added later) is listed after the known ones, by
+        // name, so the table's counts always add up to the year's entries.
+        let known = Set(AuditReportFormat.sourceLabelOrder)
+        let order = AuditReportFormat.sourceLabelOrder + sourceCounts.keys.filter { !known.contains($0) }.sorted()
+        let sourceTotals = order.compactMap { label in
             sourceCounts[label].map { AuditReport.SourceTotal(label: label, entryCount: $0) }
         }
 
@@ -463,7 +467,7 @@ enum AuditReportFormat {
     /// Labels in report order. Sources added after 2.0 ship use their own display name.
     static let sourceLabelOrder: [String] = [
         "Manual", "Timer", "Voice", "Calendar import", calendarSuggestionLabel,
-        "Receipt", "Location", "Shortcut", "Gmail", "Other",
+        "Receipt", "Location", "Shortcut", "Gmail", "Siri", "Shared", "Other",
     ]
 
     static func sourceLabel(source: EntrySource, confirmedAt: Date?) -> String {

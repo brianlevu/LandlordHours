@@ -441,6 +441,18 @@
         }
       }
     },
+    "confirm.from": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From %@ · %@"
+          }
+        }
+      },
+      "comment": "Confirm sheet source line, e.g. From Siri · Oct 16, 3:00 PM"
+    },
     "confirm.hours.a11y": {
       "extractionState": "manual",
       "localizations": {
@@ -458,7 +470,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "How long were you working?"
+            "value": "Hours"
           }
         }
       }
@@ -540,6 +552,18 @@
         }
       }
     },
+    "confirm.missing.andPerson": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@"
+          }
+        }
+      },
+      "comment": "Two sentences: what to add, then the spouse-hours line"
+    },
     "confirm.mute": {
       "extractionState": "manual",
       "localizations": {
@@ -580,28 +604,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Events named “%@”"
-          }
-        }
-      }
-    },
-    "confirm.needsHours.body": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "We can’t tell the hours from this, so add them below."
-          }
-        }
-      }
-    },
-    "confirm.needsHours.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "How long did it take?"
           }
         }
       }
@@ -678,7 +680,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "the hours"
+            "value": "how long you worked"
+          }
+        }
+      },
+      "comment": "Fills 'Add %@ to log this.': Add how long you worked to log this."
+    },
+    "confirm.part.person": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spouse hours are off. Pick Me, or turn them on in Settings."
           }
         }
       }
@@ -723,6 +737,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your calendar had this from %@ to %@. Change it if the work ran long or short."
+          }
+        }
+      }
+    },
+    "confirm.sharedFrom": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared from another app · %@"
           }
         }
       }
@@ -1017,6 +1042,28 @@
         }
       }
     },
+    "inbox.kind.shared": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared"
+          }
+        }
+      }
+    },
+    "inbox.kind.siri": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri"
+          }
+        }
+      }
+    },
     "inbox.menu.confirm": {
       "extractionState": "manual",
       "localizations": {
@@ -1057,6 +1104,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not saved. Add the hours for this one."
+          }
+        }
+      }
+    },
+    "inbox.problem.needsPerson": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not saved. Spouse hours are off, so pick who did the work."
           }
         }
       }
@@ -1105,6 +1163,18 @@
         }
       }
     },
+    "inbox.row.from": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From %@"
+          }
+        }
+      },
+      "comment": "Where an item the user sent came from, e.g. From Siri"
+    },
     "inbox.row.hint": {
       "extractionState": "manual",
       "localizations": {
@@ -1115,6 +1185,18 @@
           }
         }
       }
+    },
+    "inbox.row.meta": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@"
+          }
+        }
+      },
+      "comment": "Row meta: where an item came from, then the time it was sent, e.g. From Siri · 3:00. Keep the no-break space after the dot so the time never wraps away from it."
     },
     "inbox.row.notWork": {
       "extractionState": "manual",
@@ -1322,6 +1404,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Undo"
+          }
+        }
+      }
+    },
+    "intent.logWork.added": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It’s waiting in your Inbox. It counts after you confirm it."
+          }
+        }
+      }
+    },
+    "intent.logWork.duplicate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That’s already in your Inbox."
+          }
+        }
+      }
+    },
+    "intent.logWork.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was sent. Say what you did, then try again."
+          }
+        }
+      }
+    },
+    "intent.logWork.noProfile": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Dormer once, then try again."
           }
         }
       }

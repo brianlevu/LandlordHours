@@ -52,6 +52,27 @@ final class NoteDurationTests: XCTestCase {
 final class NoteDateTests: XCTestCase {
     private func resolve(_ text: String) -> Date? { NoteDateResolver.resolve(text, now: tuesday, calendar: testCalendar) }
 
+    /// A month and day with no year (r3 rule): later this year within six months is a day still to
+    /// come (nil, the item lands on its received day); more than six months ahead is last year's.
+    func testMonthDayAheadIsNeverLastYearWithinSixMonths() {
+        func at(_ y: Int, _ m: Int, _ d: Int) -> Date { testCalendar.date(from: DateComponents(year: y, month: m, day: d, hour: 15))! }
+        func ymd(_ y: Int, _ m: Int, _ d: Int) -> Date { testCalendar.date(from: DateComponents(year: y, month: m, day: d))! }
+        let dec12 = at(2026, 12, 12)
+        XCTAssertNil(NoteDateResolver.resolve("fixed the sink Dec 20", now: dec12, calendar: testCalendar))
+        XCTAssertNil(NoteDateResolver.resolve("inspection 12/25", now: dec12, calendar: testCalendar))
+        XCTAssertNil(NoteDateResolver.resolve("walk-through next week on the 20th", now: dec12, calendar: testCalendar))
+        XCTAssertEqual(NoteDateResolver.resolve("met the plumber Dec 3", now: dec12, calendar: testCalendar), ymd(2026, 12, 3))
+        XCTAssertEqual(NoteDateResolver.resolve("met the plumber Dec 12", now: dec12, calendar: testCalendar), ymd(2026, 12, 12))
+        let jan5 = at(2027, 1, 5)
+        XCTAssertEqual(NoteDateResolver.resolve("painted the fence Dec 28", now: jan5, calendar: testCalendar), ymd(2026, 12, 28))
+        XCTAssertEqual(NoteDateResolver.resolve("painted the fence 12/28", now: jan5, calendar: testCalendar), ymd(2026, 12, 28))
+        // Exactly the six-month edge and inside it: still to come.
+        XCTAssertNil(NoteDateResolver.resolve("tour Jul 5", now: jan5, calendar: testCalendar))
+        XCTAssertNil(NoteDateResolver.resolve("tour Feb 1", now: jan5, calendar: testCalendar))
+        // Just past six months: last year's.
+        XCTAssertEqual(NoteDateResolver.resolve("tour Jul 6", now: jan5, calendar: testCalendar), ymd(2026, 7, 6))
+    }
+
     func testRelativeDates() {
         XCTAssertEqual(resolve("yesterday"), day(19))
         XCTAssertEqual(resolve("last night"), day(19))
@@ -69,12 +90,27 @@ final class NoteDateTests: XCTestCase {
     }
 
     func testNeverInTheFutureAndNothingWhenVague() {
-        // Dec 1 hasn't happened this year: last year's.
-        XCTAssertEqual(resolve("Dec 1"), testCalendar.date(from: DateComponents(year: 2025, month: 12, day: 1)))
+        // Dec 1 is six weeks ahead: a day still to come, not last year's (r3 date rule).
+        XCTAssertNil(resolve("Dec 1"))
+
         XCTAssertNil(resolve("last week"))
         XCTAssertNil(resolve("the other day"))
         XCTAssertNil(resolve("sat with the tenant"), "\"sat\" is a verb, not Saturday")
         XCTAssertNil(resolve("fixed the sink"))
+    }
+
+    /// A day ahead blocks only its own phrase: a past day elsewhere in the note still resolves.
+    func testDayAheadBlocksOnlyItsOwnPhrase() {
+        XCTAssertEqual(resolve("fixed the gutter yesterday, the tenant moves in next week"), day(19))
+        XCTAssertEqual(resolve("2 hours Monday, inspection next Friday"), day(19))
+        XCTAssertEqual(resolve("showing tomorrow, did the books this morning"), day(20))
+        XCTAssertEqual(resolve("Oct 3 inspection, follow up this coming Friday"), day(3))
+        for text in ["next Tuesday", "next tuesday clean the gutters", "tomorrow", "tmrw at 9", "next week",
+                     "this coming friday", "upcoming saturday", "coming weekend"] {
+            XCTAssertNil(resolve(text), text)
+        }
+        XCTAssertTrue(NoteDateResolver.pointsAhead(" inspection next friday "))
+        XCTAssertFalse(NoteDateResolver.pointsAhead(" fixed it last friday "))
     }
 }
 
@@ -141,6 +177,23 @@ final class NoteMergeHardRuleTests: XCTestCase {
     private func merge(_ text: String, spouse: Bool = false, _ draft: NoteModelDraft) -> NoteReading {
         let req = request(text, spouse: spouse)
         return NoteReadMerge.merge(rules: NoteRules.read(req), draft: draft, prompt: NoteModelPrompt(req), tier: .onDevice)
+    }
+
+    /// The rules read the whole note as a day still to come; the model's narrower phrase can't
+    /// turn it into a past day.
+    func testModelDatePhraseCannotOverrideAFutureNote() {
+        let dec12 = testCalendar.date(from: DateComponents(year: 2026, month: 12, day: 12, hour: 15))!
+        func read(_ text: String, phrase: String) -> NoteReading {
+            let req = NoteReadRequest(text: text, properties: [pine, oak, maple], spouseTracking: false, now: dec12, calendar: testCalendar)
+            var draft = NoteModelDraft(propertyOption: nil, hours: 1)
+            draft.datePhrase = phrase
+            return NoteReadMerge.merge(rules: NoteRules.read(req), draft: draft, prompt: NoteModelPrompt(req), tier: .onDevice)
+        }
+        XCTAssertNil(read("walk-through at Oak next week on the 20th, 1 hour", phrase: "on the 20th").date)
+        XCTAssertNil(read("tour at Oak Dec 20, 1 hour", phrase: "Dec 20").date)
+        // A past day the model names is still used when the note isn't about a day ahead.
+        XCTAssertEqual(read("fixed the gate at Oak yesterday, 1 hour", phrase: "yesterday").date,
+                       testCalendar.date(from: DateComponents(year: 2026, month: 12, day: 11)))
     }
 
     func testModelHoursAreDroppedWhenTheNoteSaysNone() {

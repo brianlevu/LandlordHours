@@ -93,6 +93,9 @@ struct LHScreenHeader<Accessory: View, Trailing: View>: View {
     /// A sheet about one item may lead its title row with its ornament (the confirm sheet's 56pt
     /// tool render, §H.5). Never on tabs.
     var leading: AnyView? = nil
+    /// Lines the title may take below AX (detail and sheet styles). A sheet about something the user
+    /// wrote (their own sentence) passes 3; AX sizes never cap it.
+    var titleLines: Int = 2
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var trailing: Trailing
 
@@ -106,19 +109,29 @@ struct LHScreenHeader<Accessory: View, Trailing: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
+            // At AX sizes a leading ornament (the confirm sheet's tool) and the trailing action take
+            // their own row above the title, so the title gets the full width and never breaks a word
+            // inside itself (a 56pt tile and a 44pt close left "yester-/day" at AX3).
+            if leadingAbove, let leading {
+                HStack(alignment: .center, spacing: 8) {
+                    leading
+                    Spacer(minLength: 0)
+                    if !trailingBelow { trailing }
+                }
+            }
             HStack(alignment: .center, spacing: 8) {
                 if let back {
                     LHHeaderBackButton(back: back)
                         .frame(maxHeight: ax ? nil : LHScreenAnatomy.titleRowHeight)
                         .padding(.leading, -8)
                 }
-                if let leading { leading }
+                if !leadingAbove, let leading { leading }
                 Text(title)
                     .font(style.font)
                     .foregroundStyle(colors.textPrimary)
                     // A tab title is one line that shrinks before it breaks a word; detail and sheet titles
                     // wrap to two lines instead (a sheet title that shrank moved its baseline, S2).
-                    .lineLimit(ax ? nil : 2)
+                    .lineLimit(ax ? nil : (style == .collection ? 2 : titleLines))
                     // Only a single long word shrinks (so it never breaks inside itself); a title of
                     // several words wraps instead, keeping its first baseline (S2).
                     .minimumScaleFactor(style == .collection ? 0.6 : 1)
@@ -127,7 +140,7 @@ struct LHScreenHeader<Accessory: View, Trailing: View>: View {
                     // its first baseline where a one-line title sits (S2).
                     .padding(.vertical, titleRowInset)
                     .frame(maxWidth: .infinity, minHeight: LHScreenAnatomy.titleRowHeight, alignment: .topLeading)
-                if !trailingBelow {
+                if !trailingBelow && !leadingAbove {
                     // S5: an action that grows with Dynamic Type never makes the row taller, so the
                     // title's baseline holds at every size below AX.
                     trailing
@@ -163,6 +176,8 @@ struct LHScreenHeader<Accessory: View, Trailing: View>: View {
         .padding(.bottom, 8 + baselineCompensation)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    private var leadingAbove: Bool { ax && leading != nil }
 
     /// Half the room a one-line title leaves in the 44pt row, above and below the title, so a wrapped
     /// title keeps the same distance from its last baseline to the content as a one-line title (S3).
@@ -372,11 +387,13 @@ struct LHSheetHeader<Trailing: View>: View {
     var subtitle: String? = nil
     var style: LHHeaderStyle = .sheet
     var leading: AnyView? = nil
+    var titleLines: Int = 2
     var onClose: (() -> Void)?
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        LHScreenHeader(title: title, subtitle: subtitle, style: style, leading: leading, accessory: { EmptyView() }) {
+        LHScreenHeader(title: title, subtitle: subtitle, style: style, leading: leading, titleLines: titleLines,
+                       accessory: { EmptyView() }) {
             HStack(spacing: 8) {
                 trailing
                 if let onClose {
@@ -392,8 +409,9 @@ struct LHSheetHeader<Trailing: View>: View {
 
 extension LHSheetHeader where Trailing == EmptyView {
     init(title: String, subtitle: String? = nil, style: LHHeaderStyle = .sheet, leading: AnyView? = nil,
-         onClose: (() -> Void)?) {
-        self.init(title: title, subtitle: subtitle, style: style, leading: leading, onClose: onClose, trailing: { EmptyView() })
+         titleLines: Int = 2, onClose: (() -> Void)?) {
+        self.init(title: title, subtitle: subtitle, style: style, leading: leading, titleLines: titleLines,
+                  onClose: onClose, trailing: { EmptyView() })
     }
 }
 
@@ -402,6 +420,7 @@ struct LHSheetScreenModifier: ViewModifier {
     var subtitle: String?
     var style: LHHeaderStyle
     var leading: AnyView?
+    var titleLines: Int = 2
     var onClose: (() -> Void)?
     var background: Color
 
@@ -425,7 +444,8 @@ struct LHSheetScreenModifier: ViewModifier {
             .safeAreaInset(edge: .top, spacing: 0) {
                 // Pinned and opaque below AX: scrolled rows never read through the title (§1.20). At AX
                 // the wrapped title would hold half the sheet, so it leaves with the content (§1.20 AX).
-                LHSheetHeader(title: title, subtitle: subtitle, style: style, leading: leading, onClose: onClose)
+                LHSheetHeader(title: title, subtitle: subtitle, style: style, leading: leading, titleLines: titleLines,
+                              onClose: onClose)
                     .padding(.horizontal, inset)
                     .background(background)
                     .offset(y: ax ? -max(0, scrolled) : 0)
@@ -439,9 +459,10 @@ extension View {
     /// for a task sheet (Log time, pickers) and `.detail` (SF `.title1.semibold`) for a sheet about one
     /// item (the confirm sheet, whose `leading` is its 56pt tool render).
     func lhSheetScreen(_ title: String, subtitle: String? = nil, style: LHHeaderStyle = .sheet,
-                       leading: AnyView? = nil, onClose: (() -> Void)? = nil, background: Color) -> some View {
+                       leading: AnyView? = nil, titleLines: Int = 2, onClose: (() -> Void)? = nil,
+                       background: Color) -> some View {
         modifier(LHSheetScreenModifier(title: title, subtitle: subtitle, style: style, leading: leading,
-                                       onClose: onClose, background: background))
+                                       titleLines: titleLines, onClose: onClose, background: background))
     }
 }
 

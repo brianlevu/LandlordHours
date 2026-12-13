@@ -347,7 +347,11 @@ enum NoteDateResolver {
     /// The start of the day the text points to, or nil when it doesn't say (or is vague:
     /// "last week", "the other day").
     static func resolve(_ text: String, now: Date, calendar: Calendar) -> Date? {
-        let t = " " + RulesEngine.normalize(text) + " "
+        // A day ahead ("tomorrow", "next Tuesday", "this coming Friday") is never resolved: work
+        // is logged after it happens, and a weekday match below would turn it into a past day. Only
+        // that phrase is blanked out, so a past day elsewhere in the note still counts ("fixed the
+        // gutter yesterday, the tenant moves in next week" is yesterday).
+        let t = Self.withoutDaysAhead(" " + RulesEngine.normalize(text) + " ")
         let today = calendar.startOfDay(for: now)
         func back(_ days: Int) -> Date? { calendar.date(byAdding: .day, value: -days, to: today) }
 
@@ -378,6 +382,9 @@ enum NoteDateResolver {
         }
         // "on the 14th".
         if let g = match(#" the (\d{1,2})(?:st|nd|rd|th) "#, t), let d = Int(g[1] ?? "") {
+            // "next week on the 20th": a bare day number next to a day-ahead phrase is that future
+            // day, never a past month's.
+            if pointsAhead(" " + RulesEngine.normalize(text) + " ") { return nil }
             var comps = calendar.dateComponents([.year, .month], from: today)
             comps.day = d
             if let date = calendar.date(from: comps), date <= today, calendar.component(.day, from: date) == d { return date }
@@ -399,16 +406,46 @@ enum NoteDateResolver {
         return nil
     }
 
-    private static func pastDate(month: Int, day: Int, today: Date, calendar: Calendar) -> Date? {
+    /// The phrase naming a day still to come: "tomorrow", "next Friday", "this coming week".
+    static let daysAheadPattern = #" (?:tomorrow|tmrw|(?:next|this coming|coming|upcoming) (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|week|weekend|month)s?)(?= )"#
+
+    /// The whole note names a day still to come: a day-ahead phrase ("next week", "tomorrow"), or a
+    /// month and day / "12/25" that `resolve` turned down as still ahead. A model's date phrase may not
+    /// override this (it can hand back "on the 20th" from "next week on the 20th").
+    static func marksFutureDay(_ text: String, now: Date, calendar: Calendar) -> Bool {
+        if pointsAhead(" " + RulesEngine.normalize(text) + " ") { return true }
+        guard resolve(text, now: now, calendar: calendar) == nil else { return false }
+        let lowered = text.lowercased()
+        let monthDay = #"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)(?:[a-z]*)\.?[ ]+(\d{1,2})(?:st|nd|rd|th)?\b"#
+        let numeric = #"(?<![\d/])(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?(?![\d/])"#
+        return match(monthDay, lowered) != nil || match(numeric, lowered) != nil
+    }
+
+    /// The note names a day still to come. `t` is the normalized text padded with spaces.
+    static func pointsAhead(_ t: String) -> Bool {
+        match(daysAheadPattern, t) != nil
+    }
+
+    /// `t` (normalized, padded with spaces) with every day-ahead phrase replaced by a space, so it
+    /// can't be read as a date and doesn't hide a past date elsewhere in the note.
+    static func withoutDaysAhead(_ t: String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: daysAheadPattern, options: [.caseInsensitive]) else { return t }
+        return regex.stringByReplacingMatches(in: t, range: NSRange(t.startIndex..., in: t), withTemplate: " ")
+    }
+
+    /// A month and day with no year. On or before today: this year's. Later this year: within the
+    /// next 6 months it is a day still to come, so nil (the item lands on its received day); more
+    /// than 6 months ahead it is last year's ("Dec 28" said on Jan 5).
+    static func pastDate(month: Int, day: Int, today: Date, calendar: Calendar) -> Date? {
         let year = calendar.component(.year, from: today)
-        guard (1...31).contains(day) else { return nil }
-        for y in [year, year - 1] {
-            if let date = calendar.date(from: DateComponents(year: y, month: month, day: day)),
-               calendar.component(.day, from: date) == day, date <= today {
-                return calendar.startOfDay(for: date)
-            }
-        }
-        return nil
+        guard (1...31).contains(day),
+              let thisYear = calendar.date(from: DateComponents(year: year, month: month, day: day)),
+              calendar.component(.day, from: thisYear) == day else { return nil }
+        if thisYear <= today { return calendar.startOfDay(for: thisYear) }
+        if let horizon = calendar.date(byAdding: .month, value: 6, to: today), thisYear <= horizon { return nil }
+        guard let lastYear = calendar.date(from: DateComponents(year: year - 1, month: month, day: day)),
+              calendar.component(.day, from: lastYear) == day else { return nil }
+        return calendar.startOfDay(for: lastYear)
     }
 
     private static func match(_ pattern: String, _ t: String) -> [String?]? {
@@ -674,9 +711,13 @@ enum NoteReadMerge {
             out.hours = hours
         }
 
-        // Date: resolved by code from the note's own words.
+        // Date: resolved by code from the note's own words. When the whole note names a day still to
+        // come, no model phrase can set a past one (r4: "next week on the 20th" came back as "on the
+        // 20th" and landed on last month's 20th).
         if let date = rules.date {
             out.date = date
+        } else if NoteDateResolver.marksFutureDay(request.text, now: request.now, calendar: request.calendar) {
+            out.date = nil
         } else if let phrase = draft.datePhrase?.trimmingCharacters(in: .whitespacesAndNewlines), !phrase.isEmpty,
                   request.text.range(of: phrase, options: [.caseInsensitive, .diacriticInsensitive]) != nil {
             out.date = NoteDateResolver.resolve(phrase, now: request.now, calendar: request.calendar)

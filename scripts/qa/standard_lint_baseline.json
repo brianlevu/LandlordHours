@@ -15,7 +15,7 @@
   "onappear-animation": 0,
   "radius": 10,
   "alert": 8,
-  "fixed-size": 48,
+  "fixed-size": 49,
   "craft-image": 0,
   "hero-card": 0,
   "blueprint-retired": 1,
@@ -29,7 +29,7 @@
   "tab-top-padding": 5,
   "tab-scaffold": 0
  },
- "total": 210,
+ "total": 211,
  "entries": {
   "alert|Sources/Views/DeleteAllDataView.swift|.alert(HS.t(\"delete.alert.title\", \"Delete everything?\"), isPresented: $showVoiceOverConfirm) {": 1,
   "alert|Sources/Views/DeleteAllDataView.swift|.alert(HS.t(\"delete.icloud.title\", \"iCloud is off\"), isPresented: $showICloudOffPrompt) {": 1,
@@ -117,6 +117,7 @@
   "dynamic-type-clamp|Sources/Views/Debug/SurfaceCaptureBoard.swift|if let size { content.dynamicTypeSize(size) } else { content }": 1,
   "dynamic-type-clamp|Sources/Views/Onboarding/OnboardingScene.swift|.dynamicTypeSize(.large) // drawn into the scene; the sheet carries the readable copy": 1,
   "fixed-size|Sources/App/LandlordHoursAppIntents.swift|.fixedSize(horizontal: false, vertical: true)": 3,
+  "fixed-size|Sources/ShareExtension/ShareConfirmationView.swift|.fixedSize(horizontal: false, vertical: true)": 1,
   "fixed-size|Sources/Views/Components/BlueprintList.swift|.fixedSize()": 1,
   "fixed-size|Sources/Views/Components/LHScreenScaffold.swift|.lhWrapsText()": 1,
   "fixed-size|Sources/Views/Components/LHToast.swift|.fixedSize(horizontal: false, vertical: true)": 1,

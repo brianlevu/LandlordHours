@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import UIKit
 
 // MARK: - DEBUG launch hooks for the inbox (UI tests and frame captures)
 //
@@ -55,10 +56,15 @@ enum InboxDebugSeed {
         // `limit` / `limit-waiting` (WP-P): a free user at the one-rental limit.
         let atLimit = scenario.hasPrefix("limit")
         if app.properties.isEmpty {
+            if scenario == "intake" {
+                app.addProperty(name: "Oak St", address: "220 Oak St", type: .ltr)
+            } else {
             app.addProperty(name: "Pine Cabin", address: "14 Pine Ridge Rd", type: .str)
-            if !atLimit { app.addProperty(name: "Oak Street Duplex", address: "220 Oak St", type: .ltr) }
+            }
+            if !atLimit && scenario != "intake" { app.addProperty(name: "Oak Street Duplex", address: "220 Oak St", type: .ltr) }
         }
-        TaxProfileManager.shared.spouseTracking = true
+        // `intake`: spouse hours OFF, so a Spouse item shows the "who" pick for a spouse-off item.
+        TaxProfileManager.shared.spouseTracking = scenario != "intake"
         app.activeCelebration = nil
 
         SuggestionStore.removeAll(forUserId: userId)
@@ -71,6 +77,44 @@ enum InboxDebugSeed {
             CaptureOptIn.markBackfillCompleted(userId: userId)
             let items = inboxItems(app: app, now: InboxClock.now())
             store.ingest(items, existingEntries: app.timeEntries)
+        case "intake":
+            // Capture frames for the intake lane: ordinary calendar rows next to items that came
+            // through the real intake path (the Log rental work intent's `run`, and a share).
+            CaptureOptIn.recordChoice(calendar: true, eventPrompts: false, userId: userId)
+            CaptureOptIn.markBackfillCompleted(userId: userId)
+            let wanted: Set<String> = ["cal:debug-plumber", "cal:debug-showing", "cal:debug-call-sam"]
+            store.ingest(inboxItems(app: app, now: InboxClock.now()).filter { wanted.contains($0.sourceKey) },
+                         existingEntries: app.timeEntries)
+            Task { @MainActor in
+                let now = InboxClock.now()
+                let intake = LogRentalWorkIntent.makeIntake()
+                _ = await LogRentalWorkIntent.run(text: "2 hours fixing the gutter at Oak St yesterday", intake: intake,
+                                                  id: UUID(uuidString: "0000A001-0000-4000-8000-000000000001")!, now: now)
+                _ = await LogRentalWorkIntent.run(text: "Walked the Oak St unit with the plumber", intake: intake,
+                                                  id: UUID(uuidString: "0000A001-0000-4000-8000-000000000002")!, now: now.addingTimeInterval(-600))
+                _ = await intake.submit(IntakeRequest(text: "My wife spent 3 hours painting the fence at Oak St",
+                                                      source: .shareSheet(appBundleId: nil),
+                                                      sourceKey: "share:0000a001-0000-4000-8000-000000000003",
+                                                      detectedAt: now.addingTimeInterval(-1200)))
+            }
+            // `-LHDebugShareSheet`: opens the system share sheet with plain text, so the share
+            // extension can be driven on a simulator that has no Notes app. The text differs from
+            // the seeded items, so the drained share shows as a new Inbox row.
+            if has("-LHDebugShareSheet") {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
+                          var top = scene.keyWindow?.rootViewController else { return }
+                    while let next = top.presentedViewController { top = next }
+                    // `-LHDebugShareFail`: the extension shows its failure state (DEBUG marker).
+                    let text = has("-LHDebugShareFail")
+                        ? "\(ShareSend.debugFailMarker) Met the roofer at Oak St for 1.5 hours"
+                        : "Met the roofer at Oak St for 1.5 hours"
+                    let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+                    sheet.popoverPresentationController?.sourceView = top.view
+                    top.present(sheet, animated: true)
+                }
+            }
         case "inbox-long":
             CaptureOptIn.recordChoice(calendar: true, eventPrompts: false, userId: userId)
             CaptureOptIn.markBackfillCompleted(userId: userId)

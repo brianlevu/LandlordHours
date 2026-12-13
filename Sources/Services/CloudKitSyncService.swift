@@ -865,7 +865,8 @@ final class CloudKitSyncService: ObservableObject {
         static let sourceDetail = "sourceDetail"    // String
         static let sourceKey = "sourceKey"          // String
         static let recordDescription = "recordDescription"  // String (Log time description)
-        static let all = [detectedAt, confirmedAt, sourceDetail, sourceKey, recordDescription]
+        static let sourceText = "sourceText"        // String (original text of a user-sent item)
+        static let all = [detectedAt, confirmedAt, sourceDetail, sourceKey, recordDescription, sourceText]
     }
 
     /// TimeEntry → CKRecord. The record name is the entry id; for confirmed suggestions that id
@@ -890,6 +891,7 @@ final class CloudKitSyncService: ObservableObject {
         if let sourceDetail = entry.sourceDetail { record[CaptureEntryField.sourceDetail] = sourceDetail }
         if let sourceKey = entry.sourceKey { record[CaptureEntryField.sourceKey] = sourceKey }
         if let recordDescription = entry.recordDescription { record[CaptureEntryField.recordDescription] = recordDescription }
+        if let sourceText = entry.sourceText { record[CaptureEntryField.sourceText] = sourceText }
         if let appUserId { record["appUserId"] = appUserId }
         return record
     }
@@ -921,7 +923,8 @@ final class CloudKitSyncService: ObservableObject {
             confirmedAt: record[CaptureEntryField.confirmedAt] as? Date,
             sourceDetail: record[CaptureEntryField.sourceDetail] as? String,
             sourceKey: record[CaptureEntryField.sourceKey] as? String,
-            recordDescription: record[CaptureEntryField.recordDescription] as? String
+            recordDescription: record[CaptureEntryField.recordDescription] as? String,
+            sourceText: record[CaptureEntryField.sourceText] as? String
         )
         entry.createdAt = record["createdAt"] as? Date ?? Date()
         entry.modifiedAt = record["modifiedAt"] as? Date ?? entry.createdAt

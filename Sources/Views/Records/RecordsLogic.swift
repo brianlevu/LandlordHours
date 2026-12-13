@@ -15,6 +15,8 @@ enum RecordSourceBadge: String, CaseIterable, Equatable {
     case location
     case shortcut
     case gmail
+    case intent
+    case share
     case other
 
     init(entry: TimeEntry) {
@@ -32,6 +34,8 @@ enum RecordSourceBadge: String, CaseIterable, Equatable {
         case .location: self = .location
         case .shortcut: self = .shortcut
         case .gmail: self = .gmail
+        case .intent: self = .intent
+        case .share: self = .share
         case .other: self = .other
         }
     }
@@ -47,6 +51,8 @@ enum RecordSourceBadge: String, CaseIterable, Equatable {
         case .location: return EntrySource.location.displayName
         case .shortcut: return EntrySource.shortcut.displayName
         case .gmail: return EntrySource.gmail.displayName
+        case .intent: return EntrySource.intent.displayName
+        case .share: return EntrySource.share.displayName
         case .other: return EntrySource.other.displayName
         }
     }
@@ -62,12 +68,14 @@ enum RecordSourceBadge: String, CaseIterable, Equatable {
         case .location: return "location"
         case .shortcut: return "square.stack.3d.up"
         case .gmail: return "envelope"
+        case .intent: return "mic"
+        case .share: return "square.and.arrow.down"
         case .other: return "questionmark.circle"
         }
     }
 
     /// The filter menu lists the sources that can occur, in this order.
-    static let filterOrder: [RecordSourceBadge] = [.manual, .timer, .voice, .calendarImport, .suggested, .receipt, .location, .shortcut, .gmail, .other]
+    static let filterOrder: [RecordSourceBadge] = [.manual, .timer, .voice, .calendarImport, .suggested, .receipt, .location, .shortcut, .gmail, .intent, .share, .other]
 }
 
 struct RecordsMonthSection: Identifiable, Equatable {

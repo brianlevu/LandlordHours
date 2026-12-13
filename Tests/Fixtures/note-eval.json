@@ -1121,6 +1121,46 @@
    "date": null,
    "participant": null,
    "nonCountable": false
+  },
+  {
+   "id": "n82",
+   "note": "fixed the gutter at Oak St yesterday, the tenant moves in next week",
+   "spouseTracking": false,
+   "property": "oak",
+   "categoryAnyOf": [
+    "repairs"
+   ],
+   "hours": null,
+   "date": "2026-10-19",
+   "participant": null,
+   "nonCountable": false
+  },
+  {
+   "id": "n83",
+   "note": "2 hours Monday at the duplex, inspection next Friday",
+   "spouseTracking": false,
+   "property": "oak",
+   "categoryAnyOf": [
+    "repairs",
+    "management"
+   ],
+   "hours": 2,
+   "date": "2026-10-19",
+   "participant": null,
+   "nonCountable": false
+  },
+  {
+   "id": "n84",
+   "note": "next Tuesday clean the gutters at Maple Ct",
+   "spouseTracking": false,
+   "property": "maple",
+   "categoryAnyOf": [
+    "repairs"
+   ],
+   "hours": null,
+   "date": null,
+   "participant": null,
+   "nonCountable": false
   }
  ]
 }

@@ -121,6 +121,18 @@
         }
       }
     },
+    "row.noHours": {
+      "comment": "A row's hours at accessibility sizes when they are unknown",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hours"
+          }
+        }
+      }
+    },
     "section.titleCount": {
       "comment": "Section header with a count after a middle dot, e.g. To confirm · 7",
       "extractionState": "manual",

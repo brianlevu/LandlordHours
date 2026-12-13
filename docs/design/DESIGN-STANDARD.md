@@ -308,7 +308,7 @@ Single line: inner surface radius 12, height 52, padding 16/14, `.body`. Placeho
 
 ### 1.8 Segmented control `LHSegmented`
 
-One struct replaces `BPSegmentedPicker`, `LogWhoPicker` and the picker in `SuggestionConfirmSheet:376`. Capsule track `backgroundTertiary`, height 36, 2–3 segments (more → `LHRow.Value`), labels `.subheadline.semibold`; selected thumb `backgroundSecondary` with hairline, label `textPrimary`; motion `segmentSlide`; haptic `.selection`. Min segment width 64 **[measured]**.
+One struct replaces `BPSegmentedPicker`, `LogWhoPicker` and the picker in `SuggestionConfirmSheet:376`. Capsule track `backgroundTertiary`, height 36, 2–3 segments (more → `LHRow.Value`), labels `.subheadline.semibold`; selected thumb filled `action`, label `onAction` (thumb against the track 8.5:1 light, 9.1:1 dark; non-text contrast ≥ 3:1); motion `segmentSlide`; haptic `.selection`. Min segment width 64 **[measured]**. Hit area **[measured]**: every segment is ≥ 44pt tall to touch (the 32pt label plus `LHSegmented.tapPad` above and below, `.contentShape(Rectangle())`), so the visible track stays 36.
 
 ### 1.9 Stepper `LHStepper`
 

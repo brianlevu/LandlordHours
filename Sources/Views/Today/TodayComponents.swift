@@ -199,6 +199,7 @@ struct TodayConfirmBlock: View {
             meta: Self.meta(suggestion),
             tag: Self.tag(suggestion, badges: badges, colors: colors),
             hours: hours,
+            hoursMissingInTag: hours == nil && badges.needsHours && !badges.mightAlreadyBeLogged,
             control: confirming.contains(suggestion.sourceKey) ? .confirmed : .open,
             controlLabel: quick
                 ? String(localized: "today.row.confirmHours", defaultValue: "Confirm \(InboxFormat.spokenHours(hours ?? 0))", table: "Today")
@@ -227,6 +228,8 @@ struct TodayConfirmBlock: View {
 
     /// "Plumber at Pine Cabin" (§1.3 title).
     static func title(_ suggestion: Suggestion, propertyName: String?) -> String {
+        // A user-sent item's title is their own sentence, which already names the place.
+        if suggestion.kind.isUserSent { return suggestion.title }
         guard let propertyName, !propertyName.isEmpty else { return suggestion.title }
         return String(localized: "today.row.title", defaultValue: "\(suggestion.title) at \(propertyName)", table: "Today")
     }
@@ -237,6 +240,8 @@ struct TodayConfirmBlock: View {
     /// A receipt has no time, so it says "Receipt".
     static func meta(_ suggestion: Suggestion) -> String {
         if suggestion.kind == .receipt { return InboxFormat.kindLabel(suggestion.kind) }
+        // Something the user sent (Siri, a share) has no time range: "From Siri · 3:00".
+        if suggestion.kind.isUserSent { return InboxFormat.rowMeta(suggestion) }
         return unbreakable(InboxFormat.timeRange(start: suggestion.start, end: suggestion.end))
     }
 

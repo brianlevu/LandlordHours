@@ -81,9 +81,24 @@ final class AppModelHost {
         isSceneActive = isActive
         viewModel.queuesCelebrations = !isActive
         if isActive {
+            drainIntakeOutbox()
             viewModel.presentPendingCelebrationIfAny()
             // The Inbox may have grown in the background (end-of-visit detection): redraw the widget.
             viewModel.refreshWidgetSurface()
+        }
+    }
+
+    private var intakeDrain: Task<Void, Never>?
+
+    /// Moves text shared from other apps (App Group outbox) into the Inbox. One drain at a time;
+    /// a call during a drain does nothing (the running drain reads the folder file by file).
+    func drainIntakeOutbox() {
+        guard intakeDrain == nil, let outbox = IntakeOutbox.live, !outbox.pendingFiles().isEmpty else { return }
+        let drainer = IntakeOutboxDrainer(outbox: outbox, intake: .live(reader: ChainIntakeReader.live()))
+        intakeDrain = Task { [weak self] in
+            let result = await drainer.drain()
+            if result.added > 0 { self?.viewModel.refreshWidgetSurface() }
+            self?.intakeDrain = nil
         }
     }
 

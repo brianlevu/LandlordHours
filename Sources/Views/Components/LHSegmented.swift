@@ -4,9 +4,11 @@ import SwiftUI
 //
 // Segmented: one struct replaces BPSegmentedPicker, LogWhoPicker and the confirm sheet's picker.
 // Capsule track `backgroundTertiary`, height 36, 2–3 segments (more → `LHRow.Value`), labels
-// `.subheadline.semibold`; the selected thumb is `backgroundSecondary` with a hairline and
-// `textPrimary` ink; motion `segmentSlide` (0.25 spring, labels crossfade 0.15; crossfade only under
-// Reduce Motion); `.selection` haptic; min segment width 64.
+// `.subheadline.semibold`; the selected thumb is filled `action` with `onAction` ink (8.5:1 light,
+// 9.1:1 dark against the track: non-text contrast >= 3:1); every segment's laid-out frame is >= 44pt
+// tall (the 32pt pill plus `tapPad` each side, the track drawn 4pt inside it), so its hit area and its
+// accessibility frame are the same real 44pt box (no negative padding, nothing outside the parent); motion `segmentSlide` (0.25 spring, labels crossfade
+// 0.15; crossfade only under Reduce Motion); `.selection` haptic; min segment width 64.
 //
 // Stepper: one struct replaces LogHoursStepper and the confirm sheet's stepper. Two `LHButton.icon`
 // (`minus`, `plus`) flank the value in `.title2.rounded.semibold` tabular, value column 100pt (fits
@@ -25,7 +27,9 @@ struct LHSegmented<Value: Hashable>: View {
     }
 
     let options: [Option]
-    @Binding var selection: Value
+    /// Nil: no segment is selected yet (a choice the user must make, e.g. who did a spouse item when
+    /// spouse hours are off). No thumb is drawn until they pick.
+    @Binding var selection: Value?
     var accessibilityLabel: String? = nil
 
     @Namespace private var thumb
@@ -35,11 +39,22 @@ struct LHSegmented<Value: Hashable>: View {
 
     static var height: CGFloat { 36 }
     static var minSegmentWidth: CGFloat { 64 }
+    /// Room above and below each segment's 32pt pill, so the segment is 44pt tall to touch.
+    static var tapPad: CGFloat { max(0, (LHMetrics.minTap - pillHeight) / 2) }
+    /// The visible pill (the selected thumb): the 36pt track less 2pt each side.
+    static var pillHeight: CGFloat { height - 4 }
 
     init(_ options: [Option], selection: Binding<Value>, accessibilityLabel: String? = nil) {
+        self.init(options, optionalSelection: Binding(get: { selection.wrappedValue },
+                                                      set: { if let value = $0 { selection.wrappedValue = value } }),
+                  accessibilityLabel: accessibilityLabel)
+    }
+
+    /// A picker that may start with nothing selected.
+    init(_ options: [Option], optionalSelection: Binding<Value?>, accessibilityLabel: String? = nil) {
         precondition((2...3).contains(options.count), "LHSegmented takes 2–3 segments; use LHRow.Value for more")
         self.options = options
-        self._selection = selection
+        self._selection = optionalSelection
         self.accessibilityLabel = accessibilityLabel
     }
 
@@ -53,31 +68,33 @@ struct LHSegmented<Value: Hashable>: View {
                 } label: {
                     Text(option.label)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(selected ? colors.textPrimary : colors.textSecondary)
+                        .foregroundStyle(selected ? colors.onAction : colors.textSecondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                         .padding(.horizontal, 10)
-                        .frame(maxWidth: .infinity, minHeight: Self.height - 4)
+                        .frame(maxWidth: .infinity, minHeight: Self.pillHeight)
                         .frame(minWidth: Self.minSegmentWidth)
                         .background {
                             if selected {
                                 Capsule()
-                                    .fill(colors.backgroundSecondary)
-                                    .overlay(Capsule().strokeBorder(colors.border, lineWidth: LHMetrics.hairline))
+                                    .fill(colors.action)
                                     .matchedGeometryEffect(id: "thumb", in: thumb)
                             }
                         }
-                        .contentShape(Capsule())
+                        // The segment is laid out 44pt tall: the pill plus `tapPad` above and below.
+                        .padding(.vertical, Self.tapPad)
+                        .contentShape(Rectangle())
                         .animation(AppAnimation.quick, value: selected)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(2)
-        .frame(minHeight: Self.height)
-        .background(colors.backgroundTertiary, in: Capsule())
-        .frame(minHeight: LHMetrics.minTap)
+        .padding(.horizontal, 2)
+        // The track is 2pt outside the pill (36 for a 32pt pill), inside the 44pt row.
+        .background {
+            Capsule().fill(colors.backgroundTertiary).padding(.vertical, Self.tapPad - 2)
+        }
         .sensoryFeedback(.selection, trigger: selection)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityLabel ?? "")

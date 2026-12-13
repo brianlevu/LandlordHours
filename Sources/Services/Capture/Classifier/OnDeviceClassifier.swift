@@ -151,6 +151,8 @@ struct OnDeviceClassifier {
         case .gmail: return "email"
         case .receipt: return "receipt"
         case .location: return "visit"
+        case .intent: return "spoken note"
+        case .share: return "shared note"
         }
     }
 

@@ -91,6 +91,12 @@ struct Suggestion: Identifiable, Codable, Equatable {
         case receipt
         case location
         case gmail
+        /// The user said or typed it to the "Log time" App Intent (Siri, Shortcuts, the Action
+        /// button, Apple Intelligence). Key `intent:<uuid>`. Goes through `CaptureIntake`.
+        case intent
+        /// The user shared text to Dormer from another app. Key `share:<uuid>`. Goes through
+        /// `CaptureIntake` via the App Group outbox. (The agent connector adds `.agent` later.)
+        case share
 
         /// The EntrySource a confirmed suggestion of this kind is stored with. Calendar keeps
         /// the 1.x stored value "calendar" so 1.1 devices still show "Calendar import".
@@ -100,6 +106,17 @@ struct Suggestion: Identifiable, Codable, Equatable {
             case .receipt: return .receipt
             case .location: return .location
             case .gmail: return .gmail
+            case .intent: return .intent
+            case .share: return .share
+            }
+        }
+
+        /// The user sent this item on purpose (it was not detected). Mute rules never hide it,
+        /// and its title is the user's own words.
+        var isUserSent: Bool {
+            switch self {
+            case .intent, .share: return true
+            case .calendar, .receipt, .location, .gmail: return false
             }
         }
     }
@@ -108,6 +125,9 @@ struct Suggestion: Identifiable, Codable, Equatable {
     enum HoursBasis: String, Codable {
         case scheduled
         case dwellCap
+        /// The user's own text stated the duration (or a caller's structured hours passed the
+        /// intake checks). Never a default.
+        case stated
         case none
     }
 
@@ -162,6 +182,19 @@ struct Suggestion: Identifiable, Codable, Equatable {
     var isBackfill: Bool
     /// Hours already logged by hand look like this item. Shown with a hint, never pre-selected.
     var mightAlreadyBeLogged: Bool
+    /// Who did the work, when the item says (only ever `.spouse`; nil is the default, Self). A
+    /// spouse item stays Spouse even with spouse tracking off: it can't be confirmed until the
+    /// user picks a person, and it is never moved to Self silently.
+    var proposedParticipant: Participant?
+    /// User-sent items: the original text after cleaning (`IntakeText`). Untrusted: shown only with
+    /// `Text(verbatim:)`. Written to `TimeEntry.sourceText` on confirm, never to `notes`.
+    var sourceText: String?
+    /// Short machine detail written to `TimeEntry.sourceDetail` on confirm (e.g. a sharing app's
+    /// bundle id, or later an agent's label). Nil when there is none.
+    var sourceDetail: String?
+    /// The name shown in "Sent from <label>" when the source supplies one (later: "Claude").
+    /// Nil: the kind's own name is shown.
+    var sourceLabel: String?
 
     init(
         id: UUID = UUID(),
@@ -183,7 +216,11 @@ struct Suggestion: Identifiable, Codable, Equatable {
         state: State = .pending,
         evidence: [String] = [],
         isBackfill: Bool = false,
-        mightAlreadyBeLogged: Bool = false
+        mightAlreadyBeLogged: Bool = false,
+        proposedParticipant: Participant? = nil,
+        sourceText: String? = nil,
+        sourceDetail: String? = nil,
+        sourceLabel: String? = nil
     ) {
         self.id = id
         self.sourceKey = sourceKey
@@ -206,6 +243,10 @@ struct Suggestion: Identifiable, Codable, Equatable {
         self.evidence = evidence
         self.isBackfill = isBackfill
         self.mightAlreadyBeLogged = mightAlreadyBeLogged
+        self.proposedParticipant = proposedParticipant == .spouse ? .spouse : nil
+        self.sourceText = sourceText
+        self.sourceDetail = sourceDetail
+        self.sourceLabel = sourceLabel
     }
 
     var isPending: Bool { state == .pending }
@@ -272,6 +313,8 @@ struct CaptureMuteRule: Identifiable, Codable, Equatable {
     }
 
     func mutes(_ suggestion: Suggestion) -> Bool {
+        // Mute rules are for detected events. Something the user sent on purpose is never hidden.
+        if suggestion.kind.isUserSent { return false }
         switch match {
         case .titleContains:
             let needle = value.trimmingCharacters(in: .whitespacesAndNewlines)

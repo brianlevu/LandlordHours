@@ -216,7 +216,7 @@ final class InboxViewModel: ObservableObject {
         for candidate in likelyToConfirm {
             let current = refreshed(candidate)
             guard canQuickLog(current), !badges(for: current).notSure else { continue }
-            if case .created(let entryId) = app.confirm(current, edits: SuggestionEdits(), store: store) {
+            if case .created(let entryId) = app.confirm(current, edits: SuggestionEdits(), store: store, spouseTracking: spouseTracking()) {
                 waitList.remove(current.sourceKey)
                 saved.append(InboxLoggedItem(suggestion: current, entryId: entryId, hours: current.proposedHours ?? 0))
             }
@@ -317,6 +317,7 @@ final class InboxViewModel: ObservableObject {
         if property == nil || !properties.contains(where: { $0.id == property }) { missing.insert(.property) }
         if (edits.category ?? suggestion.proposedCategory) == nil { missing.insert(.category) }
         if (edits.hours ?? suggestion.proposedHours ?? 0) <= 0 { missing.insert(.hours) }
+        if edits.participant == nil, suggestion.proposedParticipant == .spouse, !spouseTracking() { missing.insert(.person) }
         return missing
     }
 
@@ -334,7 +335,7 @@ final class InboxViewModel: ObservableObject {
             showProblem(Self.noProfileMessage)
             return .needsInput(missing: [.profile])
         }
-        let result = app.confirm(suggestion, edits: edits, store: store)
+        let result = app.confirm(suggestion, edits: edits, store: store, spouseTracking: spouseTracking())
         switch result {
         case .created(let entryId):
             waitList.remove(suggestion.sourceKey)
@@ -364,6 +365,9 @@ final class InboxViewModel: ObservableObject {
         }
         if missing.contains(.property) {
             return String(localized: "inbox.problem.needsProperty", defaultValue: "Not saved. Pick a property for this one.", table: "Inbox")
+        }
+        if missing.contains(.person) {
+            return String(localized: "inbox.problem.needsPerson", defaultValue: "Not saved. Spouse hours are off, so pick who did the work.", table: "Inbox")
         }
         if missing.contains(.hours) {
             return String(localized: "inbox.problem.needsHours", defaultValue: "Not saved. Add the hours for this one.", table: "Inbox")

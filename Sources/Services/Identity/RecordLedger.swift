@@ -52,6 +52,7 @@ struct RecordLedger {
         if let v = entry.sourceDetail { fields.append((CloudKitSyncService.CaptureEntryField.sourceDetail, "s:" + v)) }
         if let v = entry.sourceKey { fields.append((CloudKitSyncService.CaptureEntryField.sourceKey, "s:" + v)) }
         if let v = entry.recordDescription { fields.append((CloudKitSyncService.CaptureEntryField.recordDescription, "s:" + v)) }
+        if let v = entry.sourceText { fields.append((CloudKitSyncService.CaptureEntryField.sourceText, "s:" + v)) }
         fields.sort { $0.0 < $1.0 }
         let joined = (["type=TimeEntry"] + fields.map { "\($0.0)=\($0.1)" }).joined(separator: "\u{1F}")
         return hex(SHA256.hash(data: Data(joined.utf8)))

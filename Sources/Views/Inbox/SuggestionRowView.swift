@@ -35,6 +35,7 @@ struct SuggestionRowView: View {
             meta: InboxFormat.rowMeta(suggestion),
             tag: shownTag,
             hours: hours,
+            hoursMissingInTag: hours == nil && shownTag != nil && limit == .none && badges.needsHours,
             control: confirmed ? .confirmed : .open,
             controlLabel: Self.controlLabel(quick: quick, hours: hours),
             onControl: onControl,
@@ -47,13 +48,10 @@ struct SuggestionRowView: View {
         .modifier(NotWorkAction(action: onNotWork))
     }
 
-    /// At accessibility sizes the row stacks title, time, tag and hours, and one item took a third of
-    /// the screen (D2 asks for 30%). A plain category tag is the least needed of them, so it drops
-    /// there; a status tag ("Needs hours", "Not sure", "Might be logged") stays.
+    /// One tag at every size: at accessibility sizes the row wraps and keeps the category chip
+    /// (r3 ruling: the chip disappearing at AX3 hid what the work was).
     private var shownTag: LHTag? {
-        let hasStatus = limit != .none || badges.mightAlreadyBeLogged || badges.needsHours || badges.notSure
-        if typeSize.isAccessibilitySize && !hasStatus { return nil }
-        return Self.tag(suggestion, badges: badges, limit: limit, colors: colors)
+        Self.tag(suggestion, badges: badges, limit: limit, colors: colors)
     }
 
     static func controlLabel(quick: Bool, hours: Double?) -> String {

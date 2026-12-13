@@ -25,7 +25,10 @@ struct AppGroupDropBox {
     struct Item<Payload: Codable>: Codable {
         var id: UUID
         var createdAt: Date
-        /// The profile the item was made for; the app rejects items for an inactive profile.
+        /// The profile the item was made for, when the writer knows it. Stored only: the drop box
+        /// never checks it, and each consumer decides. The share outbox writes nil (the extension
+        /// can't see who is signed in) and the app files the item under the profile active when
+        /// it drains.
         var profileId: String?
         var payload: Payload
     }
@@ -73,6 +76,26 @@ struct AppGroupDropBox {
             }
         }
         return consumed
+    }
+}
+
+// MARK: - Coders
+//
+// Here rather than with the store so the share extension, which compiles this file, gets them.
+extension JSONEncoder {
+    static var captureEncoder: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys]
+        return encoder
+    }
+}
+
+extension JSONDecoder {
+    static var captureDecoder: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
     }
 }
 

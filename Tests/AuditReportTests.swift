@@ -215,6 +215,31 @@ final class AuditReportBuilderTests: XCTestCase {
         XCTAssertEqual(report.sourceTotals.map(\.entryCount).reduce(0, +), report.summary.entryCount)
     }
 
+    /// Intent and share entries (2.4 intake) have their own rows, and the table adds up to the year.
+    func testSourceTotalsIncludeSiriAndSharedAndSumToTheYear() {
+        let day = F.date(2026, 5, 4)
+        let report = build([
+            F.entry(property: F.oak, hours: 1, date: day),
+            F.entry(property: F.oak, hours: 2, date: day, source: .intent, detectedAt: day, confirmedAt: day),
+            F.entry(property: F.oak, hours: 1, date: day, source: .intent, detectedAt: day, confirmedAt: day),
+            F.entry(property: F.pine, hours: 3, date: day, source: .share, detectedAt: day, confirmedAt: day),
+            F.entry(property: F.oak, hours: 1, date: F.date(2025, 5, 4), source: .share),
+        ])
+        XCTAssertEqual(report.sourceTotals, [
+            .init(label: "Manual", entryCount: 1), .init(label: "Siri", entryCount: 2), .init(label: "Shared", entryCount: 1),
+        ])
+        XCTAssertEqual(report.sourceTotals.map(\.entryCount).reduce(0, +), report.summary.entryCount)
+        XCTAssertEqual(report.summary.entryCount, 4, "the 2025 entry is outside the tax year")
+    }
+
+    /// Every source's label is in the fixed order, so no future case drops out of the table.
+    func testEverySourceLabelIsInTheReportOrder() {
+        for source in EntrySource.allCases {
+            XCTAssertTrue(AuditReportFormat.sourceLabelOrder.contains(AuditReportFormat.sourceLabel(source: source, confirmedAt: nil)),
+                          "\(source) is missing from sourceLabelOrder")
+        }
+    }
+
     func testSourceMapping() {
         XCTAssertEqual(EntrySource(importSource: nil), .manual)
         XCTAssertEqual(EntrySource(importSource: "calendar"), .calendar)

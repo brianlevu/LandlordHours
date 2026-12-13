@@ -55,6 +55,8 @@ targets:
           # The widget's own InfoPlist strings (CFBundleDisplayName) build only in the extension;
           # the app has Sources/App/InfoPlist.xcstrings.
           - "Widget/InfoPlist.xcstrings"
+          # The share extension builds only in its own target (LandlordHoursShare).
+          - "ShareExtension/**"
       - path: Assets.xcassets
       # Dormer app icon (2.2): this Icon Composer document (Liquid Glass; default, dark and tinted
       # authored). It wins over the same-named AppIcon set in Assets.xcassets: actool flattens the
@@ -64,6 +66,7 @@ targets:
       - path: AppIcon.icon
     dependencies:
       - target: LandlordHoursWidget
+      - target: LandlordHoursShare
       - package: LucideIcons
       - package: PostHog
       - package: RevenueCat
@@ -72,7 +75,7 @@ targets:
       path: LandlordHours.entitlements
       properties:
         # App Group: shared container for extension → app hand-off (one file per item; see
-        # Sources/Services/Capture/AppGroup.swift). No extension targets until WP6a/WP7 start.
+        # Sources/Services/Capture/AppGroup.swift). The share extension writes its outbox here.
         com.apple.security.application-groups:
           - group.com.openclaw.landlordhours
         com.apple.developer.icloud-container-identifiers:
@@ -143,6 +146,37 @@ targets:
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WIDGET_EXTENSION"
+  # Share sheet: shared plain text → one pending-intake file in the App Group outbox
+  # (Sources/Services/Capture/Intake/IntakeOutbox.swift). It never opens the Inbox store, which is
+  # deliberately not in the App Group; the app drains the outbox through CaptureIntake.
+  LandlordHoursShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/ShareExtension
+        excludes:
+          - "Info.plist"
+      - path: Sources/Services/Capture/AppGroup.swift
+      - path: Sources/Services/Capture/Intake/IntakeOutbox.swift
+      - path: Sources/Services/Capture/Intake/ShareSend.swift
+      - path: Sources/Shared/BrandPalette.swift
+    entitlements:
+      path: LandlordHoursShare.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.openclaw.landlordhours
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.openclaw.landlordhours.share
+        PRODUCT_NAME: LandlordHoursShare
+        DEVELOPMENT_TEAM: G68NLC3DA3
+        INFOPLIST_FILE: Sources/ShareExtension/Info.plist
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "Apple Development"
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SHARE_EXTENSION"
   LandlordHoursTests:
     type: bundle.unit-test
     platform: iOS
