@@ -98,7 +98,10 @@ def sub_object(src, comp, name):
     keep = set(comp)
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.index not in keep], context='FACES')
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
-    for m in src.data.materials: me.materials.append(m)
+    # the house's current materials (apply_state assigns H.MATS by name; the mesh may still hold house.py's originals)
+    for i, m in enumerate(src.data.materials):
+        names = src['mats'].split(',') if 'mats' in src else []
+        me.materials.append(H.MATS[names[i]] if i < len(names) and names[i] in H.MATS else m)
     ob = bpy.data.objects.new(name, me)
     ob.matrix_world = src.matrix_world.copy()
     for m in src.modifiers:
@@ -217,6 +220,72 @@ def choose(stage, drops):
     return src, comp, axis, f'{note}; visible {ratios} of its silhouette at rest and at each drop offset'
 
 
+# ------------------------------------------------------------------ round 2 (2026-12-12, after the in-app motion check)
+# Measured in the app at the 132 pt card, the round-1 boards (half, complete) did not show in motion and the stud and
+# joist were faint. Round 2: bigger whole pieces from the house's own objects, all dropping from above (world -Z),
+# travelling TRAVEL_PT at the card. framing keeps its round-1 rafter (the bar).
+
+TRAVEL_PT = 12.0                 # start offset at the 132 pt card (art side 138.6 pt)
+CARD_SIDE_PT = 138.6
+ROUND2 = ('started', 'frame70', 'half', 'complete')
+RESETTLE = {'complete'}
+COMPLETE_PIECE = os.environ.get('LH_COMPLETE_PIECE', 'porch')   # 'porch' (roof panel) or 'door'          # the piece already exists in the still: the app shows the `-gap` layer while it is away
+
+
+def whole(o):
+    return list(range(len(o.data.polygons)))
+
+
+def pick2(stage):
+    """(source, faces, axis, note) for a round-2 stage."""
+    up = (0, 0, 1)
+    if stage == 'started':
+        o = bpy.data.objects['frame_046_joist_front']
+        return o, whole(o), up, 'front rim joist on top of the ground storey (frame_046_joist_front, the next piece after p 0.35), dropped from above'
+    if stage == 'half':
+        o = sorted((o for o in H.OBJS if o['kind'] == 'siding' and o['t'] > C.STATES['half']['p'] + 1e-9), key=lambda o: o['t'])[0]
+        return o, whole(o), up, f'the next whole siding course ({o.name}, t {o["t"]:.3f}; every board of that course round the house), dropped from above'
+    if stage == 'complete' and COMPLETE_PIECE == 'door':
+        # the front door (the whole `unit_door`: leaf, frame and hardware) settles into its opening from above. It sits
+        # inside the house's silhouette, so the `-gap` layer (the house with the door away) covers it everywhere.
+        o = bpy.data.objects['unit_door']
+        return o, whole(o), up, 'the front door (unit_door: leaf, frame and hardware), settling back into its opening from above'
+    if stage == 'complete':
+        # the porch roof panel (ply sheet + slate courses of the `porch` object) settles onto its posts. Everything
+        # behind it on screen is opaque house or lawn, so the `-gap` layer can show the porch without it. (The ridge
+        # cap was tried first: it stands against the clear canvas, where an over-composited gap cannot erase it.)
+        o = bpy.data.objects['porch']
+        faces = [p.index for p in o.data.polygons if p.material_index in (1, 2)]
+        return o, faces, up, 'the porch roof panel (ply sheet and slate of `porch`), settling back onto its posts from above'
+    if stage == 'frame70':
+        best = None
+        p = C.STATES['frame70']['p']
+        for o in sorted((o for o in H.OBJS if o['kind'] == 'frame' and o['t'] > p + 1e-9), key=lambda o: o['t'])[:40]:
+            _, _, grp, wall = o.name.split('_', 3)
+            if grp != 'wall1' or wall not in VISIBLE_WALLS: continue
+            piece = sub_object(o, whole(o), 'timber_probe')
+            T.apply_state(C.STATES['frame70'], 'light', False)
+            rs = []
+            for d in (0.0, 1.0):
+                piece.location = Vector(up) * d
+                free = coverage(piece, False); vis = coverage(piece, True); rs.append(vis / free if free else 0)
+                if d == 0.0: v0 = vis
+            bpy.data.objects.remove(piece)
+            print('CANDIDATE2 frame70', o.name, round(v0, 1), [round(r, 3) for r in rs], flush=True)
+            if min(rs) >= 0.85 and (best is None or v0 > best[0]): best = (v0, o)
+        o = best[1]
+        return o, whole(o), up, f'a whole upper-storey wall bay ({o.name}: stud, plates and any header; t {o["t"]:.3f} > p {p}), dropped from above'
+    raise ValueError(stage)
+
+
+def travel_d(c, axis, res):
+    """Metres along `axis` that move the piece's centre TRAVEL_PT on the card."""
+    want = TRAVEL_PT / CARD_SIDE_PT * res
+    r = project(c); q = project(c + axis * 1.0)
+    per_m = math.hypot(q[0] - r[0], q[1] - r[1])
+    return want / per_m
+
+
 # ------------------------------------------------------------------ render passes
 
 def render(fn):
@@ -250,6 +319,7 @@ def main():
     ap.add_argument('--mask-samples', type=int, default=64)
     ap.add_argument('--drops', default=','.join(str(d) for d in DROPS))
     ap.add_argument('--skip-base', action='store_true')
+    ap.add_argument('--round1', action='store_true', help='the round-1 picks (boards sliding along wall normals)')
     a = ap.parse_args()
     out = os.path.abspath(a.out); os.makedirs(out, exist_ok=True)
     # craft5's own parser, so every rig dial keeps its shipped default
@@ -259,20 +329,28 @@ def main():
     drops = [float(d) for d in a.drops.split(',') if d]
     for stage in a.stages.split(','):
         sdir = os.path.join(out, stage)
-        src, comp, axis, note = choose(stage, drops)
+        if stage in ROUND2 and not a.round1:
+            src, comp, axis, note = pick2(stage)
+        else:
+            src, comp, axis, note = choose(stage, drops)
         axis = Vector(axis)
+        resettle = stage in RESETTLE
         piece = sub_object(src, comp, 'timber_piece')
         old = None
         T.apply_state(C.STATES[stage], 'light', False)       # visibility only; lights are set per variant below
-        src_was_hidden = src.hide_render
-        if stage == 'complete':
-            old = remove_faces(src, comp)                      # the board leaves its row; the piece takes its place
+        if resettle:
+            old = remove_faces(src, comp)                      # the piece leaves its object and takes its place
         pts = comp_points(piece, range(len(piece.data.polygons)))
         c = sum(pts, Vector()) / len(pts)
         rest = project(c)
+        if stage in ROUND2 and not a.round1:
+            d0 = travel_d(c, axis, a.res)
+            sdrops = [round(d0 * f, 4) for f in (1.0, 0.7, 0.3)]   # start, 30% of the travel done, 70% done
+        else:
+            sdrops = drops
         info = dict(stage=stage, source=src.name, note=note, faces=len(comp), rest_center_px=rest, res=a.res,
-                    slide_axis_world=list(axis), drops=[])
-        for d in drops:
+                    slide_axis_world=list(axis), resettle=resettle, drops=[])
+        for d in sdrops:
             q = project(c + axis * d)
             info['drops'].append(dict(d=d, center_px=q, offset_px=(q[0] - rest[0], q[1] - rest[1])))
         bb = [project(p) for p in pts]
@@ -281,28 +359,30 @@ def main():
         # geometry-only coverage masks (shared by both exposures)
         piece.hide_render = False
         mask_pass(piece, os.path.join(sdir, 'mask.png'), a.mask_samples)
-        for d in drops:
+        for d in sdrops:
             piece.location = axis * d; mask_pass(piece, os.path.join(sdir, f'mask_d{d:g}.png'), a.mask_samples)
         piece.location = (0, 0, 0)
         for v in a.variants.split(','):
             vdir = os.path.join(sdir, v)
             T.setup_lights(v)
-            if stage == 'complete' and old is not None:
+            if resettle and old is not None:
                 src.data = old                                 # the shipped geometry for the base still
             piece.hide_render = True
             T.apply_state(C.STATES[stage], v, False)
             if not a.skip_base:
                 render(os.path.join(vdir, 'base.png'))
-            if stage == 'complete':
+            if resettle:
                 remove_faces(src, comp)
+                if not a.round1:
+                    render(os.path.join(vdir, 'without.png'))  # the house with the piece away: the `-gap` layer
             piece.hide_render = False
             render(os.path.join(vdir, 'with.png'))
-            for d in drops:
+            for d in sdrops:
                 piece.location = axis * d; render(os.path.join(vdir, f'with_d{d:g}.png'))
             piece.location = (0, 0, 0)
             with open(os.path.join(vdir, 'piece.json'), 'w') as f: json.dump(dict(info, variant=v), f, indent=1)
         # back to the shipped house for the next stage
-        if stage == 'complete' and old is not None:
+        if resettle and old is not None:
             src.data = old
         bpy.data.objects.remove(piece)
 

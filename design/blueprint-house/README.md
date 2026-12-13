@@ -112,3 +112,29 @@ $OUT/.venv/bin/python timber_piece_post.py --renders $OUT/renders --ref $OUT/ref
 ```
 The first render in a fresh venv spends about 3.5 minutes compiling the Metal kernels. `timber_piece_post.py` exits 1 if
 any base render drifts from the shipped master (any alpha shift, or a mean difference over 0.05 levels).
+
+### Round 2 (2026-12-12): pieces that read in motion at the card
+
+Measured in the app at the 132 pt card, the round-1 boards did not show in motion (half, complete), and the stud and
+joist were faint. Round 2 (`pick2()` in `timber_piece.py`, the default; `--round1` gives the old picks):
+- every piece drops from above, its travel set to 12 pt at the card (`TRAVEL_PT`);
+- started: the same rim joist;
+- frame70: the most visible whole unbuilt upper-storey wall section;
+- half: the next whole siding course round the house;
+- complete: the porch roof panel (ply and slate of `porch`). `LH_COMPLETE_PIECE=door` tries the front door, which
+  fails at night.
+- framing keeps the round-1 rafter; it is the bar.
+
+complete's piece already exists in the still, so the post also writes `craft_piece_complete-gap` (the house with the
+roof away) and `craft_piece_complete-cut` (alpha-only, to erase with `.destinationOut` where the roof stands against the
+clear canvas). `motion_check.py` composes the card house at rest and at 30% of the travel, in light and night, and
+reports the changed-pixel share against framing (acceptance ≥ 0.5x):
+
+```
+$OUT/.venv/bin/python motion_check.py --catalog ../../../Assets.xcassets/Craft --ref $OUT/ref --pieces $OUT/renders \
+    --out $OUT/motion --json $OUT/motion.json --contact $OUT/contact.png
+```
+
+The sub-object now takes the house's current materials (`H.MATS` by the source's `mats` names). Before, a piece cut
+from an object that `apply_state` had not yet visited kept `house.py`'s original material, so the porch slate rendered
+grey.

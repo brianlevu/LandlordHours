@@ -135,9 +135,43 @@ def process(a):
             sa = s * (1 - (mask > 0.98)) * wth[..., 3] / 255
             sa = np.where((ba < 0.98) & (mask > 0.002), 0, sa)          # piece edges on the clear canvas belong to the piece layer
             shadow = np.dstack([wth[..., :3], sa * 255])
-            if st == 'complete':
-                shadow[..., 3] = 0                               # the board was already there: nothing new to shade
+            resettle = info.get('resettle', st == 'complete')
+            if resettle:
+                shadow[..., 3] = 0                               # the piece was already there: nothing new to shade
             name = f'craft_piece_{st}'
+            wo_src = os.path.join(vdir, 'without.png')
+            if resettle and os.path.exists(wo_src):
+                # gap layer: the house with the piece away, only where that differs from the still. The app draws it
+                # over the still while the piece is in flight and hides it as the piece lands. Over-compositing can
+                # not erase: where the piece stood against the clear canvas the still keeps it (counted below).
+                files['without'] = os.path.join(work, f'{key}_without.png'); post_copy(wo_src, files['without'])
+                wo = rgba(files['without'])
+                g = premul_diff(wo, base)
+                ga = smooth(g, SHADOW_LO, SHADOW_HI) * near
+                ga = np.asarray(Image.fromarray((ga * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3))
+                                .filter(ImageFilter.GaussianBlur(0.7))).astype(np.float64) / 255
+                ga = ga * wo[..., 3] / 255
+                # cut layer: where the still is more opaque than the house without the piece (the piece against the
+                # clear canvas), over-compositing cannot erase. The app draws `-cut` with .destinationOut on the
+                # still (inside one compositing group), then `-gap` over it; there the gap carries the exact
+                # without-pixels.
+                cut = ((ref[..., 3] - wo[..., 3]) > 0.02 * 255) & near
+                cut = np.asarray(Image.fromarray(cut.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(3))) > 0
+                ga = np.where(cut, wo[..., 3] / 255, ga)
+                gap = np.dstack([wo[..., :3], ga * 255])
+                save(gap, os.path.join(a.catalog, name + '-gap.imageset', f'{name}-gap_{v}.png'))
+                cutimg = np.zeros_like(ref); cutimg[..., 3] = cut * 255
+                save(cutimg, os.path.join(a.catalog, name + '-cut.imageset', f'{name}-cut_{v}.png'))
+                cutref = ref.copy(); cutref[cut] = 0
+                gapc = over(cutref, gap)
+                region = (ga > 0.1) | cut
+                m['gap'] = dict(px=int((ga > 0.1).sum()), cut_px=int(cut.sum()),
+                                vs_without_mean=round(float(premul_diff(gapc, wo)[region].mean()), 3),
+                                vs_without_p99=round(float(np.percentile(premul_diff(gapc, wo)[region], 99)), 2),
+                                unerased_px=int(((gapc[..., 3] > 128) & (wo[..., 3] < 128)).sum()))
+                for nm in (name + '-gap', name + '-cut'):
+                    with open(os.path.join(a.catalog, nm + '.imageset', 'Contents.json'), 'w') as f:
+                        f.write(json.dumps(contents(nm), indent=2) + '\n')
             save(piece, os.path.join(a.catalog, name + '.imageset', f'{name}_{v}.png'))
             save(shadow, os.path.join(a.catalog, name + '-shadow.imageset', f'{name}-shadow_{v}.png'))
             # registration: shipped still + shadow + piece against the rendered truth
@@ -157,8 +191,8 @@ def process(a):
                               alpha_centroid_px=[round(c[0], 2), round(c[1], 2)],
                               projected_centre_px=[round(rc[0], 2), round(rc[1], 2)],
                               shadow_px=int((sa > 0.1).sum()), shadow_max_darkening=int(d[(sa > 0.1)].max()) if (sa > 0.1).any() else 0)
-            if st == 'complete':
-                # the board is already in the shipped still: its layer must sit on it with zero drift
+            if resettle:
+                # the piece is already in the shipped still: its layer must sit on it with zero drift
                 core = pa > 0.99
                 m['complete_board_vs_shipped'] = dict(
                     mean=round(float(np.abs(piece[..., :3] - ref[..., :3])[core].mean()), 3),
