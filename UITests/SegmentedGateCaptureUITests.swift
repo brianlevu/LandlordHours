@@ -52,8 +52,7 @@ final class SegmentedGateCaptureUITests: XCTestCase {
         add.tap()
         XCTAssertTrue(element("taxProfile.addRental.save").waitForExistence(timeout: 8))
         capture("filing-add-rental")
-        let short = app.buttons["Short-term rental"]
-        if short.exists { short.tap(); capture("filing-add-rental", alt: true) }
+        if tapUnselected([app.buttons["Long-term rental"], app.buttons["Short-term rental"]]) { capture("filing-add-rental", alt: true) }
     }
 
     /// TimeEntryDetailView.swift:273, record edit, Who.
@@ -72,8 +71,8 @@ final class SegmentedGateCaptureUITests: XCTestCase {
         let spouse = app.buttons["Spouse"]
         guard scrollTo(spouse) else { return XCTFail("Who segments not reachable") }
         capture("record-edit-who")
-        spouse.tap()
-        capture("record-edit-who", alt: true)
+        // The seeded record is Spouse's: the alt frame selects Me (the segment that is not selected).
+        if tapUnselected([app.buttons["Me"], spouse]) { capture("record-edit-who", alt: true) }
     }
 
     /// SuggestionConfirmSheet.swift:318, Inbox confirm sheet, Who.
@@ -112,8 +111,8 @@ final class SegmentedGateCaptureUITests: XCTestCase {
         XCTAssertTrue(stay.waitForExistence(timeout: 25))
         guard scrollTo(stay) else { return XCTFail("Stay question not reachable") }
         capture("rental-edit-stay")
-        let buttons = stay.buttons
-        if buttons.count > 1 { buttons.element(boundBy: 1).tap(); capture("rental-edit-stay", alt: true) }
+        let options = stay.buttons
+        if options.count > 1, tapUnselected([options.element(boundBy: 0), options.element(boundBy: 1)]) { capture("rental-edit-stay", alt: true) }
     }
 
     /// LHComponentSheet.swift:176, the component board, page 3 (Me / Spouse).
@@ -133,6 +132,8 @@ final class SegmentedGateCaptureUITests: XCTestCase {
         let kind = element("property-kind")
         XCTAssertTrue(kind.waitForExistence(timeout: 25))
         Thread.sleep(forTimeInterval: 2)
+        // At AX5 the page is taller than the screen: bring the control into view first.
+        scrollTo(kind.buttons.firstMatch)
         capture("onboarding-property-kind")
         let long = app.buttons["Long-term"]
         if long.exists { long.tap(); capture("onboarding-property-kind", alt: true) }
@@ -163,6 +164,18 @@ final class SegmentedGateCaptureUITests: XCTestCase {
         // Nudge the control clear of the tab bar and the home indicator.
         if target.exists && target.isHittable && target.frame.maxY > app.frame.height * 0.8 { app.swipeUp(velocity: .slow) }
         return target.exists && target.isHittable
+    }
+
+    /// Taps the first of `candidates` that exists and is not selected, so an alt frame always changes the
+    /// selection whatever the seed started on. Returns false when nothing could be tapped.
+    @discardableResult
+    private func tapUnselected(_ candidates: [XCUIElement]) -> Bool {
+        for candidate in candidates where candidate.exists && candidate.isHittable && !candidate.isSelected {
+            candidate.tap()
+            return true
+        }
+        XCTFail("no unselected segment to tap")
+        return false
     }
 
     private func capture(_ screen: String, alt: Bool = false) {
