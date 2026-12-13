@@ -14,7 +14,7 @@ final class CloudKitSchemaManifestTests: XCTestCase {
         property.modifiedAt = Date()
         let entry = TimeEntry(propertyId: UUID(), participant: .selfParticipant, category: .repairs, hours: 1, notes: "n",
                               importSource: "calendar", importExternalId: "e", importCalendarId: "c", detectedAt: Date(),
-                              confirmedAt: Date(), sourceDetail: "d", sourceKey: "k", recordDescription: "r")
+                              confirmedAt: Date(), sourceDetail: "d", sourceKey: "k", recordDescription: "r", sourceText: "t")
         let category = CustomCategory(name: "c", iconName: "i", colorHex: "000000", countsForREPS: true)
         let goal = GoalSettingsValues(globalGoalType: "REPS", materialParticipationTarget: 500, propertyGoalsJSON: "[]")
             .record(name: "GoalSettings-household", owner: "household").ckRecord()
