@@ -48,8 +48,11 @@ extension LogTimeSheet {
             }
         case .smallWin:
             playing = .smallWin
+            // The complete stage cuts the porch roof off the still while its piece is in the air: start
+            // the drop on the next frame, so the roofless house never shows as a beat of its own.
+            let lead = progress.stageBefore == .complete ? 16 : 60
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(60))
+                try? await Task.sleep(for: .milliseconds(lead))
                 winCounted = true
             }
         }

@@ -312,6 +312,11 @@ struct RentalTilePiece: View {
                             .opacity(landed ? 1 : 0)
                             .animation(reduceMotion ? AppAnimation.reduced : .easeOut(duration: 0.15).delay(0.15), value: landed)
                         layer(Self.assetName(stage, shadow: false), side: side)
+                            // Night: the porch roof is dark shingle on a dark house, so in flight it
+                            // catches the light and settles to the still's exposure as it lands
+                            // (gate r3: it read 1.1-1.4:1 against its surround). The cut is unchanged.
+                            .brightness(flightLift)
+                            .animation(reduceMotion ? AppAnimation.reduced : AppAnimation.flow, value: landed)
                             .offset(x: landed || reduceMotion ? 0 : start.dx * side,
                                     y: landed || reduceMotion ? 0 : start.dy * side)
                             .animation(reduceMotion ? nil : AppAnimation.flow, value: landed)
@@ -323,6 +328,12 @@ struct RentalTilePiece: View {
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+
+    /// Extra exposure on the piece while it is in the air: the complete stage in dark only.
+    static let completeNightFlightLift = 0.32
+    private var flightLift: Double {
+        stage == .complete && dark && !landed && !reduceMotion ? Self.completeNightFlightLift : 0
     }
 
     /// One layer with the still's night treatment.
