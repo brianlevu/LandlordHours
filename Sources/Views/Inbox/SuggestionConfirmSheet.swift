@@ -31,7 +31,9 @@ struct SuggestionConfirmSheet: View {
     /// The work day. Editable (spec §6.3: every field); never later than today.
     @State private var day: Date
     /// The scroll content runs on under the pinned footer (the footer's hairline shows only then).
-    @State private var contentUnderFooter = false
+    @State private var contentBottom: CGFloat = 0
+    @State private var footerTop: CGFloat = .greatestFiniteMagnitude
+    private var contentUnderFooter: Bool { contentBottom > footerTop + 1 }
     @State private var showMuteOptions = false
     /// The free plan is full and this item is at a new rental.
     @State private var showRentalPicker = false
@@ -115,6 +117,7 @@ struct SuggestionConfirmSheet: View {
             .padding(.horizontal, LHMetrics.gutter)
             .padding(.bottom, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { contentBottom = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
@@ -124,9 +127,6 @@ struct SuggestionConfirmSheet: View {
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
             topFade = min(max(offset / 12, 0), 1)
         }
-        .onScrollGeometryChange(for: Bool.self) { geo in
-            geo.contentOffset.y + geo.containerSize.height - geo.contentInsets.bottom < geo.contentSize.height - 1
-        } action: { _, under in contentUnderFooter = under }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { headerInset = $0 }
         .mask {
             VStack(spacing: 0) {
@@ -344,6 +344,7 @@ struct SuggestionConfirmSheet: View {
         .padding(.top, 8)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { footerTop = $0 }
         .background(
             colors.backgroundSecondary
                 .overlay(alignment: .top) {
