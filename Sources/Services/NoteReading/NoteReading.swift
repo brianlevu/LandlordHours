@@ -382,6 +382,9 @@ enum NoteDateResolver {
         }
         // "on the 14th".
         if let g = match(#" the (\d{1,2})(?:st|nd|rd|th) "#, t), let d = Int(g[1] ?? "") {
+            // "next week on the 20th": a bare day number next to a day-ahead phrase is that future
+            // day, never a past month's.
+            if pointsAhead(" " + RulesEngine.normalize(text) + " ") { return nil }
             var comps = calendar.dateComponents([.year, .month], from: today)
             comps.day = d
             if let date = calendar.date(from: comps), date <= today, calendar.component(.day, from: date) == d { return date }
@@ -418,16 +421,19 @@ enum NoteDateResolver {
         return regex.stringByReplacingMatches(in: t, range: NSRange(t.startIndex..., in: t), withTemplate: " ")
     }
 
-    private static func pastDate(month: Int, day: Int, today: Date, calendar: Calendar) -> Date? {
+    /// A month and day with no year. On or before today: this year's. Later this year: within the
+    /// next 6 months it is a day still to come, so nil (the item lands on its received day); more
+    /// than 6 months ahead it is last year's ("Dec 28" said on Jan 5).
+    static func pastDate(month: Int, day: Int, today: Date, calendar: Calendar) -> Date? {
         let year = calendar.component(.year, from: today)
-        guard (1...31).contains(day) else { return nil }
-        for y in [year, year - 1] {
-            if let date = calendar.date(from: DateComponents(year: y, month: month, day: day)),
-               calendar.component(.day, from: date) == day, date <= today {
-                return calendar.startOfDay(for: date)
-            }
-        }
-        return nil
+        guard (1...31).contains(day),
+              let thisYear = calendar.date(from: DateComponents(year: year, month: month, day: day)),
+              calendar.component(.day, from: thisYear) == day else { return nil }
+        if thisYear <= today { return calendar.startOfDay(for: thisYear) }
+        if let horizon = calendar.date(byAdding: .month, value: 6, to: today), thisYear <= horizon { return nil }
+        guard let lastYear = calendar.date(from: DateComponents(year: year - 1, month: month, day: day)),
+              calendar.component(.day, from: lastYear) == day else { return nil }
+        return calendar.startOfDay(for: lastYear)
     }
 
     private static func match(_ pattern: String, _ t: String) -> [String?]? {

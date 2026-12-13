@@ -52,6 +52,27 @@ final class NoteDurationTests: XCTestCase {
 final class NoteDateTests: XCTestCase {
     private func resolve(_ text: String) -> Date? { NoteDateResolver.resolve(text, now: tuesday, calendar: testCalendar) }
 
+    /// A month and day with no year (r3 rule): later this year within six months is a day still to
+    /// come (nil, the item lands on its received day); more than six months ahead is last year's.
+    func testMonthDayAheadIsNeverLastYearWithinSixMonths() {
+        func at(_ y: Int, _ m: Int, _ d: Int) -> Date { testCalendar.date(from: DateComponents(year: y, month: m, day: d, hour: 15))! }
+        func ymd(_ y: Int, _ m: Int, _ d: Int) -> Date { testCalendar.date(from: DateComponents(year: y, month: m, day: d))! }
+        let dec12 = at(2026, 12, 12)
+        XCTAssertNil(NoteDateResolver.resolve("fixed the sink Dec 20", now: dec12, calendar: testCalendar))
+        XCTAssertNil(NoteDateResolver.resolve("inspection 12/25", now: dec12, calendar: testCalendar))
+        XCTAssertNil(NoteDateResolver.resolve("walk-through next week on the 20th", now: dec12, calendar: testCalendar))
+        XCTAssertEqual(NoteDateResolver.resolve("met the plumber Dec 3", now: dec12, calendar: testCalendar), ymd(2026, 12, 3))
+        XCTAssertEqual(NoteDateResolver.resolve("met the plumber Dec 12", now: dec12, calendar: testCalendar), ymd(2026, 12, 12))
+        let jan5 = at(2027, 1, 5)
+        XCTAssertEqual(NoteDateResolver.resolve("painted the fence Dec 28", now: jan5, calendar: testCalendar), ymd(2026, 12, 28))
+        XCTAssertEqual(NoteDateResolver.resolve("painted the fence 12/28", now: jan5, calendar: testCalendar), ymd(2026, 12, 28))
+        // Exactly the six-month edge and inside it: still to come.
+        XCTAssertNil(NoteDateResolver.resolve("tour Jul 5", now: jan5, calendar: testCalendar))
+        XCTAssertNil(NoteDateResolver.resolve("tour Feb 1", now: jan5, calendar: testCalendar))
+        // Just past six months: last year's.
+        XCTAssertEqual(NoteDateResolver.resolve("tour Jul 6", now: jan5, calendar: testCalendar), ymd(2026, 7, 6))
+    }
+
     func testRelativeDates() {
         XCTAssertEqual(resolve("yesterday"), day(19))
         XCTAssertEqual(resolve("last night"), day(19))
@@ -69,8 +90,9 @@ final class NoteDateTests: XCTestCase {
     }
 
     func testNeverInTheFutureAndNothingWhenVague() {
-        // Dec 1 hasn't happened this year: last year's.
-        XCTAssertEqual(resolve("Dec 1"), testCalendar.date(from: DateComponents(year: 2025, month: 12, day: 1)))
+        // Dec 1 is six weeks ahead: a day still to come, not last year's (r3 date rule).
+        XCTAssertNil(resolve("Dec 1"))
+
         XCTAssertNil(resolve("last week"))
         XCTAssertNil(resolve("the other day"))
         XCTAssertNil(resolve("sat with the tenant"), "\"sat\" is a verb, not Saturday")
