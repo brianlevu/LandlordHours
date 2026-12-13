@@ -59,6 +59,38 @@ final class IntakeCaptureUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.0)
     }
 
+    /// Measures the Me / Spouse hit area: taps a segment at growing distances outside its visible
+    /// 32pt label (above, then below) and records the largest distance that still selects it. The
+    /// numbers go to `segmented-hit-area.txt` beside the frames; each side must reach >= 6pt (44pt).
+    func testSegmentedHitArea() {
+        launch(scheme: "light", category: nil)
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 30))
+        Thread.sleep(forTimeInterval: 4)
+        guard reveal(row(3)) else { return XCTFail("reveal share-spouse") }
+        row(3).tap()
+        XCTAssertTrue(app.buttons["confirm.log"].waitForExistence(timeout: 8))
+        let who = app.descendants(matching: .any)["confirm.who"]
+        let me = who.buttons.element(boundBy: 0), spouse = who.buttons.element(boundBy: 1)
+        XCTAssertTrue(spouse.waitForExistence(timeout: 4))
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        func tap(_ x: CGFloat, _ y: CGFloat) { origin.withOffset(CGVector(dx: x, dy: y)).tap(); Thread.sleep(forTimeInterval: 0.6) }
+        func reach(above: Bool) -> CGFloat {
+            var best: CGFloat = 0
+            for k in stride(from: CGFloat(1), through: 10, by: 1) {
+                tap(me.frame.midX, me.frame.midY)           // reset to Me
+                let f = spouse.frame
+                tap(f.midX, above ? f.minY - k : f.maxY + k)
+                if spouse.isSelected { best = k } else { break }
+            }
+            return best
+        }
+        let frame = spouse.frame
+        let up = reach(above: true), down = reach(above: false)
+        let line = "segment frame \(frame) element frame height \(frame.height); reach above \(up)pt, below \(down)pt; hit height \(frame.height + up + down)pt\n"
+        try? line.write(to: out.appendingPathComponent("segmented-hit-area.txt"), atomically: true, encoding: .utf8)
+        XCTAssertGreaterThanOrEqual(frame.height + up + down, 44, line)
+    }
+
     private func capture(scheme: String) {
         let sizes: [(String, String?)] = [("default", nil), ("xxl", "UICTContentSizeCategoryXXL"),
                                           ("ax3", "UICTContentSizeCategoryAccessibilityXL")]
@@ -80,6 +112,12 @@ final class IntakeCaptureUITests: XCTestCase {
                 if size != "default" {
                     app.descendants(matching: .any)["confirm.sheet"].firstMatch.swipeUp(velocity: .slow)
                     write("confirm-\(name)-\(size)-\(scheme)-scrolled", settle: 3)
+                }
+                if size == "ax3" {
+                    // The bottom of the scroll: the reason line, Me / Spouse and the secondary under
+                    // the content, with only the primary pinned.
+                    for _ in 0..<4 { app.descendants(matching: .any)["confirm.sheet"].firstMatch.swipeUp(velocity: .fast) }
+                    write("confirm-\(name)-\(size)-\(scheme)-bottom", settle: 3)
                 }
                 if name == "share-spouse" && size == "default" {
                     // Pick Me, to show the picked state after the unpicked frame above.
