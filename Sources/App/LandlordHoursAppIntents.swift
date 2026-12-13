@@ -309,7 +309,9 @@ enum LandlordHoursIntentCopy {
         if snapshot.yearHours > context.targetHours {
             let lead = String(localized: "intent.summary.pastGoal", defaultValue: "You have \(hoursText) hours for \(yearText), past your \(targetText)-hour goal.", table: "Inbox")
             let sentence = waiting.prefix(1).uppercased() + waiting.dropFirst()
-            return pendingCount > 0 ? String(localized: "intent.join.sentences", defaultValue: "\(lead) \(sentence)", table: "Inbox") : lead
+            guard pendingCount > 0 else { return lead }
+            let waitingSentence = String(localized: "intent.join.period", defaultValue: "\(sentence).", table: "Inbox")
+            return String(localized: "intent.join.sentences", defaultValue: "\(lead) \(waitingSentence)", table: "Inbox")
         }
 
         let lead = String(localized: "intent.summary.progress", defaultValue: "You have \(hoursText) of your \(targetText) hours for \(yearText).", table: "Inbox")

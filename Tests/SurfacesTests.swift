@@ -452,6 +452,35 @@ final class SiriCopyTests: XCTestCase {
         )
     }
 
+    /// Every branch of the Siri summary, exact strings (same words as before the catalog move).
+    func testSummaryExactStringsForEveryBranch() {
+        func text(hours: Double, required: Double, pending: Int) -> String {
+            LandlordHoursIntentCopy.summaryDialog(year: 2026, context: context(properties: 1),
+                                                  snapshot: snapshot(hours: hours, required: required),
+                                                  recommendation: .doNothing, pendingCount: pending)
+        }
+        XCTAssertEqual(text(hours: 800, required: 600, pending: 0),
+                       "You have 800 hours for 2026, past your 750-hour goal.")
+        XCTAssertEqual(text(hours: 800, required: 600, pending: 3),
+                       "You have 800 hours for 2026, past your 750-hour goal. 3 visits are waiting for you to confirm.")
+        XCTAssertEqual(text(hours: 800, required: 600, pending: 1),
+                       "You have 800 hours for 2026, past your 750-hour goal. 1 visit is waiting for you to confirm.")
+        XCTAssertEqual(text(hours: 640, required: 600, pending: 0),
+                       "You have 640 of your 750 hours for 2026. You’re on pace.")
+        XCTAssertEqual(text(hours: 640, required: 600, pending: 2),
+                       "You have 640 of your 750 hours for 2026. You’re on pace, and 2 visits are waiting for you to confirm.")
+        XCTAssertEqual(text(hours: 212, required: 600, pending: 0),
+                       "You have 212 of your 750 hours for 2026. You’re 388 hours behind pace.")
+        XCTAssertEqual(text(hours: 212, required: 600, pending: 3),
+                       "You have 212 of your 750 hours for 2026. You’re 388 hours behind pace, and 3 visits are waiting for you to confirm.")
+        XCTAssertEqual(text(hours: 100, required: 106, pending: 1),
+                       "You have 100 of your 750 hours for 2026. You’re 6 hours behind pace, and 1 visit is waiting for you to confirm.")
+        XCTAssertEqual(text(hours: 100, required: 105.5, pending: 0),
+                       "You have 100 of your 750 hours for 2026. You’re 6 hours behind pace.")
+        XCTAssertEqual(text(hours: 99, required: 105.0, pending: 0),
+                       "You have 99 of your 750 hours for 2026. You’re 6 hours behind pace.")
+    }
+
     func testNextActionStartsWithWhatToConfirm() {
         let (line, dest) = LandlordHoursIntentCopy.nextAction(recommendation: .doNothing, pendingCount: 3, hasProperty: true)
         XCTAssertEqual(line, "3 visits are waiting for you to confirm.")
