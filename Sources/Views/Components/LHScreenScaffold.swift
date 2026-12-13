@@ -76,25 +76,6 @@ enum LHHeaderStyle: Equatable {
     }
 }
 
-/// The header's title was cut by its line cap. The sheet scaffold hands it to the content
-/// (`\.lhSheetTitleCut`), so a sheet whose title is the user's own sentence can show it whole.
-struct LHHeaderTitleCutKey: PreferenceKey {
-    static let defaultValue = false
-    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
-}
-
-private struct LHSheetTitleCutEnvKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
-extension EnvironmentValues {
-    /// The sheet header's title is cut (see `LHHeaderTitleCutKey`).
-    var lhSheetTitleCut: Bool {
-        get { self[LHSheetTitleCutEnvKey.self] }
-        set { self[LHSheetTitleCutEnvKey.self] = newValue }
-    }
-}
-
 /// What kind of trailing action the header holds: a label action moves under the title at AX sizes
 /// (a symbol stays on the title row).
 private struct LHHeaderActionKindKey: PreferenceKey {
@@ -121,8 +102,6 @@ struct LHScreenHeader<Accessory: View, Trailing: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var trailingKind: LHHeaderAction.Kind?
-    /// The title's width, to tell whether its line cap cut it (`LHHeaderTitleCutKey`).
-    @State private var titleWidth: CGFloat = 0
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
     private var ax: Bool { typeSize.isAccessibilitySize }
     /// At AX sizes a label action ("Add rental") takes its own row under the title.
@@ -153,7 +132,6 @@ struct LHScreenHeader<Accessory: View, Trailing: View>: View {
                     // A tab title is one line that shrinks before it breaks a word; detail and sheet titles
                     // wrap to two lines instead (a sheet title that shrank moved its baseline, S2).
                     .lineLimit(ax ? nil : (style == .collection ? 2 : titleLines))
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { titleWidth = $0 }
                     // Only a single long word shrinks (so it never breaks inside itself); a title of
                     // several words wraps instead, keeping its first baseline (S2).
                     .minimumScaleFactor(style == .collection ? 0.6 : 1)
@@ -189,7 +167,6 @@ struct LHScreenHeader<Accessory: View, Trailing: View>: View {
             }
         }
         .onPreferenceChange(LHHeaderActionKindKey.self) { trailingKind = $0 }
-        .preference(key: LHHeaderTitleCutKey.self, value: titleCut)
         // A container, so a screen-level `.accessibilityIdentifier("….screen")` names the header, not
         // every control in it (the back and trailing actions keep their own identifiers).
         .accessibilityElement(children: .contain)
@@ -201,18 +178,6 @@ struct LHScreenHeader<Accessory: View, Trailing: View>: View {
     }
 
     private var leadingAbove: Bool { ax && leading != nil }
-
-    /// The line cap cut the title: its full text needs more lines than it may take. Measured with the
-    /// title's font at the title's width (a hidden second `Text` would need a `fixedSize`).
-    private var titleCut: Bool {
-        guard !ax, style != .collection, titleWidth > 1 else { return false }
-        let base = style.uiFont
-        let font = style == .detail ? UIFont.systemFont(ofSize: base.pointSize, weight: .semibold) : base
-        let height = (title as NSString).boundingRect(with: CGSize(width: titleWidth, height: .greatestFiniteMagnitude),
-                                                      options: [.usesLineFragmentOrigin, .usesFontLeading],
-                                                      attributes: [.font: font], context: nil).height
-        return (height / font.lineHeight).rounded() > CGFloat(titleLines)
-    }
 
     /// Half the room a one-line title leaves in the 44pt row, above and below the title, so a wrapped
     /// title keeps the same distance from its last baseline to the content as a one-line title (S3).
@@ -460,7 +425,6 @@ struct LHSheetScreenModifier: ViewModifier {
     var background: Color
 
     @State private var scrolled: CGFloat = 0
-    @State private var titleCut = false
     @State private var width: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.layoutBand) private var band
@@ -469,7 +433,6 @@ struct LHSheetScreenModifier: ViewModifier {
         let ax = typeSize.isAccessibilitySize
         let inset = LHMetrics.columnInset(band: band, width: width)
         content
-            .environment(\.lhSheetTitleCut, titleCut)
             .lhContentColumn(inset)
             .contentMargins(.top, LHScreenAnatomy.headerToContent - 8, for: .scrollContent)
             .environment(\.defaultMinListHeaderHeight, 0)
@@ -483,7 +446,6 @@ struct LHSheetScreenModifier: ViewModifier {
                 // the wrapped title would hold half the sheet, so it leaves with the content (§1.20 AX).
                 LHSheetHeader(title: title, subtitle: subtitle, style: style, leading: leading, titleLines: titleLines,
                               onClose: onClose)
-                    .onPreferenceChange(LHHeaderTitleCutKey.self) { titleCut = $0 }
                     .padding(.horizontal, inset)
                     .background(background)
                     .offset(y: ax ? -max(0, scrolled) : 0)
