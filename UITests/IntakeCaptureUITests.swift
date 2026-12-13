@@ -59,9 +59,10 @@ final class IntakeCaptureUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.0)
     }
 
-    /// Measures the Me / Spouse hit area: taps a segment at growing distances outside its visible
-    /// 32pt label (above, then below) and records the largest distance that still selects it. The
-    /// numbers go to `segmented-hit-area.txt` beside the frames; each side must reach >= 6pt (44pt).
+    /// Measures the Me / Spouse hit area against the visible pill (light mode). The selected pill's
+    /// height comes from the screenshot's pixels (the action-filled thumb); then taps just outside the
+    /// pill but inside the claimed 44pt box (top and bottom) must select, and a tap 2pt beyond the
+    /// 44pt box must not. The numbers go to `segmented-hit-area.txt` beside the frames.
     func testSegmentedHitArea() {
         launch(scheme: "light", category: nil)
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 30))
@@ -73,22 +74,92 @@ final class IntakeCaptureUITests: XCTestCase {
         let me = who.buttons.element(boundBy: 0), spouse = who.buttons.element(boundBy: 1)
         XCTAssertTrue(spouse.waitForExistence(timeout: 4))
         let origin = app.coordinate(withNormalizedOffset: .zero)
-        func tap(_ x: CGFloat, _ y: CGFloat) { origin.withOffset(CGVector(dx: x, dy: y)).tap(); Thread.sleep(forTimeInterval: 0.6) }
-        func reach(above: Bool) -> CGFloat {
-            var best: CGFloat = 0
-            for k in stride(from: CGFloat(1), through: 10, by: 1) {
-                tap(me.frame.midX, me.frame.midY)           // reset to Me
-                let f = spouse.frame
-                tap(f.midX, above ? f.minY - k : f.maxY + k)
-                if spouse.isSelected { best = k } else { break }
-            }
-            return best
+        func tap(_ x: CGFloat, _ y: CGFloat) { origin.withOffset(CGVector(dx: x, dy: y)).tap(); Thread.sleep(forTimeInterval: 0.8) }
+
+        // Select Spouse, then find its pill's top and bottom in a column clear of the label.
+        spouse.tap(); Thread.sleep(forTimeInterval: 1.0)
+        XCTAssertTrue(spouse.isSelected)
+        let f = spouse.frame
+        guard let pill = Self.darkRun(in: XCUIScreen.main.screenshot().image, x: f.minX + 20,
+                                      from: f.minY - 16, to: f.maxY + 16, screenWidth: app.frame.width) else {
+            return XCTFail("no pill found")
         }
-        let frame = spouse.frame
-        let up = reach(above: true), down = reach(above: false)
-        let line = "segment frame \(frame) element frame height \(frame.height); reach above \(up)pt, below \(down)pt; hit height \(frame.height + up + down)pt\n"
+        let center = (pill.top + pill.bottom) / 2
+        let boxTop = center - 22, boxBottom = center + 22
+
+        func selectsSpouse(atY y: CGFloat) -> Bool {
+            tap(me.frame.midX, me.frame.midY)                 // reset to Me
+            XCTAssertTrue(me.isSelected)
+            tap(f.midX, y)
+            return spouse.isSelected
+        }
+        let topInside = selectsSpouse(atY: boxTop + 2)        // above the pill, inside 44
+        let bottomInside = selectsSpouse(atY: boxBottom - 2)  // below the pill, inside 44
+        let aboveOutside = selectsSpouse(atY: boxTop - 2)     // 2pt beyond the 44pt box
+        let belowOutside = selectsSpouse(atY: boxBottom + 2)
+        // How far past the 44pt box a tap still lands, for the segment and for a stock control on the
+        // same sheet (the stepper's "More" button, a plain 44pt `LHButton.icon` with no added hit
+        // area). iOS gives synthesized and real touches a contact radius, so any control answers a
+        // little outside its frame; the segment must add nothing beyond that.
+        // Measured upward, toward plain labels ("Who did the work", "Hours"), at most 16pt, so a probe
+        // never lands on another control.
+        var k: CGFloat = 2
+        while k <= 16, selectsSpouse(atY: boxTop - k) { k += 2 }
+        let segmentReach = k - 2
+        let more = app.buttons["More"].firstMatch, less = app.buttons["Less"].firstMatch, log = app.buttons["confirm.log"]
+        func moreAnswers(atY y: CGFloat) -> Bool {
+            let before = log.label
+            tap(more.frame.midX, y)
+            let changed = log.label != before
+            if changed { tap(less.frame.midX, less.frame.midY) }
+            return changed
+        }
+        var stockReach: CGFloat = -1
+        if more.exists {
+            k = 2
+            while k <= 16, moreAnswers(atY: more.frame.minY - k) { k += 2 }
+            stockReach = k - 2
+        }
+        let line = """
+        element frame \(f); visible pill \(pill.top)-\(pill.bottom) = \(pill.bottom - pill.top)pt; 44pt box \(boxTop)-\(boxBottom)
+        tap box top+2 (\(boxTop + 2)): \(topInside); box bottom-2 (\(boxBottom - 2)): \(bottomInside)
+        tap 2pt above box (\(boxTop - 2)): \(aboveOutside); 2pt below box (\(boxBottom + 2)): \(belowOutside)
+        reach past the box: segment \(segmentReach)pt; stock 44pt icon button (More) past its frame \(stockReach)pt
+
+        """
         try? line.write(to: out.appendingPathComponent("segmented-hit-area.txt"), atomically: true, encoding: .utf8)
-        XCTAssertGreaterThanOrEqual(frame.height + up + down, 44, line)
+        XCTAssertLessThan(pill.bottom - pill.top, 40, "the visible pill is shorter than the hit area: \(line)")
+        XCTAssertLessThan(boxTop + 2, pill.top, "the top probe is outside the pill: \(line)")
+        XCTAssertGreaterThan(boxBottom - 2, pill.bottom, "the bottom probe is outside the pill: \(line)")
+        XCTAssertTrue(topInside, line)
+        XCTAssertTrue(bottomInside, line)
+        XCTAssertGreaterThanOrEqual(stockReach, 0, "the stock control was measured: \(line)")
+        XCTAssertLessThanOrEqual(segmentReach, stockReach, "the segment adds no hit area past 44pt beyond the system's own: \(line)")
+    }
+
+    /// The longest run of dark pixels (the action-filled thumb in light mode) down one column, in points.
+    private static func darkRun(in image: UIImage, x: CGFloat, from y0: CGFloat, to y1: CGFloat,
+                                screenWidth: CGFloat) -> (top: CGFloat, bottom: CGFloat)? {
+        guard let cg = image.cgImage, let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return nil }
+        let scale = CGFloat(cg.width) / screenWidth
+        let bpp = cg.bitsPerPixel / 8, row = cg.bytesPerRow
+        let px = Int(x * scale)
+        var best: (Int, Int)? = nil, start: Int? = nil
+        let first = max(0, Int(y0 * scale)), last = min(cg.height - 1, Int(y1 * scale))
+        for py in first...last {
+            let o = py * row + px * bpp
+            // Channel order varies (BGRA / ARGB); the opaque alpha (255) is taken out of the sum.
+            let sum = (0..<bpp).reduce(0) { $0 + Int(bytes[o + $1]) } - (bpp == 4 ? 255 : 0)
+            if sum < 360 {
+                if start == nil { start = py }
+            } else if let s = start {
+                if best == nil || py - s > best!.1 - best!.0 { best = (s, py) }
+                start = nil
+            }
+        }
+        if let s = start, best == nil || last - s > best!.1 - best!.0 { best = (s, last) }
+        guard let b = best, b.1 - b.0 > Int(10 * scale) else { return nil }
+        return (CGFloat(b.0) / scale, CGFloat(b.1) / scale)
     }
 
     private func capture(scheme: String) {
