@@ -1,6 +1,6 @@
 # Spec: Dormer agent connector (remote MCP server on Google and Apple sign-in)
 
-Date: 2026-12-12 · Status: draft 7, phase 0 findings folded in, 2026-12-12 (D1 to D7 decided, D8 reversed, D9 to D12 decided by Brian on 2026-12-12; D4 decided by Brian on 2026-12-12: own server, see section 11) · Author: architect agent · Validation: draft 3 reviewed PASS WITH FIXES; draft 5 reviewed PASS WITH FIXES; drafts 6 and 7 are not re-reviewed yet; the phase 0 skeleton and spike claims passed an independent Opus verifier (section 11 item 1)
+Date: 2026-12-12 · Status: draft 8, Inbox source line aligned with the Log time v2 r3 contract (see 6.3); draft 7 folded in phase 0 findings, 2026-12-12 (D1 to D7 decided, D8 reversed, D9 to D12 decided by Brian on 2026-12-12; D4 decided by Brian on 2026-12-12: own server, see section 11) · Author: architect agent · Validation: draft 3 reviewed PASS WITH FIXES; draft 5 reviewed PASS WITH FIXES; drafts 6 and 7 are not re-reviewed yet; the phase 0 skeleton and spike claims passed an independent Opus verifier (section 11 item 1)
 
 How to read this spec:
 - **[repo]** = checked in this repo today, with the file named.
@@ -18,7 +18,7 @@ How to read this spec:
 1. A small server (`dormer-connect`) holds a provider-neutral Dormer account. A Google identity, an Apple identity or both can point to it. It is an OAuth 2.1 authorization server and a remote MCP server on one domain.
 2. The app signs in with Google (basic scopes only) or with Apple. The same two choices appear on the web consent step. The server checks the identity token once and never stores Google or Apple tokens.
 3. Agents call three tools: `log_activity`, `check_hours`, `whats_waiting`.
-4. `log_activity` never writes a record. The server holds the item until the app collects it into the Inbox, tagged "From Claude" with the time. Pushes and lock-screen notifications carry fixed text only, never item details.
+4. `log_activity` never writes a record. The server holds the item until the app collects it into the Inbox, shown with the source line "From Claude" (plus the time on the day it was sent). Pushes and lock-screen notifications carry fixed text only, never item details.
 5. Records stay in the user's private iCloud database. The app, not the server, works out the hours. It sends the server a small totals summary for `check_hours`.
 6. Duplicates across devices are prevented by reusing the app's own rule: one stable key per item gives one record ID on every device. One additive iCloud field (`sourceText`, added by Log time v2, 6.7) is the only schema change.
 7. The server keeps: email (which can be an Apple private-relay address), Google or Apple ID, device push tokens, connections, items not yet confirmed, one totals summary. Delete account removes all of it.
@@ -577,7 +577,7 @@ Decided by Brian on 2026-12-12, for his Muse setup. Email-in waits until users a
 
 - **What it is.** One API token per account, shown once. It works only on two REST calls: `POST /v1/key/activities` (same input and behaviour as `log_activity`) and `GET /v1/key/waiting` (same output as `whats_waiting`). It cannot read hours, cannot reach `/mcp` and cannot touch the account.
 - **Where it is made.** On the `/account` web page only, never in the app. A feature hidden inside the app binary risks guideline 2.3.1 (hidden or undocumented features) [inferred: cited by the reviewer, not re-read today]. The web page shows the row only for accounts with a server-side `personal_key` flag, set by hand for Brian's account. The page shows the label, the made date, the **last-used date** and an **optional expiry**, and has Revoke.
-- **How it behaves.** The token is 256 random bits with a `dmr_pk_` prefix, stored hashed, sent as a bearer header, never in a URL. It has a label (for example "Muse") that becomes the source tag in the Inbox, a default person, and the same duplicate guard, limits and caps as a connection. An expired or revoked key gets `401`.
+- **How it behaves.** The token is 256 random bits with a `dmr_pk_` prefix, stored hashed, sent as a bearer header, never in a URL. It has a label (for example "Muse") that becomes the source label in the Inbox row's second line, a default person, and the same duplicate guard, limits and caps as a connection. An expired or revoked key gets `401`.
 - **Where Muse keeps it.** In `~/.config/dormer/api_key` (file mode 600), the owner's standard place for service keys. Never in the Obsidian vault, a repo or a capture.
 - **Same path.** Items it sends go through the same `agent_entries` table, collect flow and Inbox. Nothing skips the confirm step.
 
@@ -695,10 +695,10 @@ Edge cases:
 | User signs out on one device | That device stops collecting. Its Inbox items stay. |
 | Summary pushed by a stale device | Blocked: push only after a successful pull (4.4). |
 
-### 6.3 Source tag
+### 6.3 Source line
 
-- **Inbox row:** one `LHTag` reading "From Claude" (or the agent's label), plus the time sent, in the row's secondary line. No new row type, no button in the row, no brand logos. The row and tag follow `docs/design/DESIGN-STANDARD.md`.
-- **Confirm sheet:** a generic line "Sent from <label> · <time>", for example "Sent from Claude · Dec 12, 2:04 PM", above the fields. The sheet draws it from the source; the connector supplies only the label (6.7). The user can edit every field before confirming.
+- **Inbox row (r3 contract, as built by Log time v2):** the source sits in the row's grey second (meta) line. There is no separate `LHTag` for the source; the row keeps its category chip or status tag. On the day the Inbox section names: "From Claude · 3:00". On any other day: "From Claude" only, because the section header names the day. The label is the agent's label (for example "Muse"). No new row type, no button in the row, no brand logos. The row follows `docs/design/DESIGN-STANDARD.md`. [source: `intake-contract.md`, "Source line (r3, as built)", Log time v2 commit `8d6b441b`, source-line code `fd877bf5`]
+- **Confirm sheet:** exactly one source line, the header subtitle, with the full date and time, for example "From Claude · Dec 12, 2:04 PM". The older "Sent from" wording is gone. The app formats it (`InboxFormat.rowMeta` and `sourceLine`; strings `inbox.row.from`, `inbox.row.meta` and `confirm.from`, table "Inbox"); the connector supplies only the label (`senderName`, from `sourceLabel`; 6.7). The user can edit every field before confirming.
 - **Record detail and reports:** source shows as the agent label with both times. `AuditReportBuilder` and the CSV get the new source value. [repo: `Sources/Services/AuditReportBuilder.swift`, `AuditReportCSV.swift` exist; the mapping change is for the builder to scope]
 - **Bulk action:** "Dismiss all from Claude" in the Inbox filter, for a misbehaving agent.
 - All strings go through the String Catalog and the copy playbook. The user-facing name for "agent" is open question Q2.
@@ -757,12 +757,12 @@ The rule for both tracks: **one parser and one Inbox path.**
 - `IntakeSource` ships with `logTimeIntent` and `shareSheet(appBundleId:)`. **The connector adds `agent(label:entryId:)` and the `.agent` `Kind` and `EntrySource` cases in phase 2.**
 - **Log time v2 adds `TimeEntry.sourceText`** (optional, additive, synced; its production schema deploy is a release prerequisite) and the `Kind` and `EntrySource` cases for intent and share sheet. The connector does not add it.
 - Source keys: `intent:<uuid>`, `share:<uuid>`, `agent:<uuid>`. They flow into `CaptureIdentity.entryId` unchanged.
-- The confirm sheet line is generic, "Sent from <label> · <time>", driven by the source. The Review and Confirm notification actions stay the connector's.
+- The confirm sheet line is generic, "From <label> · <date and time>", driven by the source (6.3). The Review and Confirm notification actions stay the connector's.
 
 **Landed by Log time v2** [observed: `intake-contract.md` in the side-session notes folder; branch `worktree-agent-ae0dac507276eff31`, commits `9d238cf9` and `abff8114`; **not yet verified or merged**, its verifier is running; file `Sources/Services/Capture/Intake/CaptureIntake.swift`]:
 - `submit(_:) -> IntakeOutcome` sits beside `intake(_:)`. `IntakeOutcome` is `.added`, `.duplicate`, `.emptyText` or `.noProfile`. The agent path uses `submit` so it knows why nothing was added.
 - `Suggestion.Kind` gains `.intent` and `.share`, and `Kind.isUserSent` is true for both. **The connector adds `.agent` to `isUserSent` in phase 2** (mute rules skip user-sent kinds; the row title is the user's text). `EntrySource` gains `.intent` and `.share`. `TimeEntry.sourceText` is synced. `sourceKey` is unchanged.
-- `IntakeSource.label` feeds `Suggestion.sourceLabel`; `.agent(label:)` returns the label, so the row tag and the sheet line say "Claude" with no UI change.
+- `IntakeSource.label` feeds `Suggestion.sourceLabel`; `.agent(label:)` returns the label, so the row's source line and the sheet line say "Claude" with no UI change.
 - `NoteDateResolver` now returns no date for "tomorrow" and "next <weekday|week…>". So future-phrased agent text never sets a date; the item falls back to the received day.
 - The connector's agent path adopts this function once `abff8114` lands on `main` (phase 2 acceptance 19).
 
@@ -920,9 +920,9 @@ Order inside the phase: 1a Google end to end (7 to 9 days), then 1b Apple on the
 - Server: OAuth endpoints, CIMD and DCR, the web sign-in page with Google and Apple, consent page with the never-skip and loopback rules, per-IP limits, refresh grace window, `/mcp` with the three tools, `agent_entries`, `summaries`, silent push, item caps, the App Review demo path.
 - Also server: the "Whose hours" question and `default_person` on the grant, relative `me` and `other`, the trust line, the personal key with its `/account` web controls and two REST calls, capped visible pushes, the 53-day warning push, `expires_at`.
 - Also app: adopt the shared intake function that Log time v2 builds (6.7), the agent-item notification category with fixed text, hidden-preview placeholder and authenticated Confirm, a **new notification content extension target** (its own bundle ID, App Group entitlement and provisioning profile) with the per-item `NSFileProtectionComplete` copy, the Review action, the expiry warning, the default-person row, assistant rows behind per-assistant flags, tester-only "Copy link for Claude", the word rules in 6.3.
-- App: `Suggestion.Kind.agent`, `EntrySource.agent`, the `agent(label:entryId:)` intake source, collect, ack, resolve outbox, summary push with `time_zone` and `current_tax_year`, device-side day and year rules, source tag, per-agent bulk dismiss, connections list.
+- App: `Suggestion.Kind.agent`, `EntrySource.agent`, the `agent(label:entryId:)` intake source, collect, ack, resolve outbox, summary push with `time_zone` and `current_tax_year`, device-side day and year rules, source line, per-agent bulk dismiss, connections list.
 - Acceptance:
-  1. From Claude and from ChatGPT, once with an account signed in by Google and once by Apple on the web step. The Apple run uses an account **created in the app**, and the web sign-in must land on that same account (same `sub`, which shows the Services ID grouping works). The Apple callback works in Safari and Chrome with the cross-site post. In each run: `log_activity` returns `waiting`; the item appears in the Inbox tagged with the right source and the time sent; totals do not change until Confirm.
+  1. From Claude and from ChatGPT, once with an account signed in by Google and once by Apple on the web step. The Apple run uses an account **created in the app**, and the web sign-in must land on that same account (same `sub`, which shows the Services ID grouping works). The Apple callback works in Safari and Chrome with the cross-site post. In each run: `log_activity` returns `waiting`; the item appears in the Inbox with the right source in the row's second line and the right full date and time on the confirm sheet; totals do not change until Confirm.
   2. **No doubles.** Two devices on one iCloud account both collect one item, both confirm while offline, then sync: exactly one `TimeEntry` exists and totals rise once. Automated test at the store level plus one two-simulator run.
   3. **Retry.** The same call sent three times, with a key and without, creates one item.
   4. **Offline.** An item sent while every device is offline for a simulated 5 days is collected on next launch, once.
@@ -956,7 +956,7 @@ Order inside the phase: 1a Google end to end (7 to 9 days), then 1b Apple on the
 
   15. **Notification Confirm and lock screen.** On a locked device, the notification shows only the fixed text, with previews on and with previews hidden (screenshots of both). Expanded and unlocked, it shows the fields. Expanded while locked with previews set to Always, it still shows only the fixed text. The App Group holds one copy per notified item, each with complete file protection, and none after the item resolves; the Inbox file is not in the App Group. Confirm asks for unlock, then writes one record with the agent source fields without opening the app, and totals rise once. An incomplete item shows Review, not Confirm. With the app force-quit, the plain visible push still arrives. No push payload or notification body contains item text (checked in the server payload and the notification request).
   16. **Expiry.** With the clock moved to day 53 the row shows the warning and one notification is posted; at day 60 the item is gone from the server (text null) and from both devices' Inboxes.
-  17. **Personal key.** With the flag on, a key made on `/account` logs an item that arrives tagged with its label; the page shows its last-used date; the key gets `403` on hours and `401` on `/mcp`; a revoked or expired key gets `401`. With the flag off, the web row is absent and the endpoints refuse. The app binary has no personal-key screen or string.
+  17. **Personal key.** With the flag on, a key made on `/account` logs an item that arrives with its label as the source in the row's second line; the page shows its last-used date; the key gets `403` on hours and `401` on `/mcp`; a revoked or expired key gets `401`. With the flag off, the web row is absent and the endpoints refuse. The app binary has no personal-key screen or string.
   18. **Words.** A grep of the String Catalog entries for this feature finds no "connector", "MCP", "server" or "token", and no screen shows the raw link.
   19. **Shared intake.** Once `abff8114` (Log time v2's `CaptureIntake`) is on `main`, the agent path calls `submit(_:)` through `IntakeSource.agent(label:entryId:)`, and `.agent` is in `Kind.isUserSent`. A fixture agent item with future-phrased text ("tomorrow") sets no date. Log time v2's own use of it is that track's acceptance, not this one's.
 
@@ -1141,7 +1141,7 @@ Each item gives the finding, then its evidence. [observed] means seen in a doc, 
 
 ### 9. Intake agreement with Log time v2 (6.1, 6.2, 6.3, 6.7, phase 2)
 
-- Log time v2 builds `CaptureIntake` (landed on its branch at `abff8114`, not yet verified or merged; details in 6.7) and adds `TimeEntry.sourceText` (its production schema deploy is a release prerequisite). The connector adds `agent(label:entryId:)` and the `.agent` cases in phase 2, and no longer lists `sourceText` in its own work. The confirm sheet line is generic: "Sent from <label> · <time>". Source keys are unchanged. Spouse with tracking off stays Spouse and unconfirmable (that track tests it).
+- Log time v2 builds `CaptureIntake` (landed on its branch at `abff8114`, not yet verified or merged; details in 6.7) and adds `TimeEntry.sourceText` (its production schema deploy is a release prerequisite). The connector adds `agent(label:entryId:)` and the `.agent` cases in phase 2, and no longer lists `sourceText` in its own work. The confirm sheet line is generic: "From <label> · <date and time>" (r3 source-line contract, 6.3). Source keys are unchanged. Spouse with tracking off stays Spouse and unconfirmable (that track tests it).
 - **Evidence:** `intake-agreement-connector.md` in the side-session notes folder; the final signature will be in `intake-contract.md` there.
 
 ### 10. Plan and estimate changes (1, 9)
