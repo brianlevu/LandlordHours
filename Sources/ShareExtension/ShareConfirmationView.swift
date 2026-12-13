@@ -90,6 +90,9 @@ struct ShareConfirmationView: View {
                     .font(.subheadline)
                     .foregroundStyle(ShareInk.textSecondary)
             }
+            // Both lines wrap in full at every size (r4): in this HStack the body was measured one line
+            // short at XXL ("…confirm it in…", 271.7x23pt) and the card's text sat off-centre.
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
