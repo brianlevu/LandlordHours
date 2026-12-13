@@ -4,9 +4,10 @@ import SwiftUI
 //
 // Segmented: one struct replaces BPSegmentedPicker, LogWhoPicker and the confirm sheet's picker.
 // Capsule track `backgroundTertiary`, height 36, 2–3 segments (more → `LHRow.Value`), labels
-// `.subheadline.semibold`; the selected thumb is `backgroundSecondary` with a hairline and
-// `textPrimary` ink; motion `segmentSlide` (0.25 spring, labels crossfade 0.15; crossfade only under
-// Reduce Motion); `.selection` haptic; min segment width 64.
+// `.subheadline.semibold`; the selected thumb is filled `action` with `onAction` ink (8.5:1 light,
+// 9.1:1 dark against the track: non-text contrast >= 3:1); every segment's hit area is >= 44pt tall
+// (the 32pt label plus `tapPad` each side); motion `segmentSlide` (0.25 spring, labels crossfade
+// 0.15; crossfade only under Reduce Motion); `.selection` haptic; min segment width 64.
 //
 // Stepper: one struct replaces LogHoursStepper and the confirm sheet's stepper. Two `LHButton.icon`
 // (`minus`, `plus`) flank the value in `.title2.rounded.semibold` tabular, value column 100pt (fits
@@ -37,6 +38,8 @@ struct LHSegmented<Value: Hashable>: View {
 
     static var height: CGFloat { 36 }
     static var minSegmentWidth: CGFloat { 64 }
+    /// Extra hit area above and below each segment's 32pt label, so the tap target is 44pt.
+    static var tapPad: CGFloat { max(0, (LHMetrics.minTap - (height - 4)) / 2) }
 
     init(_ options: [Option], selection: Binding<Value>, accessibilityLabel: String? = nil) {
         self.init(options, optionalSelection: Binding(get: { selection.wrappedValue },
@@ -62,7 +65,7 @@ struct LHSegmented<Value: Hashable>: View {
                 } label: {
                     Text(option.label)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(selected ? colors.textPrimary : colors.textSecondary)
+                        .foregroundStyle(selected ? colors.onAction : colors.textSecondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                         .padding(.horizontal, 10)
@@ -71,12 +74,14 @@ struct LHSegmented<Value: Hashable>: View {
                         .background {
                             if selected {
                                 Capsule()
-                                    .fill(colors.backgroundSecondary)
-                                    .overlay(Capsule().strokeBorder(colors.border, lineWidth: LHMetrics.hairline))
+                                    .fill(colors.action)
                                     .matchedGeometryEffect(id: "thumb", in: thumb)
                             }
                         }
-                        .contentShape(Capsule())
+                        // A 44pt-tall hit area around the 32pt segment without growing the track.
+                        .padding(.vertical, Self.tapPad)
+                        .contentShape(Rectangle())
+                        .padding(.vertical, -Self.tapPad)
                         .animation(AppAnimation.quick, value: selected)
                 }
                 .buttonStyle(.plain)
