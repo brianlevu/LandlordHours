@@ -449,21 +449,6 @@ What this changes elsewhere in this document: "12pt above the tab bar" in §1.3b
 
 SF Symbols and the mono mark B template only; numbers `.rounded` tabular via `LHFormat.hours`; small: value + label; medium: value + current house render; Lock Screen/Island: mono glyph + hours; checked in accented and tinted modes; ≤ 2 text lines; no tool renders.
 
-### 1.28 Duration beam `LHDurationBeam` (amendment, Log time v2 Beam, round 4, 2026-12-12)
-
-A ruler of timber under a fixed reading line: drag it, the hours follow. 24pt per 15 min (96 per hour), height 80 (grows with the hour labels' Dynamic Type), clipped to the card with 10% edge fades. Quarter and hour ticks in `draftingInk`, the built part in `timber`; one 3pt `action` reading line over the ticks and beam only, so hour labels are never covered. Snaps to 15 min with a selection haptic; range 0–24 h. VoiceOver: one adjustable element, ±15 min. Presets follow the ruler as `LHChip` 30m · 1h · 2h · 4h. Unset reads "0 h 00 m" in `textTertiary`. **[unit: `LHDurationMathTests`]**
-
-### 1.29 Record card (Log time v2 Beam)
-
-Order: the read-back sentence (§1.14 amendment) → one footnote naming what the note didn't say ("Not in your note: You, Today.") → the duration (numerals, beam, presets) → the rental's house (`LHHouseReadback`) with "Pine Cabin · 59 → 60 of 100h" → rental, work, who and day as quiet menus (`action` text + chevron). The menus wrap evenly: when they need two lines they share the items out, so one menu never sits alone under a full line (`LogEvenFlow`). Needs-you states ask only for what is missing, with an `LHTag` "Needs you": "Which rental?" (house tiles; the duration collapses to its numerals) and "How long did it take?" (no hours are ever assumed). The Log button names the first gap ("Pick a rental to log", "Set the time to log").
-
-
-**Menu wrap (decided 2026-12-12, r2).** 3 menus on 2 lines: 1+2 with Today on the full line; no orphan Today. `LogEvenFlow` keeps the most even split (critic fix 3); the gate's "1+2 at xxxl" finding is this rule, not a defect.
-
-### 1.30 House read-back `LHHouseReadback` (amendment, 2026-12-12)
-
-The rental's own house at its current stage (`RentalTileHouse`), with the next stage drafted behind it when this log would cross. In the logging moment it grows from its spot in the card (one `matchedGeometryEffect`) to 78% width, ≤ 340pt; the next stage fades in (`stageFade`), the windows light 0.25 s later (`windows`). Reduce Motion: crossfades only. A log that does not cross a stage gets the small win instead: the hours count up and one timber piece slides in (~1 s). A tap skips either. Today never replays a change the sheet already showed (`HouseSeenLedger`).
-
 ### 1.27 Adaptive layout: one model for iPhone, iPad and the iPhone Duo
 
 **Rewritten 2026-10-24** (Brian: "make sure the design system is updated so that the layout for normal iPhone, iPad and iPhone Duo are consistent"). The 2026-10-23 model (bands A/B/C, `NavigationSplitView`, the iPad sidebar, a `Table`, an `.inspector`) is replaced by the model the locked Duo design proved: **two layout modes, chosen by the width the app actually gets.** Every change to the 2026-10-23 rules is listed in "What changed" at the end of this section. Earlier spec: `~/AgentScratch/landlordhours/2026-10-23/adaptive/spec.md` r2 (history only).
@@ -699,6 +684,21 @@ Sources: `~/AgentScratch/landlordhours/2026-10-24/duo-concept-v6/` (README, fram
 | AD21 | Stacked: ≥ 3 To confirm rows | 1 row + "See all N" + On the record today, gap ≤ 20%, "All rentals" included (**relaxed 2026-10-25** to the v7 frame) | ≈ 380pt free in the half against ≈ 406pt for 3 rows + header + foot + On the record |
 
 ---
+
+### 1.28 Duration beam `LHDurationBeam` (amendment, Log time v2 Beam, round 4, 2026-12-12)
+
+A ruler of timber under a fixed reading line: drag it, the hours follow. 24pt per 15 min (96 per hour), height 80 (grows with the hour labels' Dynamic Type), clipped to the card with 10% edge fades. Quarter and hour ticks in `draftingInk`, the built part in `timber`; one 3pt `action` reading line over the ticks and beam only, so hour labels are never covered. Snaps to 15 min with a selection haptic; range 0–24 h. VoiceOver: one adjustable element, ±15 min. Presets follow the ruler as `LHChip` 30m · 1h · 2h · 4h. Unset reads "0 h 00 m" in `textTertiary`. **[unit: `LHDurationMathTests`]**
+
+### 1.29 Record card (Log time v2 Beam)
+
+Order: the read-back sentence (§1.14 amendment) → one footnote naming what the note didn't say ("Not in your note: You, Today.") → the duration (numerals, beam, presets) → the rental's house (`LHHouseReadback`) with "Pine Cabin · 59 → 60 of 100h" → rental, work, who and day as quiet menus (`action` text + chevron). The menus wrap evenly: when they need two lines they share the items out, so one menu never sits alone under a full line (`LogEvenFlow`). Needs-you states ask only for what is missing, with an `LHTag` "Needs you": "Which rental?" (house tiles; the duration collapses to its numerals) and "How long did it take?" (no hours are ever assumed). The Log button names the first gap ("Pick a rental to log", "Set the time to log").
+
+
+**Menu wrap (decided 2026-12-12, r2).** 3 menus on 2 lines: 1+2 with Today on the full line; no orphan Today. `LogEvenFlow` keeps the most even split (critic fix 3); the gate's "1+2 at xxxl" finding is this rule, not a defect.
+
+### 1.30 House read-back `LHHouseReadback` (amendment, 2026-12-12)
+
+The rental's own house at its current stage (`RentalTileHouse`), with the next stage drafted behind it when this log would cross. In the logging moment it grows from its spot in the card (one `matchedGeometryEffect`) to 78% width, ≤ 340pt; the next stage fades in (`stageFade`), the windows light 0.25 s later (`windows`). Reduce Motion: crossfades only. A log that does not cross a stage gets the small win instead: the hours count up and one timber piece slides in (~1 s). A tap skips either. Today never replays a change the sheet already showed (`HouseSeenLedger`).
 
 ## S. Screen anatomy: tokens → components → screen scaffolds (decided 2026-10-27)
 

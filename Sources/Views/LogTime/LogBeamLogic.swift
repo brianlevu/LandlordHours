@@ -226,8 +226,9 @@ enum LogTileFit {
     static let spacing: CGFloat = 8
     static let padding: CGFloat = 6
 
-    /// Whether every name fits two lines of a three-to-a-row tile at `minimumScale` (gate r2:
-    /// equal tiles, at most two lines below AX, no truncation). `width` 0 (not measured yet) = fits.
+    /// Whether every name fits two lines of a three-to-a-row tile at `minimumScale` (gate r2: tiles in
+    /// a row share one height, at most two lines below AX, no truncation; a short last row's tile
+    /// spans the row's empty cells, 6207a190). `width` 0 (not measured yet) = fits.
     static func fitsThree(_ names: [String], width: CGFloat, size: DynamicTypeSize) -> Bool {
         fits(names, perRow: 3, width: width, size: size)
     }
