@@ -59,6 +59,24 @@ final class ScreenAnatomyUITests: XCTestCase {
         }
     }
 
+    /// The five tabs and the Log time sheet at rest, for `frame_check.py consistency` (S1-S3):
+    /// `anatomy-<tab>-<scheme>.png`. The sheet opens through the Log time tab, as a user opens it.
+    func testCaptureAnatomyAtRest() {
+        continueAfterFailure = true
+        for scheme in ["light", "dark"] {
+            for (tab, name) in [(0, "today"), (5, "inbox"), (6, "records"), (1, "rentals"), (4, "settings"), (2, "logtime")] {
+                launch(tab: tab, extra: ["-LHColorScheme", scheme])
+                XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10) || app.buttons["sheet.close"].waitForExistence(timeout: 10))
+                if tab == 2 {
+                    XCTAssertTrue(app.buttons["sheet.close"].waitForExistence(timeout: 8), "the Log time sheet")
+                }
+                sleep(3)
+                save("anatomy-\(name)-\(scheme)")
+                app.terminate()
+            }
+        }
+    }
+
     private func save(_ name: String) {
         let shot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: shot)
