@@ -143,6 +143,39 @@ final class HouseRevealUITests: XCTestCase {
         attach("reveal-after-dismissed-moment")
     }
 
+    /// D6 (conductor r3): a tap that skips the moment before its end state is lit marks nothing, so
+    /// Today plays the drop once after the sheet is gone.
+    func testASkipBeforeTheEndStateIsLitPlaysOnToday() {
+        launch(extra: ["-LHHoldFirstBeat"])
+        settledOnToday()
+        let notes = logTwoHours()
+        let moment = app.descendants(matching: .any)["log.houseMoment"]
+        XCTAssertTrue(moment.waitForExistence(timeout: 3))
+        moment.tap()
+        XCTAssertTrue(waitForProbe("logSheetDismissed,reveal:timberDrop:45->47"),
+                      "Skipped before the end state: Today plays the drop: \(probeLabel())")
+        XCTAssertFalse(notes.exists, "The sheet is gone")
+        pause(4)
+        XCTAssertEqual(probeLabel(), "logSheetDismissed,reveal:timberDrop:45->47", "Once")
+        attach("reveal-after-early-skip")
+    }
+
+    /// D6: a tap after the end state is lit leaves it on screen, so it counts as seen.
+    func testASkipAfterTheEndStateIsLitIsNotReplayed() {
+        launch(extra: ["-LHHoldMoment"])
+        settledOnToday()
+        _ = logTwoHours()
+        let moment = app.descendants(matching: .any)["log.houseMoment"]
+        XCTAssertTrue(moment.waitForExistence(timeout: 3))
+        pause(1.2)   // past the 0.30 s first beat and the windows
+        moment.tap()
+        XCTAssertTrue(waitForProbe("logSheetDismissed", timeout: 8), probeLabel())
+        XCTAssertTrue(waitForNumber("47"))
+        pause(4)
+        XCTAssertEqual(probeLabel(), "logSheetDismissed", "Today does not replay what the sheet showed")
+        attach("no-replay-after-late-skip")
+    }
+
     // MARK: Records
 
     /// An edit in Records plays nothing there; Today plays it once on return, and never again.

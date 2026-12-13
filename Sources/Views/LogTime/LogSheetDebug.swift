@@ -57,9 +57,19 @@ enum LogSheetDebug {
     static var isBeamState: Bool { state.map { $0.count > 1 && $0.hasPrefix("b") && $0.dropFirst().first?.isUppercase == true } ?? false }
 
     /// `-LHHoldMoment`: the house moment or the small win stays on screen (captures).
+    /// `-LHHoldFirstBeat`: the moment stays in its first beat (the end state never lights) and does
+    /// not end by itself, so a UI test can skip it before the end state (D6, conductor r3).
+    static var holdsFirstBeat: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-LHHoldFirstBeat")
+        #else
+        false
+        #endif
+    }
+
     static var holdsMoment: Bool {
         #if DEBUG
-        ProcessInfo.processInfo.arguments.contains("-LHHoldMoment")
+        holdsFirstBeat || ProcessInfo.processInfo.arguments.contains("-LHHoldMoment")
         #else
         false
         #endif

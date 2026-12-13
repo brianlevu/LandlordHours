@@ -44,7 +44,9 @@ extension LogTimeSheet {
             Task { @MainActor in
                 // The house has grown; now the next stage and the windows.
                 try? await Task.sleep(for: .milliseconds(300))
+                guard !LogSheetDebug.holdsFirstBeat else { return }
                 momentLit = true
+                momentEndLit = true
             }
         case .smallWin:
             playing = .smallWin
@@ -53,7 +55,11 @@ extension LogTimeSheet {
             let lead = progress.stageBefore == .complete ? 16 : 60
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(lead))
+                guard !LogSheetDebug.holdsFirstBeat else { return }
                 winCounted = true
+                // The piece lands on the 0.30 s flow; its shadow settles 0.15 + 0.15 s after.
+                try? await Task.sleep(for: .milliseconds(300))
+                momentEndLit = true
             }
         }
         guard !LogSheetDebug.holdsMoment else { return }
@@ -71,7 +77,7 @@ extension LogTimeSheet {
         pendingToast = nil
         momentTask?.cancel()
         var undo = toast.undo
-        if LogSeenMark.shouldMark(ending, momentShown: true), let id = momentRentalID,
+        if LogSeenMark.shouldMark(ending, momentShown: true, endStateLit: momentEndLit), let id = momentRentalID,
            let mark = viewModel.markLogMomentSeen(rentalID: id) {
             let entryUndo = undo
             undo = {

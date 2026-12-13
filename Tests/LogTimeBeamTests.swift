@@ -161,11 +161,21 @@ final class LogSeenMarkTests: XCTestCase {
     }
 
     func testOnlyAnEndStateOnScreenCountsAsSeen() {
-        XCTAssertTrue(LogSeenMark.shouldMark(.completed, momentShown: true), "the moment ran to its end")
-        XCTAssertTrue(LogSeenMark.shouldMark(.skipped, momentShown: true), "a tap skip leaves the end state on screen")
-        XCTAssertFalse(LogSeenMark.shouldMark(.dismissed, momentShown: true), "swiped away mid-moment: Today plays it")
-        XCTAssertFalse(LogSeenMark.shouldMark(.backgrounded, momentShown: true), "backgrounded: Today plays it")
-        XCTAssertFalse(LogSeenMark.shouldMark(.completed, momentShown: false), "Reduce Motion shows no moment")
+        XCTAssertTrue(LogSeenMark.shouldMark(.completed, momentShown: true, endStateLit: true), "the moment ran to its end")
+        XCTAssertFalse(LogSeenMark.shouldMark(.dismissed, momentShown: true, endStateLit: true), "swiped away mid-moment: Today plays it")
+        XCTAssertFalse(LogSeenMark.shouldMark(.backgrounded, momentShown: true, endStateLit: true), "backgrounded: Today plays it")
+        XCTAssertFalse(LogSeenMark.shouldMark(.completed, momentShown: false, endStateLit: true), "Reduce Motion shows no moment")
+    }
+
+    func testASkipAfterTheEndStateIsLitMarks() {
+        XCTAssertTrue(LogSeenMark.shouldMark(.skipped, momentShown: true, endStateLit: true),
+                      "a tap after the end state rendered leaves it on screen: seen")
+    }
+
+    func testASkipBeforeTheEndStateIsLitDoesNotMark() {
+        XCTAssertFalse(LogSeenMark.shouldMark(.skipped, momentShown: true, endStateLit: false),
+                       "a tap in the first beat never showed the end state: Today replays it")
+        XCTAssertFalse(LogSeenMark.shouldMark(.skipped, momentShown: false, endStateLit: false))
     }
 
     func testMarkTouchesOnlyTheRentalsPage() {

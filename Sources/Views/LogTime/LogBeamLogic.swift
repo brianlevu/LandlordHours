@@ -158,7 +158,7 @@ struct LogSeenMark: Equatable {
     enum Ending: Equatable {
         /// It ran to its end state.
         case completed
-        /// A tap skipped it: the end state is what was left on screen.
+        /// A tap skipped it. It counts only once the end state was lit (conductor r3).
         case skipped
         /// The sheet was swiped away before the end state.
         case dismissed
@@ -167,10 +167,15 @@ struct LogSeenMark: Equatable {
     }
 
     /// Only a moment that reached its end state, and was shown at all (never under Reduce Motion,
-    /// where the sheet plays none), counts as seen.
-    static func shouldMark(_ ending: Ending, momentShown: Bool) -> Bool {
+    /// where the sheet plays none), counts as seen. A tap skip counts only when the end state had
+    /// already rendered (`endStateLit`); a skip in the first beat leaves Today to replay it.
+    static func shouldMark(_ ending: Ending, momentShown: Bool, endStateLit: Bool) -> Bool {
         guard momentShown else { return false }
-        return ending == .completed || ending == .skipped
+        switch ending {
+        case .completed: return true
+        case .skipped: return endStateLit
+        case .dismissed, .backgrounded: return false
+        }
     }
 
     let focus: String

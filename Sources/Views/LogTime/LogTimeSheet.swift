@@ -123,6 +123,9 @@ struct LogTimeSheet: View {
     @State var momentLit = false
     /// The small win: the hours have counted up and the timber piece is in.
     @State var winCounted = false
+    /// The moment's end state has rendered (house: lit; win: the piece has landed). D6: a skip
+    /// before this does not mark the page seen, so Today replays the change.
+    @State var momentEndLit = false
     @State var momentProgress: LogHouseProgress?
     @State var pendingToast: LogPendingToast?
     @State var momentTask: Task<Void, Never>?
