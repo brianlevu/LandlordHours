@@ -10,9 +10,13 @@ import SwiftUI
 //     stage fades in (`stageFade`), the windows light (`windows` 0.40, after 0.25 s), and the Fraunces
 //     line "Logged 1h at Pine Cabin." with the stage line under it. It holds, then the sheet closes
 //     and the toast shows (1.9 s in all, ≤ 2.5 s).
-//   - A tap anywhere skips either one. Reduce Motion: crossfades only.
-//   - Today must not play the same change again on return (D6): the sheet marks the house state
-//     it showed as seen in Today's reveal ledger (`HouseSeenLedger`).
+//   - A tap anywhere skips either one (it counts as seen: the end state is on screen).
+//   - Reduce Motion: the sheet plays no moment; it closes with the toast and Today plays its own
+//     quiet change (coordinator r2 D6 contract).
+//   - Today must not replay what the sheet fully showed (D6): only when the moment reaches its end
+//     state (or is skipped by a tap) is the rental's page marked seen in `HouseSeenLedger`. A swipe
+//     away mid-moment or backgrounding marks nothing, so Today plays it. Undo reverts the mark.
+//   - The toast (with Undo) always shows, however the moment ends.
 
 /// The toast that waits for the moment to end.
 struct LogPendingToast {
@@ -24,7 +28,7 @@ extension LogTimeSheet {
     /// Plays the moment for this save, or closes at once when there is none.
     func finishLogged(_ message: String, undo: (() -> Void)?, progress: LogHouseProgress?, rentalID: UUID?) {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        guard usesBeam, let moment = LogMoment.choose(progress: progress), let progress else {
+        guard usesBeam, !reduceMotion, let moment = LogMoment.choose(progress: progress), let progress else {
             onClose()
             AppToastCenter.shared.show(message, kind: .success, undo: undo)
             return
@@ -32,14 +36,14 @@ extension LogTimeSheet {
         noteFocused = false
         pendingToast = LogPendingToast(message: message, undo: undo)
         momentProgress = progress
-        if let rentalID { viewModel.markLogMomentSeen(rentalID: rentalID) }
+        momentRentalID = rentalID
         UIAccessibility.post(notification: .announcement, argument: message)
         switch moment {
         case .houseMoment:
-            withAnimation(reduceMotion ? AppAnimation.reduced : AppAnimation.flow) { playing = .houseMoment }
+            withAnimation(AppAnimation.flow) { playing = .houseMoment }
             Task { @MainActor in
                 // The house has grown; now the next stage and the windows.
-                try? await Task.sleep(for: .milliseconds(reduceMotion ? 150 : 300))
+                try? await Task.sleep(for: .milliseconds(300))
                 momentLit = true
             }
         case .smallWin:
@@ -53,17 +57,27 @@ extension LogTimeSheet {
         momentTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(moment.duration))
             guard !Task.isCancelled else { return }
-            endMoment()
+            endMoment(.completed)
         }
     }
 
-    /// The moment is over (or skipped): close, then the toast with Undo.
-    func endMoment() {
+    /// The moment is over: completed, skipped by a tap, swiped away or backgrounded. The toast with
+    /// Undo always shows; the rental's page is marked seen only when the end state was on screen.
+    func endMoment(_ ending: LogSeenMark.Ending) {
         guard let toast = pendingToast else { return }
         pendingToast = nil
         momentTask?.cancel()
-        onClose()
-        AppToastCenter.shared.show(toast.message, kind: .success, undo: toast.undo)
+        var undo = toast.undo
+        if LogSeenMark.shouldMark(ending, momentShown: true), let id = momentRentalID,
+           let mark = viewModel.markLogMomentSeen(rentalID: id) {
+            let entryUndo = undo
+            undo = {
+                entryUndo?()
+                mark.revert(ledger: HouseSeenLedger())
+            }
+        }
+        if ending != .dismissed { onClose() }
+        AppToastCenter.shared.show(toast.message, kind: .success, undo: undo)
     }
 
     /// The full house moment over the sheet.
@@ -101,7 +115,7 @@ extension LogTimeSheet {
                 }
             }
             .contentShape(Rectangle())
-            .onTapGesture { endMoment() }
+            .onTapGesture { endMoment(.skipped) }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(lt("Closes Log time."))
@@ -111,26 +125,28 @@ extension LogTimeSheet {
             Color.clear
                 .contentShape(Rectangle())
                 .ignoresSafeArea()
-                .onTapGesture { endMoment() }
+                .onTapGesture { endMoment(.skipped) }
                 .accessibilityIdentifier("log.smallWin")
         }
     }
 }
 
 extension AppViewModel {
-    /// D6: the Log time sheet just showed this rental's house change, so Today must not replay it.
-    /// Marks the live state of the rental's page and of "All rentals" as seen (the same figures
-    /// Today's hero draws: `TodayFocusList`, `TodayWindowState`).
-    func markLogMomentSeen(rentalID: UUID, ledger: HouseSeenLedger = HouseSeenLedger()) {
+    /// D6: the Log time sheet fully showed this rental's house change, so Today must not replay it.
+    /// Marks the live state of the rental's own page only (the one the sheet showed; never "All
+    /// rentals"), with the figures Today's hero draws (`TodayFocusList`, `TodayWindowState`).
+    /// Returns the mark so Undo can revert it.
+    @discardableResult
+    func markLogMomentSeen(rentalID: UUID, ledger: HouseSeenLedger = HouseSeenLedger()) -> LogSeenMark? {
         let year = Calendar.current.component(.year, from: Date())
         let goal = houseGoal
         let rentals = properties.map {
             TodayFocusList.Rental(id: $0.id, name: $0.name, hours: propertyCountableHours($0.id, goal: goal, year: year))
         }
-        for focus in TodayFocusList.make(rentals: rentals, goal: goal.targetHours, allRentalsName: "")
-        where focus.rentalID == rentalID || focus.rentalID == nil {
-            let lit = TodayWindowState.loggedToday(entries: timeEntries, rentalIDs: focus.rentalIDs, now: InboxClock.now())
-            ledger.markSeen(HouseSeenState(stage: focus.stage, lit: lit, hours: focus.hours), focus: focus.id, year: year)
-        }
+        guard let focus = TodayFocusList.make(rentals: rentals, goal: goal.targetHours, allRentalsName: "")
+            .first(where: { $0.rentalID == rentalID }) else { return nil }
+        let lit = TodayWindowState.loggedToday(entries: timeEntries, rentalIDs: focus.rentalIDs, now: InboxClock.now())
+        return LogSeenMark.mark(HouseSeenState(stage: focus.stage, lit: lit, hours: focus.hours),
+                                focus: focus.id, year: year, ledger: ledger)
     }
 }

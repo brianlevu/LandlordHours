@@ -85,7 +85,8 @@ struct LogHouseProgress: Equatable {
     static func countedHours(hours: Double, category: ActivityCategory?, participant: Participant, date: Date,
                              goal: HouseGoal, repsParticipant: Participant, spouseJointly: Bool,
                              year: Int, calendar: Calendar = .current) -> Double {
-        guard hours > 0, category?.countsForREPS ?? true, calendar.component(.year, from: date) == year else { return 0 }
+        // Nothing counts until a countable kind of work is chosen.
+        guard hours > 0, let category, category.countsForREPS, calendar.component(.year, from: date) == year else { return 0 }
         switch goal {
         case .reps750: return participant == repsParticipant ? hours : 0
         case .mp500, .mp100: return participant == .selfParticipant || spouseJointly ? hours : 0
@@ -143,5 +144,69 @@ enum LogFootnote {
         case .notInNote: return lt("Not in your note: \(list).")
         case .filledForYou: return lt("Filled in for you: \(list).")
         }
+    }
+}
+
+// MARK: D6: what the sheet showed, Today does not replay
+
+/// The seen-ledger contract for the moment after Log (coordinator r2, Brian's D6 "no double
+/// celebration"): Today must not replay a change the sheet fully showed, and must still play anything
+/// the user did not see.
+struct LogSeenMark: Equatable {
+    /// How the moment ended.
+    enum Ending: Equatable {
+        /// It ran to its end state.
+        case completed
+        /// A tap skipped it: the end state is what was left on screen.
+        case skipped
+        /// The sheet was swiped away before the end state.
+        case dismissed
+        /// The app went to the background mid-moment.
+        case backgrounded
+    }
+
+    /// Only a moment that reached its end state, and was shown at all (never under Reduce Motion,
+    /// where the sheet plays none), counts as seen.
+    static func shouldMark(_ ending: Ending, momentShown: Bool) -> Bool {
+        guard momentShown else { return false }
+        return ending == .completed || ending == .skipped
+    }
+
+    let focus: String
+    let year: Int
+    /// What the ledger held before, so Undo can put it back.
+    let previous: HouseSeenState?
+
+    /// Marks `state` seen for the one focus the sheet showed (the rental), never "All rentals".
+    @discardableResult
+    static func mark(_ state: HouseSeenState, focus: String, year: Int, ledger: HouseSeenLedger) -> LogSeenMark {
+        let previous = ledger.seen(focus: focus, year: year)
+        ledger.markSeen(state, focus: focus, year: year)
+        return LogSeenMark(focus: focus, year: year, previous: previous)
+    }
+
+    /// Undo: the page goes back to what it was before the mark.
+    func revert(ledger: HouseSeenLedger) {
+        if let previous { ledger.markSeen(previous, focus: focus, year: year) } else { ledger.forget(focus: focus, year: year) }
+    }
+}
+
+// MARK: The record's description (r2 ruling)
+
+enum LogBeamDescription {
+    /// Beam never saves model-written text the user has not seen: only a description the user wrote
+    /// (none in Beam's card today) is kept; otherwise nothing. The note itself is saved as the notes.
+    static func toSave(_ form: LogForm) -> String? {
+        form.provenance(.description) == .user ? form.descriptionToSave : nil
+    }
+}
+
+// MARK: Auto-fill gate
+
+enum LogReadGate {
+    /// Whether the note is read to fill the card. "Enter details yourself" turns auto-fill off for
+    /// the entry: nothing the user types afterwards fills a field.
+    static func reads(_ trimmedNote: String, isLog: Bool, manual: Bool) -> Bool {
+        trimmedNote.count >= 6 && isLog && !manual
     }
 }

@@ -126,6 +126,9 @@ struct LogTimeSheet: View {
     @State var momentProgress: LogHouseProgress?
     @State var pendingToast: LogPendingToast?
     @State var momentTask: Task<Void, Never>?
+    /// The rental whose house the moment shows (its page is marked seen when the moment completes).
+    @State var momentRentalID: UUID?
+    @Environment(\.scenePhase) var scenePhase
     @State var beamDrags = 0
     /// The "Log again" row this entry came from (it names the card when there is no note).
     @State var usedRecent: LogRecent?
@@ -209,6 +212,8 @@ struct LogTimeSheet: View {
         .onAppear(perform: setUp)
         .onDisappear {
             readTask?.cancel()
+            // Swiped away mid-moment: the toast (and its Undo) still shows; nothing is marked seen.
+            endMoment(.dismissed)
             momentTask?.cancel()
             if voice.isRecording { voice.finishRecording() }
         }
@@ -231,6 +236,9 @@ struct LogTimeSheet: View {
             }
         }
         .onChange(of: noteFocused) { _, focused in noteFocusChanged(focused) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { endMoment(.backgrounded) }
+        }
         .onChange(of: viewModel.isTimerRunning) { _, running in
             if !running, mode == .timerRunning { withMotion { mode = .timerIdle } }
         }
@@ -254,8 +262,8 @@ struct LogTimeSheet: View {
         voice.refreshPermissionState()
         // The rental the shell is showing is the starting point, not the user's choice: a note can
         // still name another rental.
-        form = LogForm.starting(properties: properties, entries: viewModel.timeEntries, rentalShown: rentalShown,
-                                defaultHours: properties.isEmpty ? 1 : nil)
+        // D1: no hours are ever assumed, the first log included.
+        form = LogForm.starting(properties: properties, entries: viewModel.timeEntries, rentalShown: rentalShown)
         recents = LogRecents.derive(entries: viewModel.timeEntries, properties: properties)
         switch route {
         case .log:
@@ -750,7 +758,7 @@ struct LogTimeSheet: View {
     func readNote(delay: Double, source: LogFillSource, rulesOnly: Bool = false) {
         readTask?.cancel()
         let text = form.trimmedNote
-        guard text.count >= 6, mode == .log, !manual, !LogSheetDebug.holdsReading else {
+        guard LogReadGate.reads(text, isLog: mode == .log, manual: manual), !LogSheetDebug.holdsReading else {
             if !LogSheetDebug.holdsReading { isReading = false }
             noteDirty = false
             return
@@ -1064,7 +1072,8 @@ struct LogTimeSheet: View {
             let result = viewModel.logTimeEntry(propertyId: propertyId, participant: participant, category: category,
                                                 hours: hours, date: form.date, notes: form.trimmedNote,
                                                 attachments: attachments, source: usedVoice ? .voice : .manual,
-                                                recordDescription: form.descriptionToSave)
+                                                // Beam never saves model-written text the user hasn't seen.
+                                                recordDescription: usesBeam ? LogBeamDescription.toSave(form) : form.descriptionToSave)
             switch result {
             case .failed(let message): fail(message)
             case .saved(let id):

@@ -41,11 +41,14 @@ final class LogFormProvenanceTests: XCTestCase {
         XCTAssertEqual(form.gap(properties: [pine, oak]), .hours, "how long is the gap the Log button names")
     }
 
-    /// The first log (no rentals yet) keeps 2.2's rows and their assumed hour.
-    func testTheFirstLogStillAssumesAnHour() {
-        let form = LogForm.starting(properties: [], entries: [], defaultHours: 1)
-        XCTAssertEqual(form.hours, 1)
-        XCTAssertTrue(form.hoursIsDefault)
+    /// D1 (coordinator r2 item 6): no hours are assumed anywhere, the first log (no rentals yet)
+    /// included. Its gap asks how long.
+    func testTheFirstLogAssumesNoHours() {
+        var form = LogForm.starting(properties: [], entries: [])
+        XCTAssertEqual(form.hours, 0)
+        XCTAssertFalse(form.hoursIsDefault)
+        form.setCategory(.repairs)
+        XCTAssertEqual(form.gap(properties: [], firstRunName: "Pine Cabin"), .hours, "the first log asks how long")
     }
 
     func testProvenanceMatrix() {
@@ -192,8 +195,9 @@ final class LogButtonWordsTests: XCTestCase {
     }
 
     func testFirstRunNamesBothThings() {
-        var form = LogForm.starting(properties: [], entries: [], defaultHours: 1)
+        var form = LogForm.starting(properties: [], entries: [])
         form.setCategory(.repairs)
+        form.setHours(1)
         XCTAssertEqual(LogTimeFormat.buttonTitle(form: form, properties: [], firstRunName: "  "), "Name your rental")
         let text = LogTimeFormat.buttonTitle(form: form, properties: [], firstRunName: "Pine Cabin").replacingOccurrences(of: "\u{00A0}", with: " ")
         XCTAssertEqual(text, "Add Pine Cabin and log 1h")

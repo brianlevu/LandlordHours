@@ -141,3 +141,109 @@ final class LogFootnoteTests: XCTestCase {
         XCTAssertNil(LogFootnote.line(lead: .notInNote, parts: []))
     }
 }
+
+// MARK: - Coordinator r2: D6 seen ledger, the description ruling, the auto-fill gate
+
+final class LogSeenMarkTests: XCTestCase {
+    private var suite: String!
+    private var ledger: HouseSeenLedger!
+    private let year = 2026
+
+    override func setUp() {
+        super.setUp()
+        suite = "LogSeenMarkTests.\(UUID().uuidString)"
+        ledger = HouseSeenLedger(defaults: UserDefaults(suiteName: suite)!, userId: "test")
+    }
+
+    override func tearDown() {
+        UserDefaults().removePersistentDomain(forName: suite)
+        super.tearDown()
+    }
+
+    func testOnlyAnEndStateOnScreenCountsAsSeen() {
+        XCTAssertTrue(LogSeenMark.shouldMark(.completed, momentShown: true), "the moment ran to its end")
+        XCTAssertTrue(LogSeenMark.shouldMark(.skipped, momentShown: true), "a tap skip leaves the end state on screen")
+        XCTAssertFalse(LogSeenMark.shouldMark(.dismissed, momentShown: true), "swiped away mid-moment: Today plays it")
+        XCTAssertFalse(LogSeenMark.shouldMark(.backgrounded, momentShown: true), "backgrounded: Today plays it")
+        XCTAssertFalse(LogSeenMark.shouldMark(.completed, momentShown: false), "Reduce Motion shows no moment")
+    }
+
+    func testMarkTouchesOnlyTheRentalsPage() {
+        let state = HouseSeenState(stage: .half, lit: true, hours: 60)
+        LogSeenMark.mark(state, focus: "rental-1", year: year, ledger: ledger)
+        XCTAssertEqual(ledger.seen(focus: "rental-1", year: year), state)
+        XCTAssertNil(ledger.seen(focus: CraftDropLedger.allRentalsKey, year: year), "All rentals is never marked")
+    }
+
+    func testUndoRevertsToUnseen() {
+        let mark = LogSeenMark.mark(HouseSeenState(stage: .half, lit: true, hours: 60), focus: "r", year: year, ledger: ledger)
+        mark.revert(ledger: ledger)
+        XCTAssertNil(ledger.seen(focus: "r", year: year))
+    }
+
+    func testUndoRestoresThePreviousState() {
+        let before = HouseSeenState(stage: .framing, lit: false, hours: 30)
+        ledger.markSeen(before, focus: "r", year: year)
+        let other = HouseSeenState(stage: .framing, lit: false, hours: 10)
+        ledger.markSeen(other, focus: "s", year: year)
+        let mark = LogSeenMark.mark(HouseSeenState(stage: .half, lit: true, hours: 60), focus: "r", year: year, ledger: ledger)
+        mark.revert(ledger: ledger)
+        XCTAssertEqual(ledger.seen(focus: "r", year: year), before)
+        XCTAssertEqual(ledger.seen(focus: "s", year: year), other, "other pages are untouched")
+    }
+}
+
+final class LogBeamDescriptionTests: XCTestCase {
+    private let pine = RentalProperty(name: "Pine Cabin", address: "88 Ridge Rd", propertyType: .str)
+
+    private func rules(_ text: String) -> NoteReading {
+        NoteRules.read(NoteReadRequest(text: text, properties: [pine], spouseTracking: false))
+    }
+
+    /// Ruling r2: Beam never saves model-written text the user has not seen.
+    func testAModelFillSavesNoModelText() {
+        var form = LogForm.starting(properties: [pine], entries: [])
+        form.note = "fixed the sink, 2 hours"
+        let r = rules(form.note)
+        form.apply(r, source: .note, spouseTracking: false)
+        var answer = r
+        answer.category = .repairs
+        answer.description = "Fixed the sink at Pine Cabin"
+        form.apply(answer, source: .note, spouseTracking: false, tier: .model, rulesBaseline: r)
+        XCTAssertEqual(form.recordDescription, "Fixed the sink at Pine Cabin", "the model did write one")
+        XCTAssertNil(LogBeamDescription.toSave(form), "the record holds no model-authored text")
+        XCTAssertEqual(form.trimmedNote, "fixed the sink, 2 hours", "the user's own note is what's saved")
+    }
+
+    /// Restored from the 2.2 UI test: the rules never write a description, so Beam has none to save.
+    func testRulesNeverWriteADescription() {
+        var form = LogForm.starting(properties: [pine], entries: [])
+        let r = rules("fixed the sink at Pine Cabin, 2 hours")
+        XCTAssertNil(r.description, "rules never write a description")
+        form.apply(r, source: .note, spouseTracking: false)
+        XCTAssertNil(form.recordDescription)
+        XCTAssertNil(LogBeamDescription.toSave(form))
+    }
+
+    func testTheUsersOwnDescriptionIsKept() {
+        var form = LogForm.starting(properties: [pine], entries: [])
+        form.setDescription("My words")
+        XCTAssertEqual(LogBeamDescription.toSave(form), "My words")
+    }
+}
+
+final class LogReadGateTests: XCTestCase {
+    func testEnterDetailsYourselfTurnsAutoFillOff() {
+        XCTAssertTrue(LogReadGate.reads("fixed the sink", isLog: true, manual: false))
+        XCTAssertFalse(LogReadGate.reads("fixed the sink", isLog: true, manual: true), "enter details yourself: nothing fills")
+        XCTAssertFalse(LogReadGate.reads("sink", isLog: true, manual: false), "too short to read")
+        XCTAssertFalse(LogReadGate.reads("fixed the sink", isLog: false, manual: false), "only Log time reads")
+    }
+
+    func testNothingCountsBeforeAKindIsChosen() {
+        let year = Calendar.current.component(.year, from: Date())
+        XCTAssertEqual(LogHouseProgress.countedHours(hours: 2, category: nil, participant: .selfParticipant, date: Date(),
+                                                    goal: .mp100, repsParticipant: .selfParticipant, spouseJointly: false,
+                                                    year: year), 0)
+    }
+}

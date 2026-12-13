@@ -143,14 +143,13 @@ struct LogForm: Equatable {
     ///
     /// `rentalShown` is the rental the shell is showing (the shelf or the chip; nil on "All
     /// rentals"): with several rentals Log time starts on it, as a default and not a user choice.
-    /// - Parameter defaultHours: the first log (no rentals yet) keeps 2.2's assumed 1 hour on its
-    ///   rows; Beam passes nil.
+    /// The first log (no rentals yet) assumes nothing either: its gap asks how long.
     static func starting(properties: [RentalProperty], entries: [TimeEntry], rentalShown: UUID? = nil,
-                         defaultHours: Double? = nil, now: Date = Date()) -> LogForm {
+                         now: Date = Date()) -> LogForm {
         var form = LogForm()
         form.date = now
-        form.hours = defaultHours ?? 0
-        form.hoursIsDefault = defaultHours != nil
+        form.hours = 0
+        form.hoursIsDefault = false
         if properties.count == 1 {
             form.propertyId = properties[0].id
         } else if let shown = rentalShown, properties.contains(where: { $0.id == shown }) {
