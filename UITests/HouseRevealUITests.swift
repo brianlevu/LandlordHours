@@ -187,11 +187,12 @@ final class HouseRevealUITests: XCTestCase {
         XCTAssertFalse(moment.waitForExistence(timeout: 1.5), "no house moment in the sheet under Reduce Motion")
         attach("rm-sheet-after-log")
         XCTAssertTrue(app.descendants(matching: .any)["shell.toast"].waitForExistence(timeout: 4), "the toast shows")
-        XCTAssertTrue(waitForProbe("logSheetDismissed,reveal:timberDrop:45->47"), "Today plays it: \(probeLabel())")
+        // Under Reduce Motion Today's reveal is its crossfade (stageFade), not the timber drop.
+        XCTAssertTrue(waitForProbe("logSheetDismissed,reveal:stageFade:45->47"), "Today plays it: \(probeLabel())")
         XCTAssertFalse(notes.exists)
         attach("rm-today-after-log")
         pause(4)
-        XCTAssertEqual(probeLabel(), "logSheetDismissed,reveal:timberDrop:45->47", "Once")
+        XCTAssertEqual(probeLabel(), "logSheetDismissed,reveal:stageFade:45->47", "Once")
     }
 
     // MARK: Records
