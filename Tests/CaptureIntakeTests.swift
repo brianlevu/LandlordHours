@@ -351,6 +351,19 @@ final class CaptureIntakeTests: IntakeTestCase {
         XCTAssertEqual(outcome, .noProfile)
     }
 
+    /// The confirm sheet's editable Date: the picked day keeps the item's time of day and is never
+    /// later than now (the picker stops at today).
+    func testConfirmDateIsThePickedDayAndNeverInTheFuture() {
+        let now = date(2026, 12, 12, 10)
+        let original = date(2026, 12, 11, 14)
+        XCTAssertEqual(InboxLogic.confirmDate(picked: date(2026, 12, 9, 0), original: original, now: now, calendar: calendar),
+                       date(2026, 12, 9, 14))
+        // Today at a later clock time than now: clamped to now.
+        XCTAssertEqual(InboxLogic.confirmDate(picked: date(2026, 12, 12, 0), original: original, now: now, calendar: calendar), now)
+        // A future day (the picker never offers it): clamped to now.
+        XCTAssertEqual(InboxLogic.confirmDate(picked: date(2026, 12, 20, 0), original: original, now: now, calendar: calendar), now)
+    }
+
     func testInboxRowAndConfirmLineNameTheSource() async throws {
         let store = makeStore()
         let siri = try unwrapped(await makeIntake(store: store).intake(request("2 hours at Oak St", at: date(2026, 12, 12, 14))))
@@ -361,10 +374,16 @@ final class CaptureIntakeTests: IntakeTestCase {
         let tag = SuggestionRowView.tag(siri, badges: SuggestionBadges(notSure: false, mightAlreadyBeLogged: false, needsHours: false),
                                         limit: .none, colors: AdaptiveColors(colorScheme: .light))
         XCTAssertEqual(tag?.text, siri.proposedCategory?.inboxLabel)
-        // Sent on another day than the work day: the row names the send day too.
+        // Sent on another day than the work day (the section's day): the row names only the source;
+        // the full send date and time stay on the sheet's source line.
         let late = try unwrapped(await makeIntake(store: store)
             .intake(request("2 hours at Oak St yesterday", at: date(2026, 12, 12, 9).addingTimeInterval(300))))
-        XCTAssertEqual(InboxFormat.rowMeta(late, calendar: calendar), "From Siri · Dec 12, 9:05")
+        XCTAssertEqual(late.start, day(2026, 12, 11))
+        XCTAssertEqual(InboxFormat.rowMeta(late, calendar: calendar), "From Siri")
+        XCTAssertEqual(InboxFormat.sentFromLine(late, calendar: calendar), "From Siri · Dec 12, 9:05 AM")
+        let lateShare = try unwrapped(await makeIntake(store: store)
+            .intake(request("1 hour at Oak St yesterday", source: .shareSheet(appBundleId: nil), at: date(2026, 12, 12, 10))))
+        XCTAssertEqual(InboxFormat.rowMeta(lateShare, calendar: calendar), "Shared")
         let shared = try unwrapped(await makeIntake(store: store)
             .intake(request("1 hour at Oak St", source: .shareSheet(appBundleId: nil), at: date(2026, 12, 12, 15))))
         XCTAssertEqual(InboxFormat.rowMeta(shared, calendar: calendar), "Shared · 3:00")

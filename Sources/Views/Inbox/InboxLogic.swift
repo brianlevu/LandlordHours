@@ -20,6 +20,17 @@ struct InboxSection: Identifiable, Equatable {
 }
 
 enum InboxLogic {
+    /// The work date the confirm sheet logs when the user picks another day: the picked day at the
+    /// suggestion's own time of day, never later than now (the picker already stops at today; this
+    /// keeps a same-day pick of a later clock time from landing in the future).
+    static func confirmDate(picked: Date, original: Date, now: Date, calendar: Calendar = .current) -> Date {
+        let time = calendar.dateComponents([.hour, .minute, .second], from: original)
+        var day = calendar.dateComponents([.year, .month, .day], from: picked)
+        day.hour = time.hour; day.minute = time.minute; day.second = time.second
+        let combined = calendar.date(from: day) ?? picked
+        return min(combined, now)
+    }
+
     /// Items the inbox shows now: pending, and the event is over (an upcoming event's
     /// suggestion becomes visible at its `detectedAt`, which is the event end).
     static func visible(_ suggestions: [Suggestion], now: Date) -> [Suggestion] {
@@ -225,19 +236,22 @@ enum InboxFormat {
         return suggestion.kind == .share ? nil : kindLabel(suggestion.kind)
     }
 
-    /// The row's meta line: "From Siri · 3:00", or "From Siri · Oct 16, 3:00" when it was sent on
-    /// another day than the section's (the item's work day). "Shared · 3:00" with no host app.
+    /// The row's meta line names the source: "From Siri · 3:00" when it was sent on the section's
+    /// day (the item's work day), only "From Siri" when it was sent on another day (the day header
+    /// above names the work day, so a send date there contradicted it; the sheet's source line keeps
+    /// the full date and time). A share with no known host app says "Shared".
     static func sentMeta(_ suggestion: Suggestion, calendar: Calendar = .current) -> String {
-        let clock = clockTime(suggestion.detectedAt, calendar: calendar)
-        let when = calendar.isDate(suggestion.detectedAt, inSameDayAs: suggestion.start)
-            ? clock
-            : "\(formatter("MMM d", calendar: calendar, locale: Locale(identifier: "en_US")).string(from: suggestion.detectedAt)), \(clock)"
-        guard let sender = senderName(suggestion) else {
-            return String(localized: "inbox.row.shared", defaultValue: "Shared · \(when)", table: "Inbox",
-                          comment: "Row meta for text shared from an unknown app, e.g. Shared · 3:00")
-        }
-        return String(localized: "inbox.row.from", defaultValue: "From \(sender) · \(when)", table: "Inbox",
-                      comment: "Row meta for an item the user sent, e.g. From Siri · 3:00")
+        let source = sentSource(suggestion)
+        guard calendar.isDate(suggestion.detectedAt, inSameDayAs: suggestion.start) else { return source }
+        return String(localized: "inbox.row.meta", defaultValue: "\(source) · \(clockTime(suggestion.detectedAt, calendar: calendar))",
+                      table: "Inbox", comment: "Row meta: where an item came from, then the time it was sent, e.g. From Siri · 3:00")
+    }
+
+    /// "From Siri", "From Claude", or "Shared" (one name for a share from an unknown app).
+    static func sentSource(_ suggestion: Suggestion) -> String {
+        guard let sender = senderName(suggestion) else { return kindLabel(.share) }
+        return String(localized: "inbox.row.from", defaultValue: "From \(sender)", table: "Inbox",
+                      comment: "Where an item the user sent came from, e.g. From Siri")
     }
 
     /// The confirm sheet's one source line: "From Siri · Oct 16, 3:00 PM", or "Shared from another

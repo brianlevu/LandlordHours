@@ -48,8 +48,8 @@ extension LHRow {
         var meta: String? = nil
         /// At most one tag (category or a status tag that replaces it).
         var tag: LHTag? = nil
-        /// Hours, nil when unknown (shows "—"; at AX sizes the words "No hours", since a dash on its
-        /// own line reads as a stray hairline).
+        /// Hours, nil when unknown: nothing at the trailing edge (a lone "—" read as a stray mark);
+        /// at AX sizes the words "No hours" unless the tag already says so.
         var hours: Double?
         /// The row's tag already says the hours are missing ("Needs hours"): at AX sizes the hours
         /// line is left out instead of repeating it.
@@ -98,7 +98,7 @@ extension LHRow {
                     if ax && !(hours == nil && hoursMissingInTag) { hoursText }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if !ax { hoursText.padding(.top, 2) }
+                if !ax && hours != nil { hoursText.padding(.top, 2) }
             }
             .padding(LHRow.insets)
             .frame(minHeight: LHMetrics.rowMinHeight)
@@ -132,22 +132,36 @@ extension LHRow {
             .accessibilityLabel(controlLabel)
         }
 
+        /// Source glyph, meta text and tag on one line when they fit; otherwise the tag goes under the
+        /// text (XXL truncated "From Siri · Oct 16, 3:00"). At AX the text wraps freely.
         @ViewBuilder private var metaLine: some View {
             if sourceSymbol != nil || meta != nil || tag != nil {
-                let layout = ax ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                                : AnyLayout(HStackLayout(spacing: 6))
-                layout {
-                    if sourceSymbol != nil || meta != nil {
-                        HStack(spacing: 4) {
-                            if let sourceSymbol { Image(systemName: sourceSymbol) }
-                            if let meta { Text(meta) }
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(colors.textSecondary)
-                        .lineLimit(ax ? nil : 1)
+                if ax {
+                    VStack(alignment: .leading, spacing: 4) { metaText(lines: nil); tagView }
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { metaText(lines: 1); tagView }
+                        VStack(alignment: .leading, spacing: 4) { metaText(lines: 2); tagView }
                     }
-                    if let tag { tag }
                 }
+            }
+        }
+
+        @ViewBuilder private var tagView: some View {
+            if let tag { tag }
+        }
+
+        @ViewBuilder private func metaText(lines: Int?) -> some View {
+            if sourceSymbol != nil || meta != nil {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    // The row's label names the source; the glyph alone would be read as its system
+                    // name ("square.and.arrow.down" is "Download").
+                    if let sourceSymbol { Image(systemName: sourceSymbol).accessibilityHidden(true) }
+                    if let meta { Text(meta).fixedSize(horizontal: false, vertical: lines != 1) }
+                }
+                .font(.subheadline)
+                .foregroundStyle(colors.textSecondary)
+                .lineLimit(lines)
             }
         }
 

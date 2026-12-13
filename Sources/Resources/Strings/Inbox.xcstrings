@@ -608,28 +608,6 @@
         }
       }
     },
-    "confirm.needsHours.body": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "We can’t tell the hours from this, so add them below."
-          }
-        }
-      }
-    },
-    "confirm.needsHours.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "How long did it take?"
-          }
-        }
-      }
-    },
     "confirm.notSure.body": {
       "extractionState": "manual",
       "localizations": {
@@ -692,17 +670,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "a category"
-          }
-        }
-      }
-    },
-    "confirm.part.hours": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "the hours"
           }
         }
       }
@@ -1190,11 +1157,11 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "From %@ · %@"
+            "value": "From %@"
           }
         }
       },
-      "comment": "Row meta for an item the user sent, e.g. From Siri · 3:00"
+      "comment": "Where an item the user sent came from, e.g. From Siri"
     },
     "inbox.row.hint": {
       "extractionState": "manual",
@@ -1206,6 +1173,18 @@
           }
         }
       }
+    },
+    "inbox.row.meta": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@"
+          }
+        }
+      },
+      "comment": "Row meta: where an item came from, then the time it was sent, e.g. From Siri · 3:00"
     },
     "inbox.row.notWork": {
       "extractionState": "manual",
@@ -1228,18 +1207,6 @@
           }
         }
       }
-    },
-    "inbox.row.shared": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shared · %@"
-          }
-        }
-      },
-      "comment": "Row meta for text shared from an unknown app, e.g. Shared · 3:00"
     },
     "inbox.row.title": {
       "extractionState": "manual",
