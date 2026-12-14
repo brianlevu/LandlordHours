@@ -34,13 +34,16 @@ final class SegmentedGateCaptureUITests: XCTestCase {
     /// SettingsView.swift:811, Appearance (Auto / Light / Dark).
     func testSettingsAppearance() {
         launch(["-LHMockScenario", "frequent", "-LHInitialTab", "4"])
-        let dark = app.buttons["Dark"]
-        guard scrollTo(dark) else { return XCTFail("Appearance segments not reachable") }
-        capture("settings-appearance")
-        dark.tap()
-        capture("settings-appearance", alt: true)
         let auto = app.buttons["Auto"]
-        if auto.exists { auto.tap() }
+        guard scrollTo(auto) else { return XCTFail("Appearance segments not reachable") }
+        // A choice from an earlier run can persist: start every frame from Auto.
+        if !auto.isSelected { auto.tap() }
+        capture("settings-appearance")
+        // Alt: pick the theme that differs from the system look, so the whole screen visibly changes.
+        let other = app.buttons[mode == "dark" ? "Light" : "Dark"]
+        other.tap()
+        capture("settings-appearance", alt: true)
+        auto.tap()   // restore
     }
 
     /// SettingsView.swift:1077, Filing and goal, Add rental sheet, Type.
@@ -52,7 +55,11 @@ final class SegmentedGateCaptureUITests: XCTestCase {
         add.tap()
         XCTAssertTrue(element("taxProfile.addRental.save").waitForExistence(timeout: 8))
         capture("filing-add-rental")
-        if tapUnselected([app.buttons["Long-term rental"], app.buttons["Short-term rental"]]) { capture("filing-add-rental", alt: true) }
+        // At AX5 the second row sits under the sheet's footer: scroll the sheet until it can be tapped.
+        let short = app.buttons["Short-term rental"]
+        var pulls = 0
+        while short.exists && !short.isHittable && pulls < 4 { app.swipeUp(velocity: .slow); pulls += 1 }
+        if tapUnselected([app.buttons["Long-term rental"], short]) { capture("filing-add-rental", alt: true) }
     }
 
     /// TimeEntryDetailView.swift:273, record edit, Who.
