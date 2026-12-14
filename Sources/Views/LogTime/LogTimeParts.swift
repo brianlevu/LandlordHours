@@ -47,8 +47,8 @@ struct LiveTimerCard: View {
 }
 
 /// The timer's clock numeral (running and idle): one stable size from the column width
-/// (`LHFont.timerClockSize`), never from Dynamic Type or the lines around it. The 0.9 floor only
-/// guards a window narrower than the size assumes; it never trades size for a neighbour's line.
+/// (`LHFont.timerClockSize`), never from Dynamic Type or the lines around it. No scale factor: the
+/// size already leaves room for "00:00:00", and a scale factor let AX3 shrink it (round 2).
 struct TimerClockText: View {
     let text: String
     let color: Color
@@ -59,7 +59,7 @@ struct TimerClockText: View {
             .font(LHFont.timerClock(size: LHFont.timerClockSize(columnWidth: width)))
             .foregroundStyle(color)
             .lineLimit(1)
-            .minimumScaleFactor(0.9)
+            .fixedSize()
             .frame(maxWidth: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
