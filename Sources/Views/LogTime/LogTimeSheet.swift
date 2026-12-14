@@ -671,17 +671,22 @@ struct LogTimeSheet: View {
 
     /// The running clock is the hero, centred under the header; the note sits under it.
     var timerRunning: some View {
-        VStack(alignment: .center, spacing: 16) {
+        VStack(alignment: .center, spacing: 0) {
             Spacer(minLength: 0)
-            LiveTimerCard(
-                property: properties.first { $0.id == viewModel.timerPropertyId },
-                category: viewModel.timerCategory,
-                start: viewModel.timerStartTime ?? Date()
-            )
-            Text(lt("Keeps running if you close this. You\u{2019}ll see it on your Lock Screen."))
-                .font(.subheadline)
-                .foregroundStyle(colors.textSecondary)
-                .multilineTextAlignment(.center)
+            // One centred block: the rental, the clock, what it is for and the note (Clock's stopwatch).
+            // At AX the block is taller than the sheet and scrolls; nothing in it is dropped.
+            VStack(alignment: .center, spacing: 4) {
+                LiveTimerCard(
+                    property: properties.first { $0.id == viewModel.timerPropertyId },
+                    category: viewModel.timerCategory,
+                    start: viewModel.timerStartTime ?? Date()
+                )
+                Text(lt("Keeps running if you close this. You\u{2019}ll see it on your Lock Screen."))
+                    .font(.subheadline)
+                    .foregroundStyle(colors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("timer.keepsRunning")
+            }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity)
