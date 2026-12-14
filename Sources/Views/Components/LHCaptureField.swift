@@ -66,8 +66,6 @@ struct LHCaptureField: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// The filled mic grows with the text so the glyph stays inside its circle at AX sizes.
-    @ScaledMetric(relativeTo: .body) private var micSide: CGFloat = 44
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
     private var lit: Bool { focus.wrappedValue || isListening }
 
@@ -119,20 +117,8 @@ struct LHCaptureField: View {
         .onTapGesture { focus.wrappedValue = true }
     }
 
-    private var side: CGFloat { max(LHMetrics.minTap, micSide) }
-
     private var micButton: some View {
-        Button(action: onMic) {
-            Image(systemName: isListening ? "stop.fill" : "mic.fill")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(micDenied ? colors.textTertiary : colors.onAction)
-                .frame(width: side, height: side)
-                .background(micDenied ? colors.backgroundTertiary : colors.action, in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(LHButton.press)
-        .accessibilityLabel(isListening ? labels.stop : labels.mic)
-        .accessibilityHint(micDenied ? labels.micOffHint : "")
-        .accessibilityIdentifier(micIdentifier)
+        LHMicButton(isListening: isListening, denied: micDenied, micLabel: labels.mic, stopLabel: labels.stop,
+                    deniedHint: labels.micOffHint, identifier: micIdentifier, action: onMic)
     }
 }

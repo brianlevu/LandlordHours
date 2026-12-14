@@ -113,29 +113,12 @@ extension LogTimeSheet {
             .accessibilityIdentifier("log.done")
     }
 
+    /// The one mic (`LHMicButton`, §1.7a). Off in Settings it keeps the disabled ink and stays tappable
+    /// so the tap can drop the keyboard over the "Open Settings" line.
     var micButton: some View {
-        let denied = voice.permissionDenied
-        return Group {
-            if denied {
-                // Disabled = no opacity dim (§1.13): `textTertiary` ink on the icon circle. The button
-                // stays tappable so the tap can drop the keyboard over the "Open Settings" line.
-                Button(action: micTapped) { LogDeniedMicLabel() }
-                    .buttonStyle(.plain)
-            } else {
-                Button(action: micTapped) {
-                    ZStack {
-                        if isListening {
-                            LogMicLevelRing(level: voice.inputLevel)
-                        }
-                        Image(systemName: isListening ? "stop.fill" : "mic")
-                    }
-                }
-                .buttonStyle(LHButton.icon)
-            }
-        }
-        .accessibilityLabel(isListening ? lt("Stop listening") : lt("Talk instead of type"))
-        .accessibilityHint(denied ? lt("Microphone is off in Settings") : "")
-        .accessibilityIdentifier("log.mic")
+        LHMicButton(isListening: isListening, denied: voice.permissionDenied,
+                    micLabel: lt("Talk instead of type"), stopLabel: lt("Stop listening"),
+                    deniedHint: lt("Microphone is off in Settings"), action: micTapped)
     }
 
     // MARK: Caption
@@ -144,7 +127,11 @@ extension LogTimeSheet {
     /// reading, "Matched from your words" / "Filled from your note" with Undo, or why nothing matched.
     @ViewBuilder var captionBlock: some View {
         if isListening {
-            captionLine(text: lt("Listening\u{2026} tap to stop"), identifier: "log.listening")
+            // The level meter sits with the listening line, as in the capture field (§1.7a).
+            HStack(alignment: .center, spacing: 8) {
+                LHLevelMeter(level: voice.inputLevel, tint: colors.action)
+                captionLine(text: lt("Listening\u{2026} tap to stop"), identifier: "log.listening")
+            }
         } else if let ran = reviewCaption {
             captionLine(text: ran, identifier: "log.timer.ran")
         } else if isReading {
@@ -236,23 +223,5 @@ extension LogTimeSheet {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("log.voice.denied")
-    }
-}
-
-/// The mic circle when the microphone is off in Settings: the `.icon` button's geometry with the
-/// disabled ink (`textTertiary` on `backgroundTertiary`, no opacity).
-private struct LogDeniedMicLabel: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @ScaledMetric(relativeTo: .body) private var iconSide: CGFloat = LHButton.Metrics.controlHeight
-    private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
-
-    var body: some View {
-        Image(systemName: "mic")
-            .font(.body.weight(.semibold))
-            .imageScale(.medium)
-            .foregroundStyle(colors.textTertiary)
-            .frame(width: max(iconSide, LHButton.Metrics.controlHeight), height: max(iconSide, LHButton.Metrics.controlHeight))
-            .background(colors.backgroundTertiary, in: Circle())
-            .contentShape(Circle())
     }
 }

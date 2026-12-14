@@ -129,6 +129,7 @@
 		571691826C340E4E727303CA /* SubscriptionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1552DA58D14D98D9473D352A /* SubscriptionManager.swift */; };
 		58586624E514C6B0C7BBF5BB /* D6-201-apple.md in Resources */ = {isa = PBXBuildFile; fileRef = 3865F281062AD9D00072CE40 /* D6-201-apple.md */; };
 		58BD4A141A6B09D86C26766B /* ModelAvailability.swift in Sources */ = {isa = PBXBuildFile; fileRef = 652D1B354C44F0935B0F2E4F /* ModelAvailability.swift */; };
+		5894DB82CB03E87D05F8BC47 /* LHMicButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4262319165052C63232644AC /* LHMicButton.swift */; };
 		5939EC4545165CD6A01A9D52 /* CaptureFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA2074D17A6358EF6451A083 /* CaptureFlowTests.swift */; };
 		595644C754F5418184AC4740 /* EngagementNotificationScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46D2C2173FB64791CCAAB8FD /* EngagementNotificationScheduler.swift */; };
 		5AA0D982BB42E25BA085B2A6 /* UITestIsolation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DC428FA6B6EF8A5244CC123 /* UITestIsolation.swift */; };
@@ -522,6 +523,7 @@
 		401D542F4CD2262A89C17B07 /* RecordsLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordsLogic.swift; sourceTree = "<group>"; };
 		40795DEE577B245A805AD8B8 /* LearnAndWhatsNewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearnAndWhatsNewTests.swift; sourceTree = "<group>"; };
 		42CDC606352C919BAD1B48C9 /* CaptureNotificationCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureNotificationCenter.swift; sourceTree = "<group>"; };
+		4262319165052C63232644AC /* LHMicButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LHMicButton.swift; sourceTree = "<group>"; };
 		4329E2754EBB61EDD4D60B08 /* CalendarEventSignals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarEventSignals.swift; sourceTree = "<group>"; };
 		435624AEE2D53F77DFB56482 /* TodayConfirmUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayConfirmUITests.swift; sourceTree = "<group>"; };
 		44BA80B28A53E62FB5831079 /* Settings.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Settings.xcstrings; sourceTree = "<group>"; };
@@ -1298,6 +1300,7 @@
 				CC2CED96F43035EF20D3ED8C /* LHPage.swift */,
 				2F1E3C866671C47777936C66 /* LHRing.swift */,
 				A8516330DDCA2B7CC2050B26 /* LHRow.swift */,
+				4262319165052C63232644AC /* LHMicButton.swift */,
 				0978D9BA5F8797000E0D0758 /* LHScreenScaffold.swift */,
 				25592AA9D045230F14E3390A /* LHSectionHeader.swift */,
 				4E78224ED686BF6782F6BDE8 /* LHSegmented.swift */,
@@ -1864,6 +1867,7 @@
 				C34D8830DD340E36A0EA74AB /* LHPage.swift in Sources */,
 				ED524E075498C222E7573B46 /* LHRing.swift in Sources */,
 				ACD02C124F516712249AAFEA /* LHRow.swift in Sources */,
+				5894DB82CB03E87D05F8BC47 /* LHMicButton.swift in Sources */,
 				EF21223A16C262FC6C2FFE87 /* LHScreenScaffold.swift in Sources */,
 				F87FAB49553E4595D4C1D27A /* LHSectionHeader.swift in Sources */,
 				BD9C362BDD43E6E640C51BA9 /* LHSegmented.swift in Sources */,

@@ -1,27 +1,11 @@
 import SwiftUI
 
-// MARK: - Log time parts kept from 2.0: the mic ring, the timer card, the voice intro flag
+// MARK: - Log time parts kept from 2.0: the timer card, the voice intro flag
 
-/// A 2pt drafting ring that follows the input level; still in silence and under Reduce Motion.
-/// It sits around the mic button (`LHButton.icon`, 44 → 52 with the ring).
-struct LogMicLevelRing: View {
-    let level: Double
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        Circle()
-            .strokeBorder(AdaptiveColors(colorScheme: colorScheme).draftingInk, lineWidth: 2)
-            .padding(-4)
-            .scaleEffect(1 + (reduceMotion ? 0 : min(max(level, 0), 1)) * 0.18)
-            .animation(reduceMotion ? nil : AppAnimation.feedback, value: level)
-            .accessibilityHidden(true)
-    }
-}
-
-/// The running timer, on the sheet: the rental, the clock and what it is for. The Stop button is the
-/// sheet's one `.primary`, pinned at the foot (`timer.stop`). The clock reads the rental's name the
-/// way the Live Activity does.
+/// The running timer, on the sheet: the clock is the hero numeral (like the Clock app's timer), with
+/// the rental above it and what it is for under it, centred and bare (no card around a hero, §1.10).
+/// The Stop button is the sheet's one `.primary`, pinned at the foot (`timer.stop`). The clock reads
+/// the rental's name the way the Live Activity does.
 struct LiveTimerCard: View {
     let property: RentalProperty?
     let category: ActivityCategory
