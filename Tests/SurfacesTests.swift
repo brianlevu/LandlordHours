@@ -479,6 +479,18 @@ final class SiriCopyTests: XCTestCase {
                        "You have 100 of your 750 hours for 2026. You’re 6 hours behind pace.")
         XCTAssertEqual(text(hours: 99, required: 105.0, pending: 0),
                        "You have 99 of your 750 hours for 2026. You’re 6 hours behind pace.")
+        // `intent.summary.behind.one`: a 1-hour gap. The helper's behind-pace rule needs a 5-hour gap,
+        // so this snapshot sets the flag directly.
+        let oneBehind = EngagementSnapshot(
+            yearHours: 100, lastLogDate: nil, daysSinceLastLog: nil,
+            daysRemainingInYear: 73, requiredHoursToDate: 100.5, isBehindPace: true, timerAgeHours: nil
+        )
+        XCTAssertEqual(LandlordHoursIntentCopy.summaryDialog(year: 2026, context: context(properties: 1),
+                                                             snapshot: oneBehind, recommendation: .doNothing, pendingCount: 0),
+                       "You have 100 of your 750 hours for 2026. You’re 1 hour behind pace.")
+        XCTAssertEqual(LandlordHoursIntentCopy.summaryDialog(year: 2026, context: context(properties: 1),
+                                                             snapshot: oneBehind, recommendation: .doNothing, pendingCount: 2),
+                       "You have 100 of your 750 hours for 2026. You’re 1 hour behind pace, and 2 visits are waiting for you to confirm.")
     }
 
     func testNextActionStartsWithWhatToConfirm() {
