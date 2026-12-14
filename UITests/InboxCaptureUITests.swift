@@ -6,6 +6,15 @@ import XCTest
 final class InboxCaptureUITests: XCTestCase {
     private var app: XCUIApplication!
 
+    /// `TEST_RUNNER_LH_CAPTURE_DIR` when the runner sets it; otherwise the test's temp folder, so
+    /// a plain run drives the same flows and passes without needing the variable.
+    private func captureDirectory() -> URL {
+        if let dir = ProcessInfo.processInfo.environment["LH_CAPTURE_DIR"], !dir.isEmpty {
+            return URL(fileURLWithPath: dir)
+        }
+        return URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("inbox-capture")
+    }
+
     override func setUp() {
         super.setUp()
         UITestIsolation.resetStoreKit()
@@ -19,10 +28,7 @@ final class InboxCaptureUITests: XCTestCase {
     /// Integration frames: the Inbox and its confirm sheet at default and XXL, light and dark,
     /// written as PNGs to `TEST_RUNNER_LH_CAPTURE_DIR` (`inbox-<size>-<scheme>.png`).
     func testCaptureSizesToDirectory() {
-        guard let dir = ProcessInfo.processInfo.environment["LH_CAPTURE_DIR"], !dir.isEmpty else {
-            XCTFail("Set TEST_RUNNER_LH_CAPTURE_DIR"); return
-        }
-        let out = URL(fileURLWithPath: dir)
+        let out = captureDirectory()
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         func write(_ name: String) {
             Thread.sleep(forTimeInterval: 1.2)
@@ -54,10 +60,7 @@ final class InboxCaptureUITests: XCTestCase {
     /// The free-limit confirm sheet (conversion path) at default, XXL and AX3, light and dark:
     /// `limit-sheet-<size>-<scheme>.png` plus a scrolled frame, to `TEST_RUNNER_LH_CAPTURE_DIR`.
     func testCaptureFreeLimitSheetToDirectory() {
-        guard let dir = ProcessInfo.processInfo.environment["LH_CAPTURE_DIR"], !dir.isEmpty else {
-            XCTFail("Set TEST_RUNNER_LH_CAPTURE_DIR"); return
-        }
-        let out = URL(fileURLWithPath: dir)
+        let out = captureDirectory()
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         func write(_ name: String) {
             Thread.sleep(forTimeInterval: 1.2)
