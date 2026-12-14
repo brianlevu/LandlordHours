@@ -41,10 +41,15 @@ enum LogSheetDebug {
     /// `-LHOpenLog timerRunning`: the running clock shows a fixed start (today 8:20) and a frozen
     /// elapsed (1:14:07), so captures never depend on the wall clock. Display only: the timer itself
     /// still runs from its real start, so Stop and the review behave as in use.
+    /// `-LHTimerElapsed <seconds>` replaces the 1:14:07 (the 10h-and-over captures use 86399).
     static var fixedTimerDisplay: (start: Date, elapsed: TimeInterval)? {
         #if DEBUG
         guard state == "timerRunning",
               let start = Calendar.current.date(bySettingHour: 8, minute: 20, second: 0, of: Date()) else { return nil }
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-LHTimerElapsed"), args.indices.contains(i + 1), let seconds = TimeInterval(args[i + 1]) {
+            return (start, seconds)
+        }
         return (start, 3600 + 14 * 60 + 7)
         #else
         return nil

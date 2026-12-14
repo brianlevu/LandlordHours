@@ -657,25 +657,50 @@ enum LHFont {
     /// Hero hours numeral: 56pt at the default size, scaled like .largeTitle, never above 80pt.
     static let heroNumberBaseSize: CGFloat = 56
 
-    /// The timer's clock (Log time sheet), like the Clock app's stopwatch: SF Pro Rounded bold,
-    /// tabular, sized from the column width so "00:00:00" fills it (64…96pt). It never follows
-    /// Dynamic Type down and never shrinks to fit the lines around it, so it stays the largest
-    /// element at every size (round-2 gate: it fell to 35pt at AX3).
-    static func timerClockSize(columnWidth: CGFloat) -> CGFloat {
-        guard columnWidth.isFinite, columnWidth > 0 else { return 80 }
-        return min(96, max(64, (columnWidth / 4.4).rounded(.down)))
-    }
-
-    static func timerClock(size: CGFloat) -> Font {
-        let rounded = Font.system(size: size, weight: .bold, design: .rounded)
-        return rounded.monospacedDigit()   // tabular figures, so the clock never jitters as it ticks
-    }
     static let heroNumberMaxSize: CGFloat = 80
 
     static func heroNumberSize(contentSize: UIContentSizeCategory) -> CGFloat {
         let traits = UITraitCollection(preferredContentSizeCategory: contentSize)
         let scaled = UIFontMetrics(forTextStyle: .largeTitle).scaledValue(for: heroNumberBaseSize, compatibleWith: traits)
         return min(scaled, heroNumberMaxSize)
+    }
+
+    /// The timer's clock (Log time sheet, §1.14), like the Clock app's stopwatch: SF Pro Rounded bold,
+    /// tabular. Its size comes from the column width, never from Dynamic Type, and it never shrinks to
+    /// fit the lines around it, so it stays the largest element at every size.
+    static let timerClockMaxSize: CGFloat = 96
+
+    /// The clock's face at `size`. Tabular digits, so every "H:MM:SS" up to the 24h cap is as wide as
+    /// "00:00:00", and the clock never jitters as it ticks.
+    static func timerClockUIFont(size: CGFloat) -> UIFont {
+        let bold = UIFont.systemFont(ofSize: size, weight: .bold)
+        let rounded = bold.fontDescriptor.withDesign(.rounded) ?? bold.fontDescriptor
+        let tabular = rounded.addingAttributes([.featureSettings: [[
+            UIFontDescriptor.FeatureKey.type: kNumberSpacingType,
+            UIFontDescriptor.FeatureKey.selector: kMonospacedNumbersSelector,
+        ]]])
+        return UIFont(descriptor: tabular, size: size)
+    }
+
+    /// The width of "00:00:00" per point of font size, measured from the font (about 4.42; the
+    /// widest string the clock shows, 10h and over, up to "24:00:00").
+    static let timerClockWidthPerPoint: CGFloat = {
+        let probe: CGFloat = 100
+        let width = ("00:00:00" as NSString).size(withAttributes: [.font: timerClockUIFont(size: probe)]).width
+        return width / probe
+    }()
+
+    /// The largest size at which "00:00:00" fits the column with a 3% margin, capped at 96. Every
+    /// iPhone column is wide enough for at least 64pt; a narrower window gets a smaller clock, never
+    /// an ellipsis. (Round 3: width / 4.4 overflowed at 10h and over.)
+    static func timerClockSize(columnWidth: CGFloat) -> CGFloat {
+        guard columnWidth.isFinite, columnWidth > 0 else { return 64 }
+        let fit = (columnWidth / (timerClockWidthPerPoint * 1.03)).rounded(.down)
+        return min(timerClockMaxSize, fit)
+    }
+
+    static func timerClock(size: CGFloat) -> Font {
+        Font(timerClockUIFont(size: size))
     }
 
     /// The hero numeral (v2, §1.14): Fraunces 84/600, opsz 144, tabular figures. Callers set the

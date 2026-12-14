@@ -48,7 +48,8 @@ struct LiveTimerCard: View {
 
 /// The timer's clock numeral (running and idle): one stable size from the column width
 /// (`LHFont.timerClockSize`), never from Dynamic Type or the lines around it. No scale factor: the
-/// size already leaves room for "00:00:00", and a scale factor let AX3 shrink it (round 2).
+/// size is measured so the widest clock, "00:00:00" (10h and over, to the 24h cap), fits the column
+/// with a 3% margin, and a scale factor let AX3 shrink it (round 2).
 struct TimerClockText: View {
     let text: String
     let color: Color

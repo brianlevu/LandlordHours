@@ -143,6 +143,16 @@ final class PolishGateCaptureUITests: XCTestCase {
         }
     }
 
+    /// Round 3: a timer at 23:59:59 (the widest clock, 10h and over) shows every digit, no "…".
+    func testTimerLongRunning() {
+        launch(["-LHMockScenario", "frequent", "-LHInitialTab", "0", "-LHOpenLog", "timerRunning", "-LHTimerElapsed", "86399"])
+        XCTAssertTrue(app.buttons["timer.stop"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.descendants(matching: .any)["timer.clock"].waitForExistence(timeout: 5))
+        let spoken = app.descendants(matching: .any)["timer.clock"].label
+        XCTAssertTrue(spoken.hasPrefix("Running for 2"), "the seeded 23:59:59 reached the clock: \(spoken)")
+        capture("timer", state: "running-235959")
+    }
+
     // MARK: Log time main entry: the mic idle, listening, off in Settings
 
     func testLogMicStates() {
