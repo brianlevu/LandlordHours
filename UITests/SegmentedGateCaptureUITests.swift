@@ -165,7 +165,10 @@ final class SegmentedGateCaptureUITests: XCTestCase {
         _ = target.waitForExistence(timeout: 10)
         var swipes = 0
         while !(target.exists && target.isHittable) && swipes < maxSwipes {
-            app.swipeUp(velocity: .slow)
+            // A drag from low on the screen, not `swipeUp`: at AX5 the filing screen ignored the
+            // synthesized swipe from the centre while a plain drag scrolled it (2026-12-13).
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
             swipes += 1
         }
         // Nudge the control clear of the tab bar and the home indicator.
