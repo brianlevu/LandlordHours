@@ -298,26 +298,13 @@ struct ContentView: View {
         route(toLegacy: destination.tabIndex)
     }
 
+    /// `dormer://` and the legacy `landlordhours://` take this one path (`DeepLinkRoute`).
     private func applyDeepLink(_ url: URL) {
-        guard url.scheme == "landlordhours" else { return }
-
-        let destinationValue: String?
-        if url.host == "open" {
-            destinationValue = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?
-                .first(where: { $0.name == "destination" })?
-                .value
-        } else {
-            destinationValue = url.host
+        guard let link = DeepLinkRoute(url) else { return }
+        switch link {
+        case .destination(let destination): route(toLegacy: destination.tabIndex)
+        case .today: route(toLegacy: ShellTab.todayIndex)
         }
-
-        guard let destinationValue,
-              let destination = LandlordHoursIntentDestination(rawValue: destinationValue) else {
-            route(toLegacy: ShellTab.todayIndex)
-            return
-        }
-
-        route(toLegacy: destination.tabIndex)
     }
 
     /// Every 1.x integer route lands here: a tab, a Today page (Reports, Settings), or Log time.

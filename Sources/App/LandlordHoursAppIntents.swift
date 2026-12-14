@@ -13,6 +13,24 @@ enum AppIntentNavigationRequest {
     static let pendingDestinationKey = "LandlordHours.pendingAppIntentDestination"
 }
 
+/// Where a deep link goes: either scheme (`AppDeepLink`) resolves through here, so `dormer://` and
+/// `landlordhours://` always land on the same place.
+enum DeepLinkRoute: Equatable {
+    case destination(LandlordHoursIntentDestination)
+    /// An app link with no known destination opens Today.
+    case today
+
+    /// Nil when the URL is not one of the app's links.
+    init?(_ url: URL) {
+        guard AppDeepLink.isAppLink(url) else { return nil }
+        if let raw = AppDeepLink.destination(of: url), let destination = LandlordHoursIntentDestination(rawValue: raw) {
+            self = .destination(destination)
+        } else {
+            self = .today
+        }
+    }
+}
+
 enum LandlordHoursIntentDestination: String, AppEnum {
     case home
     case inbox

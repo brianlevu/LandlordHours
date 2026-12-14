@@ -296,7 +296,7 @@ struct WidgetSurfaceDisplay: Equatable {
     }
 }
 
-/// Deep links the widget opens (`landlordhours://open?destination=…`, LandlordHoursIntentDestination raw values).
+/// Deep links the widget opens (`dormer://open?destination=…`, LandlordHoursIntentDestination raw values).
 enum WidgetLinks {
     static let today = link("home")
     static let inbox = link("inbox")
@@ -304,6 +304,6 @@ enum WidgetLinks {
     static let addProperty = link("properties")
 
     private static func link(_ destination: String) -> URL {
-        URL(string: "landlordhours://open?destination=\(destination)")!
+        AppDeepLink.url(destination: destination)
     }
 }

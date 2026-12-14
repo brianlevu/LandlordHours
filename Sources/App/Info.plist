@@ -28,6 +28,7 @@
 			<string>com.openclaw.landlordhours</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>dormer</string>
 				<string>landlordhours</string>
 			</array>
 		</dict>
