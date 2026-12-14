@@ -38,6 +38,19 @@ enum LogSheetDebug {
         #endif
     }
 
+    /// `-LHOpenLog timerRunning`: the running clock shows a fixed start (today 8:20) and a frozen
+    /// elapsed (1:14:07), so captures never depend on the wall clock. Display only: the timer itself
+    /// still runs from its real start, so Stop and the review behave as in use.
+    static var fixedTimerDisplay: (start: Date, elapsed: TimeInterval)? {
+        #if DEBUG
+        guard state == "timerRunning",
+              let start = Calendar.current.date(bySettingHour: 8, minute: 20, second: 0, of: Date()) else { return nil }
+        return (start, 3600 + 14 * 60 + 7)
+        #else
+        return nil
+        #endif
+    }
+
     /// `-LHLogPlacement pane`: DEBUG probe of the pane build of the content (package J hosts the real one).
     static var placementOverride: LogTimePlacement? {
         #if DEBUG

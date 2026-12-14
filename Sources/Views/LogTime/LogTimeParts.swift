@@ -17,7 +17,9 @@ struct LiveTimerCard: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            let elapsed = min(context.date.timeIntervalSince(start), TimerReviewMath.cap)
+            let fixed = LogSheetDebug.fixedTimerDisplay
+            let shownStart = fixed?.start ?? start
+            let elapsed = min(fixed?.elapsed ?? context.date.timeIntervalSince(start), TimerReviewMath.cap)
             VStack(alignment: .center, spacing: 8) {
                 Text(property?.name ?? lt("Timer"))
                     .font(.headline)
@@ -30,7 +32,7 @@ struct LiveTimerCard: View {
                     .animation(LogSheetDebug.state == nil ? AppAnimation.standard : nil, value: Int(elapsed))
                     .accessibilityLabel(lt("Running for \(LHFormat.spokenHours(elapsed / 3600))"))
                     .accessibilityIdentifier("timer.clock")
-                Text(lt("\(category.inboxLabel) \u{00B7}\u{00A0}started \(LogTimeFormat.clockTime(start))"))
+                Text(lt("\(category.inboxLabel) \u{00B7}\u{00A0}started \(LogTimeFormat.clockTime(shownStart))"))
                     .font(.subheadline)
                     .foregroundStyle(colors.textSecondary)
                     .multilineTextAlignment(.center)
@@ -44,8 +46,6 @@ struct LiveTimerCard: View {
     }
 }
 
-/// "Talk like you'd tell a friend" shows once, before the system asks.
-enum LogVoiceIntro {
 /// The timer's clock numeral (running and idle): one stable size from the column width
 /// (`LHFont.timerClockSize`), never from Dynamic Type or the lines around it. The 0.9 floor only
 /// guards a window narrower than the size assumes; it never trades size for a neighbour's line.
@@ -65,6 +65,8 @@ struct TimerClockText: View {
     }
 }
 
+/// "Talk like you'd tell a friend" shows once, before the system asks.
+enum LogVoiceIntro {
     private static var key: String { UserScope.key("LandlordHours.voiceIntroSeen") }
     static var seen: Bool { UserDefaults.standard.bool(forKey: key) }
     static func markSeen() { UserDefaults.standard.set(true, forKey: key) }
