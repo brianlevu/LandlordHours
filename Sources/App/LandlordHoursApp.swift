@@ -246,6 +246,9 @@ enum AppColors {
     static let textTertiary = mist
     static let border = cloud
     static let borderLight = Color(hex: Hex.borderLight)
+    /// The hairline as a dynamic colour: it re-resolves when the trait flips, so a `List` separator
+    /// (configured once by UIKit) follows an in-app Appearance change without a relaunch.
+    static let hairline = Color.lhDynamic(light: Hex.border, dark: Hex.darkBorder)
     static let info = sky
 
     // MARK: - Dark Theme Colors

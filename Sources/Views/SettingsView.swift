@@ -477,7 +477,8 @@ private struct SettingsRowChrome: ViewModifier {
             .frame(minHeight: toggle ? LHMetrics.rowMinHeight : nil)
             .listRowInsets(EdgeInsets())
             .listRowBackground(colors.backgroundSecondary)
-            .listRowSeparatorTint(colors.border)
+            // A dynamic colour: a resolved `colors.border` stayed light after switching to Dark in-app.
+            .listRowSeparatorTint(AppColors.hairline)
             .alignmentGuide(.listRowSeparatorLeading) { _ in separatorInset }
     }
 }
