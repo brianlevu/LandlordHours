@@ -25,9 +25,7 @@ struct LiveTimerCard: View {
                     .multilineTextAlignment(.center)
                     // D7: two lines below AX; at AX the name wraps as far as it needs.
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                Text(LogTimeFormat.clock(elapsed))
-                    .lhHeroNumberFont()
-                    .foregroundStyle(colors.textPrimary)
+                TimerClockText(text: LogTimeFormat.clock(elapsed), color: colors.textPrimary)
                     .contentTransition(.numericText(countsDown: false))
                     .animation(LogSheetDebug.state == nil ? AppAnimation.standard : nil, value: Int(elapsed))
                     .accessibilityLabel(lt("Running for \(LHFormat.spokenHours(elapsed / 3600))"))
@@ -48,6 +46,25 @@ struct LiveTimerCard: View {
 
 /// "Talk like you'd tell a friend" shows once, before the system asks.
 enum LogVoiceIntro {
+/// The timer's clock numeral (running and idle): one stable size from the column width
+/// (`LHFont.timerClockSize`), never from Dynamic Type or the lines around it. The 0.9 floor only
+/// guards a window narrower than the size assumes; it never trades size for a neighbour's line.
+struct TimerClockText: View {
+    let text: String
+    let color: Color
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        Text(text)
+            .font(LHFont.timerClock(size: LHFont.timerClockSize(columnWidth: width)))
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .minimumScaleFactor(0.9)
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
     private static var key: String { UserScope.key("LandlordHours.voiceIntroSeen") }
     static var seen: Bool { UserDefaults.standard.bool(forKey: key) }
     static func markSeen() { UserDefaults.standard.set(true, forKey: key) }

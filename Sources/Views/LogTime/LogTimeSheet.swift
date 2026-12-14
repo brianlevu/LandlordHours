@@ -642,10 +642,7 @@ struct LogTimeSheet: View {
             LHRow.Value(lt("Kind of work"), value: timerCategory.inboxLabel) { picker = .category }
                 .accessibilityIdentifier("timer.category")
             Spacer(minLength: 24)
-            Text("0:00")
-                .lhHeroNumberFont()
-                .foregroundStyle(colors.textTertiary)
-                .frame(maxWidth: .infinity, alignment: .center)
+            TimerClockText(text: "0:00", color: colors.textTertiary)
                 .accessibilityLabel(lt("Timer at zero"))
             Spacer(minLength: 24)
         }

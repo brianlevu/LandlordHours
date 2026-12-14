@@ -656,6 +656,20 @@ enum LHFont {
 
     /// Hero hours numeral: 56pt at the default size, scaled like .largeTitle, never above 80pt.
     static let heroNumberBaseSize: CGFloat = 56
+
+    /// The timer's clock (Log time sheet), like the Clock app's stopwatch: SF Pro Rounded bold,
+    /// tabular, sized from the column width so "00:00:00" fills it (64…96pt). It never follows
+    /// Dynamic Type down and never shrinks to fit the lines around it, so it stays the largest
+    /// element at every size (round-2 gate: it fell to 35pt at AX3).
+    static func timerClockSize(columnWidth: CGFloat) -> CGFloat {
+        guard columnWidth.isFinite, columnWidth > 0 else { return 80 }
+        return min(96, max(64, (columnWidth / 4.4).rounded(.down)))
+    }
+
+    static func timerClock(size: CGFloat) -> Font {
+        let rounded = Font.system(size: size, weight: .bold, design: .rounded)
+        return rounded.monospacedDigit()   // tabular figures, so the clock never jitters as it ticks
+    }
     static let heroNumberMaxSize: CGFloat = 80
 
     static func heroNumberSize(contentSize: UIContentSizeCategory) -> CGFloat {
