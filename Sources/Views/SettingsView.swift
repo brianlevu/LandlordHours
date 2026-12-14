@@ -829,6 +829,7 @@ struct TaxProfileView: View {
     @ObservedObject private var goalManager = GoalManager.shared
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
 
     @State private var showWorkHoursInput = false
@@ -1068,7 +1069,9 @@ struct TaxProfileView: View {
             .disabled(newPropertyName.trimmingCharacters(in: .whitespaces).isEmpty)
             .accessibilityIdentifier("taxProfile.addRental.save")
         }
-        .lhSheetPresentation()
+        // At accessibility sizes the type options stack and need the full height; the medium detent clipped
+        // the second option under the footer (§1.20: medium only "when content allows").
+        .lhSheetPresentation(typeSize.isAccessibilitySize ? .focused : .standard)
     }
 }
 
