@@ -12,16 +12,19 @@ struct LiveTimerCard: View {
     let start: Date
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let elapsed = min(context.date.timeIntervalSince(start), TimerReviewMath.cap)
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .center, spacing: 8) {
                 Text(property?.name ?? lt("Timer"))
                     .font(.headline)
                     .foregroundStyle(colors.textPrimary)
-                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    // D7: two lines below AX; at AX the name wraps as far as it needs.
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 Text(LogTimeFormat.clock(elapsed))
                     .lhHeroNumberFont()
                     .foregroundStyle(colors.textPrimary)
@@ -32,10 +35,11 @@ struct LiveTimerCard: View {
                 Text(lt("\(category.inboxLabel) \u{00B7}\u{00A0}started \(LogTimeFormat.clockTime(start))"))
                     .font(.subheadline)
                     .foregroundStyle(colors.textSecondary)
+                    .multilineTextAlignment(.center)
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(colors.backgroundTertiary, in: RoundedRectangle(cornerRadius: LHMetrics.cardRadius, style: .continuous))
+            // D9: 16 inside the block.
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timer.card")

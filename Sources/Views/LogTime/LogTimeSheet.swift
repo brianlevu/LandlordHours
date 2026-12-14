@@ -633,19 +633,23 @@ struct LogTimeSheet: View {
 
     // MARK: Timer
 
+    /// The sheet stays `.large` (§1.20); the clock sits in the middle of the space under the inputs, as
+    /// the Clock app's timer does, so no empty band opens above the pinned footer.
     var timerIdle: some View {
         VStack(alignment: .leading, spacing: 8) {
             LHRow.Value(lt("Rental"), value: properties.first(where: { $0.id == form.propertyId })?.name ?? lt("Choose")) { picker = .property }
                 .accessibilityIdentifier("timer.property")
             LHRow.Value(lt("Kind of work"), value: timerCategory.inboxLabel) { picker = .category }
                 .accessibilityIdentifier("timer.category")
+            Spacer(minLength: 24)
             Text("0:00")
                 .lhHeroNumberFont()
                 .foregroundStyle(colors.textTertiary)
                 .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.vertical, 24)
                 .accessibilityLabel(lt("Timer at zero"))
+            Spacer(minLength: 24)
         }
+        .modifier(TimerFillsSheet())
     }
 
     var timerIdleFooter: some View {
@@ -668,8 +672,10 @@ struct LogTimeSheet: View {
 
     var timerCategory: ActivityCategory { form.category ?? .management }
 
+    /// The running clock is the hero, centred under the header; the note sits under it.
     var timerRunning: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .center, spacing: 16) {
+            Spacer(minLength: 0)
             LiveTimerCard(
                 property: properties.first { $0.id == viewModel.timerPropertyId },
                 category: viewModel.timerCategory,
@@ -678,7 +684,11 @@ struct LogTimeSheet: View {
             Text(lt("Keeps running if you close this. You\u{2019}ll see it on your Lock Screen."))
                 .font(.subheadline)
                 .foregroundStyle(colors.textSecondary)
+                .multilineTextAlignment(.center)
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity)
+        .modifier(TimerFillsSheet())
     }
 
     var timerRunningFooter: some View {
@@ -1182,5 +1192,23 @@ private struct LogSheetPresentation: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// The timer modes fill the sheet's visible height (at least), so their spacers can centre the clock
+/// in the `.large` sheet instead of leaving one empty band above the footer. Content taller than the
+/// sheet (AX sizes) just scrolls.
+private struct TimerFillsSheet: ViewModifier {
+    @State private var viewport: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            // The chrome adds 8 above the content and 16 + the 24pt fade below it.
+            .frame(minHeight: max(0, viewport - 8 - 16 - LogSheetChrome<EmptyView, EmptyView>.fadeHeight), alignment: .top)
+            .background {
+                Color.clear
+                    .containerRelativeFrame(.vertical)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
+            }
     }
 }
