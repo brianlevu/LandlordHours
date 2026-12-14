@@ -140,9 +140,10 @@ final class LearnDeleteRestoreUITests: XCTestCase {
             // iCloud lost mid-delete: the honest failure, with nothing deleted.
             launch(["-LHMockScenario", "frequent", "-LHInitialTab", "4", "-LHOpenDeleteData", "-LHDeleteFailurePreview"],
                    scheme: scheme, size: size)
-            let alert = app.alerts["Couldn’t delete"]
-            XCTAssertTrue(alert.waitForExistence(timeout: 20))
-            XCTAssertTrue(alert.staticTexts["Couldn’t reach iCloud. Your data hasn’t been deleted. Try again when you’re online."].exists)
+            // The failure is an inline message under the hold button (`delete.error`), not an alert.
+            let failure = element("delete.error")
+            XCTAssertTrue(failure.waitForExistence(timeout: 20))
+            XCTAssertTrue(failure.label.contains("Couldn’t reach iCloud. Your data hasn’t been deleted. Try again when you’re online."))
             settleAndCapture("delete-failed-\(suffix)")
         }
 
