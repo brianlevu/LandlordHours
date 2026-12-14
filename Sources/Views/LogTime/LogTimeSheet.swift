@@ -779,7 +779,8 @@ struct LogTimeSheet: View {
             if TimerReviewMath.wasCapped(elapsed: draft.elapsed) {
                 return lt("Timer ran over 24h. We stopped counting at 24h, so check the hours.")
             }
-            return TimerReviewMath.ranCaption(elapsed: draft.elapsed)
+            // The rounded hours the button logs (or the person's edit), beside the exact run.
+            return TimerReviewMath.ranCaption(elapsed: draft.elapsed, logging: form.hours)
         case .recovery(let r):
             return r.wasCapped ? lt("\(r.ranLabel). We stopped counting at 24h, so check the hours.") : lt("Timer \(r.ranLabel.lowercased())")
         default: return nil

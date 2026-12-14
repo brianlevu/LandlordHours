@@ -1475,6 +1475,18 @@
         }
       }
     },
+    "%@ · logging %@": {
+      "comment": "Timer review caption: the exact run time, then the hours the Log button saves (rounded to 15 minutes, or the person's edit).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · logging %@"
+          }
+        }
+      }
+    },
     "Timer ran %@": {
       "extractionState": "manual",
       "localizations": {

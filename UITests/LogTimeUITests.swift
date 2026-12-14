@@ -269,11 +269,35 @@ final class LogTimeUITests: XCTestCase {
         let ran = element("log.timer.ran")
         XCTAssertTrue(ran.waitForExistence(timeout: 6))
         XCTAssertTrue(shows("Timer ran 1m"), ran.label)
-        XCTAssertEqual(saveLabel, "Log 5m at Pine Cabin")
+        XCTAssertEqual(saveLabel, "Log 15m at Pine Cabin", "a minute's run logs the 15-minute floor")
+        XCTAssertTrue(shows("logging 15m"), ran.label)
         app.buttons["log.save"].tap()
         XCTAssertTrue(element("shell.toast").waitForExistence(timeout: 5))
         XCTAssertFalse(todayStop.exists)
         XCTAssertFalse(element("today.timerDraft").exists, "logged, so no draft waits")
+    }
+
+    /// Owner decision 2026-12-14: the review and the Log button show the same rounded hours, the exact
+    /// run stays in the caption, and an edit to How long overrides both.
+    func testTimerReviewShowsTheRoundedHoursBesideTheExactRun() {
+        launch(seed: "four", extra: ["-LHOpenLog", "timerReview"])
+        let save = app.buttons["log.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        let ran = element("log.timer.ran")
+        XCTAssertTrue(ran.waitForExistence(timeout: 4))
+        func plain(_ s: String) -> String { s.replacingOccurrences(of: "\u{00A0}", with: " ") }
+        XCTAssertTrue(plain(ran.label).contains("Timer ran 1h 14m · logging 1h 15m"), ran.label)
+        XCTAssertTrue(plain(save.label).hasPrefix("Log 1h 15m"), save.label)
+        let howLong = element("log.hours")
+        XCTAssertTrue(howLong.waitForExistence(timeout: 4))
+        if !howLong.isHittable { app.swipeUp() }
+        howLong.tap()
+        let twoHours = app.buttons["log.chip.2h"]
+        XCTAssertTrue(twoHours.waitForExistence(timeout: 4))
+        twoHours.tap()
+        XCTAssertTrue(plain(save.label).hasPrefix("Log 2h"), save.label)
+        XCTAssertTrue(shows("logging 2h"), "the caption follows the edit")
+        XCTAssertTrue(plain(ran.label).contains("Timer ran 1h 14m"), "the exact run stays")
     }
 
     func testDiscardingARunningTimerCanBeUndone() {
@@ -291,10 +315,10 @@ final class LogTimeUITests: XCTestCase {
         launch(seed: "limit", extra: ["-LHTodayTimer", "draft"])
         let primary = app.buttons["draft.primary"]
         XCTAssertTrue(primary.waitForExistence(timeout: 10))
-        XCTAssertEqual(primary.label, "Log 1h 10m")
+        XCTAssertEqual(primary.label, "Log 1h 15m", "1h 12m rounds to the nearest 15 minutes")
         XCTAssertTrue(shows("Timer ran 1h 12m at Pine Cabin"), element("draft.summary").label)
         primary.tap()
-        XCTAssertTrue(app.staticTexts["Logged 1h 10m at Pine Cabin"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["Logged 1h 15m at Pine Cabin"].waitForExistence(timeout: 4))
         XCTAssertTrue(primary.waitForNonExistence(timeout: 3))
     }
 

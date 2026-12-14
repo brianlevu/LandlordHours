@@ -309,11 +309,56 @@ final class LogTimerTests: CaptureTestCase {
 
     func testReviewHoursRules() {
         XCTAssertEqual(TimerReviewMath.reviewHours(elapsed: 30), 0, "under a minute isn't logged")
-        XCTAssertEqual(TimerReviewMath.reviewHours(elapsed: 90), 5.0 / 60, accuracy: 0.0001, "at least 5 minutes once it ran a minute")
-        XCTAssertEqual(TimerReviewMath.reviewHours(elapsed: 3600 + 12 * 60), 70.0 / 60, accuracy: 0.0001, "1h 12m → 1h 10m")
+        XCTAssertEqual(TimerReviewMath.reviewHours(elapsed: 90), 0.25, accuracy: 0.0001, "at least 15 minutes once it ran a minute")
+        XCTAssertEqual(TimerReviewMath.reviewHours(elapsed: 3600 + 12 * 60), 1.25, accuracy: 0.0001, "1h 12m → 1h 15m")
         XCTAssertEqual(TimerReviewMath.reviewHours(elapsed: 30 * 3600), 24, "capped at a day")
         XCTAssertTrue(TimerReviewMath.wasCapped(elapsed: 30 * 3600))
         XCTAssertEqual(TimerReviewMath.ranCaption(elapsed: 20), "Timer ran under a minute")
+    }
+
+    /// Owner decision 2026-12-14: the timer logs its run to the nearest 15 minutes, a tie rounding
+    /// up; a run of a minute or more logs at least 15m; under a minute stays 0 (not logged).
+    func testReviewHoursRoundToTheNearestFifteenMinutes() {
+        func logs(_ elapsed: TimeInterval) -> String { LogTimeFormat.hours(TimerReviewMath.reviewHours(elapsed: elapsed)) }
+        XCTAssertEqual(logs(3600 + 14 * 60), "1h 15m", "1h 14m → 1h 15m")
+        XCTAssertEqual(logs(3600 + 7 * 60), "1h", "1h 7m → 1h 0m")
+        XCTAssertEqual(logs(3600 + 8 * 60), "1h 15m", "1h 8m → 1h 15m")
+        XCTAssertEqual(logs(52 * 60 + 30), "1h", "52m 30s is a tie: it rounds up to 1h 0m")
+        XCTAssertEqual(logs(52 * 60 + 29), "45m", "just under the tie rounds down")
+        XCTAssertEqual(logs(7 * 60 + 29), "15m", "7m 29s never rounds to zero")
+        XCTAssertEqual(logs(7 * 60 + 30), "15m", "7m 30s is a tie: up to 15m")
+        XCTAssertEqual(logs(60), "15m", "exactly a minute logs the 15m floor")
+        XCTAssertEqual(TimerReviewMath.reviewHours(elapsed: 59), 0, "under a minute stays 0: the review asks for the time")
+        XCTAssertEqual(TimerReviewMath.reviewHours(elapsed: 0), 0)
+        // 23:59:59 rounds to 96 blocks: stored as exactly 24.0 hours and shown "24h" (LHFormat drops "0m").
+        XCTAssertEqual(TimerReviewMath.reviewHours(elapsed: 86_399), 24.0)
+        XCTAssertEqual(logs(86_399), "24h")
+        XCTAssertFalse(TimerReviewMath.wasCapped(elapsed: 86_399))
+        // Every value is a whole number of 15-minute blocks.
+        for seconds in stride(from: 60.0, through: 86_400, by: 97) {
+            let minutes = TimerReviewMath.reviewHours(elapsed: seconds) * 60
+            XCTAssertEqual(minutes.truncatingRemainder(dividingBy: 15), 0, accuracy: 0.0001, "\(seconds)s")
+            XCTAssertLessThanOrEqual(abs(minutes - max(15, seconds / 60)), 7.5 + 0.0001, "within half a block of the run")
+        }
+    }
+
+    /// The review caption names the same hours the Log button saves, beside the exact run; an edit
+    /// (the hours passed in) replaces the rounded value in both.
+    func testReviewCaptionAndLogButtonShowTheSameHours() {
+        for elapsed: TimeInterval in [60, 449, 450, 3149, 3150, 4020, 4080, 4447, 86_399] {
+            let hours = TimerReviewMath.reviewHours(elapsed: elapsed)
+            let caption = TimerReviewMath.ranCaption(elapsed: elapsed, logging: hours)
+            let button = LogTimeFormat.logButton(hours)
+            XCTAssertTrue(button.hasPrefix("Log "), button)
+            let logged = String(button.dropFirst("Log ".count))
+            XCTAssertTrue(caption.hasSuffix("\u{00A0}\u{00B7} logging \(logged)"), "\(caption) vs \(button)")
+            XCTAssertTrue(caption.hasPrefix(TimerReviewMath.ranCaption(elapsed: elapsed)), "the exact run stays first")
+        }
+        XCTAssertEqual(TimerReviewMath.ranCaption(elapsed: 4447, logging: 1.25), "Timer ran 1h 14m\u{00A0}\u{00B7} logging 1h 15m")
+        XCTAssertEqual(TimerReviewMath.ranCaption(elapsed: 4447, logging: 2), "Timer ran 1h 14m\u{00A0}\u{00B7} logging 2h", "an edit overrides")
+        XCTAssertEqual(LogTimeFormat.logButton(2), "Log 2h")
+        XCTAssertEqual(TimerReviewMath.ranCaption(elapsed: 30, logging: 0), "Timer ran under a minute", "nothing to log: no suffix")
+        XCTAssertEqual(TimerReviewMath.ranCaption(elapsed: 30, logging: 0.5), "Timer ran under a minute", "under a minute keeps today's caption")
     }
 
     func testDraftReadsTheOneXKey() {

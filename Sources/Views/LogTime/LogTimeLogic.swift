@@ -633,12 +633,17 @@ enum TimerReviewMath {
     static let minimumSavable: TimeInterval = 60
     static let cap: TimeInterval = 24 * 3600
 
-    /// The review's hours: the run time to the nearest 5 minutes, at least 5 minutes, capped at 24h.
+    /// The block the timer logs in (owner decision 2026-12-14): 15 minutes.
+    static let block: TimeInterval = 15 * 60
+
+    /// The review's hours (owner decision 2026-12-14): the run time to the nearest 15 minutes, a tie
+    /// (7m 30s past a block) rounding up; a run of a minute or more is at least 15m; capped at 24h.
+    /// Under a minute stays 0 (not logged; the review asks for the time), as before.
     static func reviewHours(elapsed: TimeInterval) -> Double {
         let capped = min(max(elapsed, 0), cap)
         guard capped >= minimumSavable else { return 0 }
-        let fiveMinuteBlocks = max(1, (capped / 300).rounded())
-        return fiveMinuteBlocks * 300 / 3600
+        let blocks = max(1, (capped / block).rounded(.toNearestOrAwayFromZero))
+        return blocks * block / 3600
     }
 
     /// "Timer ran 1h 14m" (whole minutes, never rounded up).
@@ -646,6 +651,14 @@ enum TimerReviewMath {
         let minutes = Int(min(max(elapsed, 0), cap) / 60)
         guard minutes > 0 else { return lt("Timer ran under a minute") }
         return lt("Timer ran \(LHFormat.hours(Double(minutes) / 60))")
+    }
+
+    /// "Timer ran 1h 14m · logging 1h 15m": the exact run, then the hours the Log button will save
+    /// (the rounded value, or the person's edit). The dot stays with the word before it.
+    static func ranCaption(elapsed: TimeInterval, logging hours: Double?) -> String {
+        let ran = ranCaption(elapsed: elapsed)
+        guard let hours, hours > 0, Int(min(max(elapsed, 0), cap) / 60) > 0 else { return ran }
+        return lt("\(ran)\u{00A0}\u{00B7} logging \(LogTimeFormat.hours(hours))")
     }
 
     static func wasCapped(elapsed: TimeInterval) -> Bool { elapsed > cap }
