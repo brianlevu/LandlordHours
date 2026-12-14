@@ -124,10 +124,10 @@ final class LogFormFillTests: XCTestCase {
         XCTAssertEqual(LogTimeFormat.loggedToast(hours: 1.5, propertyName: "Pine Cabin"), "Logged 1h 30m at Pine Cabin")
         XCTAssertEqual(LogTimeFormat.clock(4447), "1:14:07")
         XCTAssertEqual(LogTimeFormat.clock(42), "0:42")
-        // No dangling middot: the "·" is glued to the next word with a no-break space.
+        // No line starts with a middot: the "·" is glued to the word before it with a no-break space.
         let eyebrow = LogTimeFormat.eyebrow(Date())
-        XCTAssertTrue(eyebrow.hasPrefix("Today \u{00B7}\u{00A0}"), eyebrow)
-        XCTAssertFalse(eyebrow.contains("\u{00B7} "), eyebrow)
+        XCTAssertTrue(eyebrow.hasPrefix("Today\u{00A0}\u{00B7} "), eyebrow)
+        XCTAssertFalse(eyebrow.contains(" \u{00B7}"), eyebrow)
     }
 }
 
@@ -359,7 +359,7 @@ final class LogTimeHeaderDayTests: XCTestCase {
 
     func testHeaderNamesYesterdayWhenTheSelectedDayIsYesterday() {
         let now = date(10, 27, 9)
-        XCTAssertEqual(LogTimeFormat.eyebrow(date(10, 26, 18), now: now, calendar: cal), "Yesterday \u{00B7}\(nbsp)Mon, Oct 26")
+        XCTAssertEqual(LogTimeFormat.eyebrow(date(10, 26, 18), now: now, calendar: cal), "Yesterday\(nbsp)\u{00B7} Mon, Oct 26")
     }
 
     func testHeaderDayAgreesWithTheDateRowAndDetailsLineForEveryDay() {
@@ -379,8 +379,8 @@ final class LogTimeHeaderDayTests: XCTestCase {
 
     func testTimerHeadersNameTheDayTheSameWay() {
         let now = date(10, 27, 9)
-        XCTAssertEqual(LogTimeFormat.timerEyebrow(date(10, 26, 22), now: now, calendar: cal), "Timer \u{00B7}\(nbsp)Yesterday \u{00B7}\(nbsp)Mon, Oct 26")
-        XCTAssertEqual(LogTimeFormat.timerEyebrow(date(10, 27, 8), now: now, calendar: cal), "Timer \u{00B7}\(nbsp)Today \u{00B7}\(nbsp)Tue, Oct 27")
-        XCTAssertEqual(LogTimeFormat.timerEyebrow(date(10, 20), now: now, calendar: cal), "Timer \u{00B7}\(nbsp)Tue, Oct 20")
+        XCTAssertEqual(LogTimeFormat.timerEyebrow(date(10, 26, 22), now: now, calendar: cal), "Timer\(nbsp)\u{00B7} Yesterday\(nbsp)\u{00B7} Mon, Oct 26")
+        XCTAssertEqual(LogTimeFormat.timerEyebrow(date(10, 27, 8), now: now, calendar: cal), "Timer\(nbsp)\u{00B7} Today\(nbsp)\u{00B7} Tue, Oct 27")
+        XCTAssertEqual(LogTimeFormat.timerEyebrow(date(10, 20), now: now, calendar: cal), "Timer\(nbsp)\u{00B7} Tue, Oct 20")
     }
 }

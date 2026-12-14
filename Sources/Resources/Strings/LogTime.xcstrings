@@ -1530,13 +1530,13 @@
         }
       }
     },
-    "Timer · %@": {
+    "Timer · %@": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Timer · %@"
+            "value": "Timer · %@"
           }
         }
       }
@@ -1552,13 +1552,13 @@
         }
       }
     },
-    "Today · %@": {
+    "Today · %@": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Today · %@"
+            "value": "Today · %@"
           }
         }
       }
@@ -1783,13 +1783,13 @@
         }
       }
     },
-    "Yesterday · %@": {
+    "Yesterday · %@": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yesterday · %@"
+            "value": "Yesterday · %@"
           }
         }
       }
