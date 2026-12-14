@@ -32,7 +32,8 @@ struct LiveTimerCard: View {
                     .animation(LogSheetDebug.state == nil ? AppAnimation.standard : nil, value: Int(elapsed))
                     .accessibilityLabel(lt("Running for \(LHFormat.spokenHours(elapsed / 3600))"))
                     .accessibilityIdentifier("timer.clock")
-                Text(lt("\(category.inboxLabel) \u{00B7}\u{00A0}started \(LogTimeFormat.clockTime(shownStart))"))
+                // The dot stays with the word before it, so a wrapped line never starts with "·".
+                Text(lt("\(category.inboxLabel)\u{00A0}\u{00B7} started \(LogTimeFormat.clockTime(shownStart))"))
                     .font(.subheadline)
                     .foregroundStyle(colors.textSecondary)
                     .multilineTextAlignment(.center)

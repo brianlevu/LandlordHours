@@ -177,13 +177,13 @@
         }
       }
     },
-    "%@ · started %@": {
+    "%@ · started %@": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · started %@"
+            "value": "%@ · started %@"
           }
         }
       }
