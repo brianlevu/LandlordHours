@@ -184,7 +184,7 @@ enum PropertyMeta {
         goal != .reps750 && !groupingElection
     }
 
-    /// "Long stays" / "A few nights" (never LTR/STR).
+    /// "Long stays" / "Short stays" (never LTR/STR).
     static func kindLabel(_ type: PropertyType) -> String { RentalsText.kind(type) }
 }
 

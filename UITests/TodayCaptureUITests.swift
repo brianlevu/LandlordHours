@@ -125,7 +125,7 @@ final class TodayCaptureUITests: XCTestCase {
     func testCaptureDraft() { capture("draft") }
     func testCaptureNoProperty() { capture("noproperty") }
     /// The Inbox banner ("…count toward your hours") and the Properties rows ("520h this year · Long stays",
-    /// "212h of 500h · A few nights"), light and dark, default and AX3.
+    /// "212h of 500h · Short stays"), light and dark, default and AX3.
     func testCaptureInboxAndProperties() {
         let args = ["-LHMockScenario", "emptyMainTabs", "-LHSeedSuggestions", "inbox"] + Self.tuesday
             + ["-LHGoalChoice", "mp500", "-LHTodayHours", "520", "-LHTodayStrHours", "212"]
