@@ -733,7 +733,7 @@ Guideline 5.1.1(v): an app that supports account creation must offer account del
 - The web page `/account` offers the same deletion for a lost phone.
 - Server deletion is a hard delete in one transaction (7.1).
 - **What stays on the phone:** items already collected stay in this device's Inbox as local copies, and confirmed records stay in the records. The confirmation says so. The user can dismiss them, or use Delete all data.
-- **PostHog:** remove only the person properties tied to the Dormer account (for example the connected flag and account ID) and reset the link to it. The PostHog person and its ordinary app analytics stay, because the user did not ask to erase app analytics and the purchase link depends on that person. [inferred: PostHog's property-unset call to be confirmed at build]
+- **PostHog:** nothing. PostHog holds nothing tied to the Dormer account (see 7.2 and phase 0 finding 12), so deletion has no PostHog step. Analytics stay anonymous.
 
 ### 6.6 What does not change
 
@@ -788,7 +788,7 @@ The server **never** stores: time entries, notes, attachments, the address field
 
 One caveat for the privacy text: a property **name** is whatever the user typed, and some users name a property by its street address. So the honest sentence is "we store the names you gave your properties", not "we never store addresses".
 
-Deleting the account removes every row above at once, and the account-linked properties in PostHog. Backups roll off within 6 days. Copies of items already collected stay in the Inbox on the user's devices. The privacy policy must state all three sentences.
+Deleting the account removes every row above at once. Backups roll off within 6 days. Copies of items already collected stay in the Inbox on the user's devices. The privacy policy must state all three sentences.
 
 **Backups, observed in phase 0** [source: https://docs.railway.com/volumes/backups, https://docs.railway.com/volumes/point-in-time-recovery; evidence: `phase0-research-checklists.md` section C]:
 - Railway backups are **not automatic** on our plan. Schedules are daily (kept 6 days), weekly (kept 27 days) and monthly (kept 89 days). Retention per schedule is not configurable. Postgres point-in-time recovery exists, is off by default and keeps about 4 weeks.
@@ -802,7 +802,7 @@ Deleting the account removes every row above at once, and the account-linked pro
 - **Apple:** learns the user signed in to Dormer. We receive `sub` and, on the first sign-in only, an email that the user may hide behind Apple's private relay. We store that address as given and never try to find the real one or match it to a Google email. We send no email to it.
 - **The agent's maker (Anthropic, OpenAI or another):** sees the chat text, which means what the user tells the agent and what our tools return, under the user's own agreement with them. Guideline 5.1.2(i) asks for clear disclosure and explicit permission before personal data is shared with third parties, including third-party AI [source: https://developer.apple.com/app-store/review/guidelines/]. Our disclosure is the trust line on the in-app connect screen and on the consent page in 5.1 ("The AI company sees your chat, including the hours Dormer shows it."). It names the hours on purpose, because `check_hours` sends totals into the chat; nothing is shared until the user connects an agent themselves.
 - **Railway:** hosts the server and database (sub-processor). **Apple:** carries our pushes. Visible ones have one fixed sentence and silent ones have nothing; neither holds item details.
-- No analytics events carry item text, emails or totals. PostHog gets counts only (connected, item collected, confirmed, dismissed).
+- No analytics events carry item text, emails or totals. PostHog gets counts only (connected, item collected, confirmed, dismissed). No event carries an account ID, email or any other stable account identifier, from the server or the app, so analytics are never linked to a person or an account.
 
 ### 7.3 App Store changes
 
@@ -905,7 +905,7 @@ Order inside the phase: 1a Google end to end (7 to 9 days), then 1b Apple on the
   1. Sign-in on two simulators with the same iCloud account gives one account and two device rows.
   2. A device with a different record set gets `409 different_records` and the plain message.
   3. Rebind: a single device that signed in with iCloud off, then turns iCloud on, rebinds and keeps its account. The same call from an account with two devices is refused.
-  4. Delete account leaves zero rows for that account in every table (SQL check), revokes the Google grant, clears the account-linked PostHog properties (the person stays), and the app returns to the not-connected state.
+  4. Delete account leaves zero rows for that account in every table (SQL check), revokes the Google grant, and the app returns to the not-connected state.
   5. The app with no sign-in behaves exactly as before: the existing unit and UI test suites pass unchanged.
   6. No Google token appears in any table or log, and a forced server error logs no request body (grep of a database dump and the logs).
   7. A device build receives a silent push from staging (shows the capability and profiles work).
@@ -1161,6 +1161,13 @@ Net total for phases 0 to 3: **about 40 to 52 agent-days** [estimate].
 - **Still `isError`:** bad input, `date_in_future`, `text_empty`, `insufficient_scope` and the four `limit_*` codes.
 - **Unchanged:** the personal-key REST API still returns `spouse_off` as an HTTP error.
 - **Why:** claude.ai showed "Failed" for an expected state. [source: dormer-connect commit `d876555`]
+
+### 12. Analytics never linked to an account (2026-12-14)
+
+- **Decision (Brian, 2026-12-14):** Dormer analytics (PostHog) are never linked to a person or an account. Neither the connector server nor the app sends an account ID, email or any other stable account identifier to PostHog.
+- **Sections changed:** 6.5 (the PostHog step in account deletion is now "nothing"), 7.1 (the deletion sentence no longer mentions PostHog; the privacy policy still states three sentences), 7.2 (adds that no event carries an account identifier), and the phase 1 acceptance item for Delete account (no PostHog clause).
+- **Why:** Brian's decision, for privacy. With no link, there are no account-linked PostHog properties to clear on deletion.
+- **Server state:** the dormer-connect server has no PostHog code. `grep -rniE 'posthog|analytics' src` in dormer-connect returns nothing. [observed 2026-12-14]
 
 ### Open after phase 0
 
