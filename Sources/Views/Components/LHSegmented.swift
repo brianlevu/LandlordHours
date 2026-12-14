@@ -92,12 +92,19 @@ struct LHSegmented<Value: Hashable>: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .frame(minHeight: LHMetrics.minTap)
-                    .background(selected ? colors.primarySurface : Color.clear)
+                    // Full bleed, like a selected cell in Settings: a plain rectangle edge to edge (the
+                    // `ShapeStyle` background drew a rounded inset chip inside a List row on iOS 27).
+                    .background { Rectangle().fill(selected ? colors.primarySurface : Color.clear) }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
-                if index < options.count - 1 { LHDivider(leadingInset: 16) }
+                // A hairline next to the selected row would cut a notch into its tint: hide it, as a list
+                // hides the separators around a highlighted cell.
+                if index < options.count - 1 {
+                    LHDivider(leadingInset: 16)
+                        .opacity(selected || options[index + 1].value == selection ? 0 : 1)
+                }
             }
         }
         .background(colors.backgroundTertiary, in: RoundedRectangle(cornerRadius: LHMetrics.innerRadius, style: .continuous))
