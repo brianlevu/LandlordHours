@@ -373,10 +373,13 @@ extension LHRow {
                     .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, alignment: .leading)
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                 HStack(spacing: 6) {
+                    // §1.4: at AX the value drops under the label and lines up with it, leading; a
+                    // trailing-aligned wrap read as a staircase ("Oak Street" 9pt in, "Duplex" 92pt in).
                     Text(value)
                         .font(.body)
                         .foregroundStyle(colors.textSecondary)
-                        .multilineTextAlignment(.trailing)
+                        .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
+                        .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, alignment: .leading)
                     switch accessory {
                     case .disclosure:
                         LHChevron()
