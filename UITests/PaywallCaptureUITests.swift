@@ -91,7 +91,7 @@ final class PaywallCaptureUITests: XCTestCase {
         for (sizeName, size) in Self.sizes {
             for scheme in Self.schemes {
                 launch(scenario: "occasional", scheme: scheme, size: size)
-                tapButton("Properties")
+                tapButton("tab.properties")
                 scrollTo("lock.properties_limit")
                 save("lock-properties-\(scheme)-\(sizeName)")
             }
@@ -122,7 +122,7 @@ final class PaywallCaptureUITests: XCTestCase {
             // AX3: each lock scrolled so its Unlock Pro sits clear and at full opacity.
             let ax3 = "UICTContentSizeCategoryAccessibilityXL"
             launch(scenario: "occasional", scheme: scheme, size: ax3)
-            tapButton("Properties")
+            tapButton("tab.properties")
             scrollUnlockClear("lock.properties_limit")
             save("lock-properties-\(scheme)-ax3")
 
@@ -131,14 +131,14 @@ final class PaywallCaptureUITests: XCTestCase {
             save("lock-today-record-\(scheme)-ax3")
 
             launch(scenario: "occasional", scheme: scheme, size: ax3)
-            tapButton("Open reports")
+            openReportsFromToday()
             scrollUnlockClear("lock.reports_export")
             save("lock-reports-\(scheme)-ax3")
 
             for (sizeName, size) in Self.sizes {
                 // Export page: the PREVIEW stamp over the blur; at AX3 also scrolled to the CTA.
                 launch(scenario: "occasional", scheme: scheme, size: size)
-                tapButton("Open reports")
+                openReportsFromToday()
                 tapButton("reports.export")
                 waitFor("lock.export_page")
                 save("lock-export-\(scheme)-\(sizeName)")
@@ -164,13 +164,13 @@ final class PaywallCaptureUITests: XCTestCase {
                 let suffix = "\(scheme)-\(sizeName)"
 
                 launch(scenario: "occasional", scheme: scheme, size: size)
-                tapButton("Open reports")
+                openReportsFromToday()
                 tapButton("reports.export")
                 waitFor("lock.export_page")
                 save("lock-export-\(suffix)")
 
                 launch(scenario: "occasional", scheme: scheme, size: size)
-                tapButton("Open reports")
+                openReportsFromToday()
                 scrollTo("lock.reports_export")
                 save("lock-reports-\(suffix)")
 
@@ -179,7 +179,7 @@ final class PaywallCaptureUITests: XCTestCase {
                 save("lock-today-record-\(suffix)")
 
                 launch(scenario: "occasional", scheme: scheme, size: size)
-                tapButton("Open profile and settings")
+                openSettingsFromToday()
                 waitFor("settings.proCard")
                 save("lock-settings-\(suffix)")
 
@@ -215,7 +215,8 @@ final class PaywallCaptureUITests: XCTestCase {
                 var tries = 0
                 while !keep.isHittable && tries < 6 { app.swipeUp(velocity: .slow); tries += 1 }
                 keep.tap()
-                XCTAssertTrue(app.descendants(matching: .any)["inbox.toast"].waitForExistence(timeout: 5), "toast")
+                // The toast is the app-wide one now (AppToastCenter): find it by its text.
+                XCTAssertTrue(app.staticTexts["Kept in your inbox"].waitForExistence(timeout: 5), "toast")
                 Thread.sleep(forTimeInterval: 0.6)
                 save("limit-toast-\(suffix)")
                 // The at-limit sheet has one tertiary ("Keep it in my inbox", §1.20); "Not work" is the row swipe.
@@ -295,11 +296,7 @@ final class PaywallCaptureUITests: XCTestCase {
 
                     // Settings.
                     launch(scenario: "occasional", scheme: scheme, size: size, extra: ["-LHRestoreOutcome", outcome])
-                    // Two controls carry this label (the AX header has its own); tap the visible one.
-                    let openSettings = app.buttons.matching(NSPredicate(format: "label == %@", "Open profile and settings"))
-                    XCTAssertTrue(openSettings.firstMatch.waitForExistence(timeout: 8), "\(suffix): no Settings entry")
-                    let visible = openSettings.allElementsBoundByIndex.first { $0.isHittable } ?? openSettings.firstMatch
-                    visible.tap()
+                    openSettingsFromToday()
                     XCTAssertTrue(app.descendants(matching: .any)["settings.profile"].waitForExistence(timeout: 10), "\(suffix): Settings did not open")
                     scrollTo("settings.restorePurchase")
                     let row = app.buttons["settings.restorePurchase"].firstMatch
@@ -326,6 +323,18 @@ final class PaywallCaptureUITests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// Settings opens from Today's account menu (2.2 shell), as in the other UI tests.
+    private func openSettingsFromToday() {
+        tapButton("today.account")
+        tapButton("Settings")
+    }
+
+    /// Reports opens from Today's account menu (2.2 shell), not from a tab.
+    private func openReportsFromToday() {
+        tapButton("today.account")
+        tapButton("Reports")
     }
 
     private func tapButton(_ id: String) {
