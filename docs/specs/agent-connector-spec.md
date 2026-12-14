@@ -417,7 +417,7 @@ Output schema:
 Server behaviour:
 - **Duplicate guard, two layers.** (1) Same connection and same `idempotency_key`: return the first item, `duplicate: true`. (2) No key: the same connection sending the same normalised text, date, hours, property and **resolved** person (Self or Spouse, after `me` and `other` are worked out) within 10 minutes also returns the first item [design choice]. Agents retry and do not reliably send keys, so the second layer does the real work. [inferred]
 - **Person is relative to the connection.** `me`, or no `person`, resolves to the grant's `default_person`. `other` resolves to the other one. So on a connection made with "My spouse", "I fixed the sink" with no `person` is the spouse's work, and `other` is the account holder. The server stores the resolved Self or Spouse. The output adds `logged_for` (`me` or `other`), and `message` says "Sent to the Dormer Inbox for you" or "…for the other person in your household", then "It counts after you confirm it in the app."
-- Any item that resolves to Spouse while the summary says spouse tracking is off returns error `spouse_off`. That covers `other` on a Me connection **and** the default on a "My spouse" connection whose spouse tracking was later turned off. The message: "Spouse hours are off in Dormer. Turn them on in Settings, then try again."
+- Any item that resolves to Spouse while the summary says spouse tracking is off returns a normal result with `status: "spouse_off"` (no `isError`) and saves nothing. That covers `other` on a Me connection **and** the default on a "My spouse" connection whose spouse tracking was later turned off. The message: "Spouse hours are off in Dormer. Turn them on in Settings, then try again." The personal-key REST API (5.6) still returns `spouse_off` as an HTTP error.
 - The category keys map to `ActivityCategory` cases. The three investor kinds stay non-countable; the app already enforces that (`countsForREPS`, `Sources/Models/Models.swift` line 110). [repo]
 - **Dates.** An item with no `date` is stored with none. The device sets the day from `received_at` in the device's time zone when it ingests the item (6.2). The server refuses a `date` more than 1 day ahead of UTC and leaves the exact check to the device.
 - After saving, the server sends a push to each of the account's devices: a visible one with fixed text, or a silent one once the daily cap is reached (6.2). No push carries item content.
@@ -512,7 +512,7 @@ Output schema:
 - The 750, 500 and 100 targets and their strict "more than" rule come from `REPSRequirements` (line 447) and `materialParticipationStatus` (lines 569 to 592). [repo]
 - A tool call with no `tax_year` uses `current_tax_year` from the summary, not the server clock.
 - People are relative here too. The summary holds Self and Spouse (4.4); the server maps them to `me` and `other` by the connection's `default_person` before answering. `whats_waiting` does the same.
-- Errors: `no_totals_yet` ("Open Dormer once so it can send your totals.") and `year_not_available` (only the two stored years).
+- Expected states return a normal result (no `isError`) with `status` and `message`: `no_totals_yet` ("Open Dormer once so it can send your totals.") and `year_not_available` (only the two stored years).
 
 ### 5.5 Tool: `whats_waiting`
 
@@ -932,7 +932,7 @@ Order inside the phase: 1a Google end to end (7 to 9 days), then 1b Apple on the
      - On that connection `person: "other"` lands as Self. On a "Me" connection `other` lands as Spouse.
      - The duplicate guard uses the resolved person: the same text sent with no `person` and with `me` is one item; sent with `other` it is a second item.
      - Changing the default in Settings changes later items only.
-     - With spouse tracking off: `other` on a Me connection returns `spouse_off`, and so does a call with no `person` on a "My spouse" connection.
+     - With spouse tracking off: `other` on a Me connection returns a normal result with `status: "spouse_off"` and saves nothing, and so does a call with no `person` on a "My spouse" connection. The result is not `isError`.
      - `check_hours` on a spouse connection reports the spouse's REPS hours under `me`, with the two people still separate.
   7. **Engine match.** For fixture accounts, `check_hours` equals the app's engine output to 0.01 hours and on every flag. The fixtures cover:
      - exactly 750, 500 and 100 hours (each flag false) and just over (true);
@@ -1154,6 +1154,13 @@ Each item gives the finding, then its evidence. [observed] means seen in a doc, 
 | Notification-URL switch added to the release checklist | no change in days |
 
 Net total for phases 0 to 3: **about 40 to 52 agent-days** [estimate].
+
+### 11. Tool results for expected states (5.4, 5.5, 9), 2026-12-13
+
+- **Change:** `check_hours` returns `no_totals_yet` and `year_not_available`, and `log_activity` returns `spouse_off`, as normal results (no `isError`) with `structuredContent {status, message}`. The `outputSchema` of both tools is `anyOf` the spec output or `{status, message}`. Messages are unchanged.
+- **Still `isError`:** bad input, `date_in_future`, `text_empty`, `insufficient_scope` and the four `limit_*` codes.
+- **Unchanged:** the personal-key REST API still returns `spouse_off` as an HTTP error.
+- **Why:** claude.ai showed "Failed" for an expected state. [source: dormer-connect commit `d876555`]
 
 ### Open after phase 0
 
