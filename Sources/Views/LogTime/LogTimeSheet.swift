@@ -638,9 +638,11 @@ struct LogTimeSheet: View {
     /// the Clock app's timer does, so no empty band opens above the pinned footer.
     var timerIdle: some View {
         VStack(alignment: .leading, spacing: 8) {
-            LHRow.Value(lt("Rental"), value: properties.first(where: { $0.id == form.propertyId })?.name ?? lt("Choose")) { picker = .property }
+            // §1.4: the AX chevron is dropped (the stacked row is still one tap target).
+            LHRow.Value(lt("Rental"), value: properties.first(where: { $0.id == form.propertyId })?.name ?? lt("Choose"),
+                        accessory: isAX ? .none : .disclosure) { picker = .property }
                 .accessibilityIdentifier("timer.property")
-            LHRow.Value(lt("Kind of work"), value: timerCategory.inboxLabel) { picker = .category }
+            LHRow.Value(lt("Kind of work"), value: timerCategory.inboxLabel, accessory: isAX ? .none : .disclosure) { picker = .category }
                 .accessibilityIdentifier("timer.category")
             Spacer(minLength: 24)
             // The running clock's column (LiveTimerCard's 16 inside the block), so the numeral keeps
