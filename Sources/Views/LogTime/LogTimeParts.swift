@@ -59,7 +59,6 @@ struct TimerClockText: View {
             .font(LHFont.timerClock(size: LHFont.timerClockSize(columnWidth: width)))
             .foregroundStyle(color)
             .lineLimit(1)
-            .fixedSize()
             .frame(maxWidth: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
