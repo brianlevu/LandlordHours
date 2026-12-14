@@ -56,10 +56,10 @@ final class SegmentedGateCaptureUITests: XCTestCase {
         XCTAssertTrue(element("taxProfile.addRental.save").waitForExistence(timeout: 8))
         capture("filing-add-rental")
         // At AX5 the second row sits under the sheet's footer: scroll the sheet until it can be tapped.
-        let short = app.buttons["Short-term rental"]
+        let short = app.buttons["Short stays"]
         var pulls = 0
         while short.exists && !short.isHittable && pulls < 4 { app.swipeUp(velocity: .slow); pulls += 1 }
-        if tapUnselected([app.buttons["Long-term rental"], short]) { capture("filing-add-rental", alt: true) }
+        if tapUnselected([app.buttons["Long stays"], short]) { capture("filing-add-rental", alt: true) }
     }
 
     /// TimeEntryDetailView.swift:273, record edit, Who.
@@ -142,7 +142,7 @@ final class SegmentedGateCaptureUITests: XCTestCase {
         // At AX5 the page is taller than the screen: bring the control into view first.
         scrollTo(kind.buttons.firstMatch)
         capture("onboarding-property-kind")
-        let long = app.buttons["Long-term"]
+        let long = app.buttons["Long stays"]
         if long.exists { long.tap(); capture("onboarding-property-kind", alt: true) }
     }
 

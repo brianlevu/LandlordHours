@@ -205,7 +205,7 @@ struct PropertyEditSheet: View {
     private var stay: some View {
         VStack(alignment: .leading, spacing: 8) {
             LHSectionHeader(RentalsText.stayQuestion)
-            LHSegmented([.init(PropertyType.ltr, RentalsText.kind(.ltr)), .init(PropertyType.str, RentalsText.kind(.str))],
+            LHSegmented(RentalsText.kindOrder.map { .init($0, RentalsText.kind($0)) },
                         selection: $propertyType, accessibilityLabel: RentalsText.stayQuestion)
                 .accessibilityIdentifier("property.stay")
             Text(RentalsText.stayFootnote)

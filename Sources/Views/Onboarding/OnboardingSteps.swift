@@ -123,15 +123,15 @@ struct OnbGoalStep: View {
     private var rentalQuestion: some View {
         OnbStepScaffold(title: String(localized: "What do you rent out?", table: "ConversionPath"), showsActions: false) {
             OnbOptionGroup(hasSelection: flow.rental != nil) {
-                OnbOptionRow(symbol: "calendar", title: String(localized: "Short stays", table: "ConversionPath"),
-                             meta: String(localized: "A week or less", table: "ConversionPath"),
-                             selected: flow.rental == .shortStays) { flow.answerRental(.shortStays, OnbMotion.morph(reduce)) }
-                    .accessibilityIdentifier("rental-short")
-                LHDivider(leadingInset: LHRow.browseDividerInset)
-                OnbOptionRow(symbol: "key", title: String(localized: "Long-term", table: "ConversionPath"),
+                OnbOptionRow(symbol: "key", title: RentalsText.kind(.ltr),
                              meta: String(localized: "A month or longer", table: "ConversionPath"),
                              selected: flow.rental == .longTerm) { flow.answerRental(.longTerm, OnbMotion.morph(reduce)) }
                     .accessibilityIdentifier("rental-long")
+                LHDivider(leadingInset: LHRow.browseDividerInset)
+                OnbOptionRow(symbol: "calendar", title: RentalsText.kind(.str),
+                             meta: String(localized: "A week or less", table: "ConversionPath"),
+                             selected: flow.rental == .shortStays) { flow.answerRental(.shortStays, OnbMotion.morph(reduce)) }
+                    .accessibilityIdentifier("rental-short")
                 LHDivider(leadingInset: LHRow.browseDividerInset)
                 OnbOptionRow(symbol: "square.stack", title: String(localized: "Both", table: "ConversionPath"),
                              meta: String(localized: "Some of each", table: "ConversionPath"),
@@ -450,8 +450,7 @@ struct OnbPropertyStep: View {
             Text(String(localized: "Which kind is this one?", table: "ConversionPath"))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(colors.textPrimary)
-            LHSegmented([.init(true, String(localized: "Short stays", table: "ConversionPath")),
-                         .init(false, String(localized: "Long-term", table: "ConversionPath"))],
+            LHSegmented(RentalsText.kindOrder.map { .init($0 == .str, RentalsText.kind($0)) },
                         selection: $flow.firstPropertyIsShortStay,
                         accessibilityLabel: String(localized: "Which kind is this one?", table: "ConversionPath"))
                 .accessibilityIdentifier("property-kind")

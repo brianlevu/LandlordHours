@@ -1050,7 +1050,7 @@ struct TaxProfileView: View {
         LHSheet(HS.t("filing.add.title", "Add a rental"), onClose: { showAddProperty = false }) {
             VStack(alignment: .leading, spacing: 16) {
                 LHSegmented(
-                    [.init(PropertyType.ltr, PropertyType.ltr.fullName), .init(PropertyType.str, PropertyType.str.fullName)],
+                    RentalsText.kindOrder.map { .init($0, RentalsText.kind($0)) },
                     selection: $newPropertyType,
                     accessibilityLabel: HS.t("filing.add.type", "Type")
                 )

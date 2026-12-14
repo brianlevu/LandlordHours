@@ -23,7 +23,7 @@ struct RecordPageModel: Equatable {
 
     static func from(report: AuditReport, owner: String, properties: [RentalProperty]) -> RecordPageModel {
         let kindFor: (UUID) -> String = { id in
-            (properties.first { $0.id == id }?.propertyType == .str) ? String(localized: "A few nights", table: "ConversionPath") : String(localized: "Long stays", table: "ConversionPath")
+            RentalsText.kind(properties.first { $0.id == id }?.propertyType ?? .ltr)
         }
         let rows = report.propertyTotals.map { Row(name: $0.name, kind: kindFor($0.propertyId), hours: report.repsParticipant == .spouse ? $0.spouseRepsHours : $0.selfRepsHours) }
         // One person's own 750 hours (the real estate professional's), never self plus spouse.
@@ -59,7 +59,7 @@ struct RecordPageModel: Equatable {
     static func sample(year: Int) -> RecordPageModel {
         RecordPageModel(
             year: year, owner: String(localized: "Sample owner", table: "ConversionPath"), range: String(localized: "Jan 1 – Oct 19, \(String(year))", table: "ConversionPath"),
-            rows: [Row(name: String(localized: "Sample Cabin", table: "ConversionPath"), kind: String(localized: "Long stays", table: "ConversionPath"), hours: 140.5)], total: 140.5,
+            rows: [Row(name: String(localized: "Sample Cabin", table: "ConversionPath"), kind: RentalsText.kind(.ltr), hours: 140.5)], total: 140.5,
             kinds: [Kind(label: "Repairs", fraction: 1), Kind(label: "Management", fraction: 0.64),
                     Kind(label: "Leasing", fraction: 0.43), Kind(label: "Bookkeeping", fraction: 0.31)],
             lines: [Line(date: "Oct 18", title: "Plumber", hours: 2), Line(date: "Oct 16", title: "Showing", hours: 1),

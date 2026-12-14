@@ -216,11 +216,15 @@ enum RentalsText {
     static func rowSpoken(name: String, hours: String, stage: String, kind: String) -> String {
         String(localized: "rentals.row.spoken", defaultValue: "\(name), \(hours), \(stage), \(kind)", table: "Rentals")
     }
+    /// The one name for each kind of stay, everywhere (onboarding, Add a rental, Edit rental, the rental
+    /// page, the record preview), long first: "Long stays" / "Short stays" (standard §C.5, one key each).
     static func kind(_ type: PropertyType) -> String {
         type == .ltr
             ? String(localized: "rentals.kind.long", defaultValue: "Long stays", table: "Rentals")
-            : String(localized: "rentals.kind.short", defaultValue: "A few nights", table: "Rentals")
+            : String(localized: "rentals.kind.short", defaultValue: "Short stays", table: "Rentals")
     }
+    /// The stay kinds in their one order, long first.
+    static var kindOrder: [PropertyType] { [.ltr, .str] }
     static var searchPrompt: String { String(localized: "rentals.search", defaultValue: "Search rentals", table: "Rentals") }
     static func noMatch(_ query: String) -> String {
         String(localized: "rentals.search.none", defaultValue: "No rentals match “\(query)”.", table: "Rentals")

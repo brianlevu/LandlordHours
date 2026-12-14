@@ -193,7 +193,7 @@ final class RentalStageTests: XCTestCase {
         XCTAssertEqual(RentalRowModel(id: UUID(), name: "M", hours: 0, goal: 750, lit: false, kind: .ltr).value, "0h", "never 0m")
         XCTAssertEqual(row.meta, "Frame going up", "the stage in words")
         XCTAssertEqual(RentalRowModel(id: UUID(), name: "Oak", hours: 0, goal: 750, lit: false, kind: .ltr).meta, "Framing started")
-        XCTAssertTrue(row.spoken.hasSuffix("A few nights"), "VoiceOver still hears the kind of stay")
+        XCTAssertTrue(row.spoken.hasSuffix("Short stays"), "VoiceOver still hears the kind of stay")
         XCTAssertTrue(row.spoken.hasPrefix("Pine Cabin, 212 hours"))
         // Bad input never reaches the house.
         let bad = RentalRowModel(id: UUID(), name: "X", hours: .nan, goal: 750, lit: false, kind: .ltr)
