@@ -73,6 +73,9 @@ struct ICloudRecordsSection: View {
                 .foregroundStyle(colors.textSecondary)
         }
         .listRowBackground(colors.backgroundSecondary)
+        // The border token, dynamic so the hairlines follow an in-app Appearance switch (the system's
+        // neutral grey showed here).
+        .listRowSeparatorTint(AppColors.hairline)
         .onAppear { identity.refresh(sync: sync) }
         .onChange(of: sync.isSyncing) { _, _ in identity.updateStatus(sync) }
         .onChange(of: sync.accountState) { _, _ in identity.updateStatus(sync) }
