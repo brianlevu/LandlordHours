@@ -84,8 +84,8 @@ struct TodayTimerSection: View {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let clock = LogTimeFormat.clock(min(context.date.timeIntervalSince(start), TimerReviewMath.cap))
                     DraftCard(
-                        title: lt("Timer running \u{00B7}\u{00A0}\(clock)"),
-                        meta: lt("\(viewModel.timerCategory.inboxLabel) at \(propertyName(viewModel.timerPropertyId)) \u{00B7}\u{00A0}started \(LogTimeFormat.clockTime(start))"),
+                        title: lt("Timer running\u{00A0}\u{00B7} \(clock)"),
+                        meta: lt("\(viewModel.timerCategory.inboxLabel) at \(propertyName(viewModel.timerPropertyId))\u{00A0}\u{00B7} started \(LogTimeFormat.clockTime(start))"),
                         primaryTitle: lt("Stop"),
                         primaryIdentifier: "today.timer.stop",
                         onPrimary: stop,

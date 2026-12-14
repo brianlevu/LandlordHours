@@ -89,13 +89,13 @@
         }
       }
     },
-    "%@ at %@ · started %@": {
+    "%@ at %@ · started %@": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ at %@ · started %@"
+            "value": "%@ at %@ · started %@"
           }
         }
       }
@@ -166,13 +166,13 @@
         }
       }
     },
-    "%@ · %@": {
+    "%@ · %@": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · %@"
+            "value": "%@ · %@"
           }
         }
       }
@@ -1519,13 +1519,13 @@
         }
       }
     },
-    "Timer running · %@": {
+    "Timer running · %@": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Timer running · %@"
+            "value": "Timer running · %@"
           }
         }
       }

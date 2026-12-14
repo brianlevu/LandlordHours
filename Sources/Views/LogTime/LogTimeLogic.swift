@@ -504,8 +504,8 @@ enum LogParticipantRule {
 // MARK: - Formatting
 
 enum LogTimeFormat {
-    /// " · " that never ends a line: the middot is glued to the word after it (no dangling "·").
-    static let dot = " \u{00B7}\u{00A0}"
+    /// " · " that never starts a line: the middot is glued to the word before it (no line opens on "·").
+    static let dot = "\u{00A0}\u{00B7} "
 
     /// "Tue, Oct 14".
     static func longDay(_ date: Date, calendar: Calendar = .current) -> String {

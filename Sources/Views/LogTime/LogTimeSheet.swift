@@ -379,7 +379,7 @@ struct LogTimeSheet: View {
         let day = eyebrow
         guard placement == .pane, mode == .log,
               let name = properties.first(where: { $0.id == (rentalShown ?? form.propertyId) })?.name else { return day }
-        return lt("\(name) \u{00B7}\u{00A0}\(day)")
+        return lt("\(name)\u{00A0}\u{00B7} \(day)")
     }
 
     var eyebrow: String {
