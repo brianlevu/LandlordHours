@@ -642,7 +642,10 @@ struct LogTimeSheet: View {
             LHRow.Value(lt("Kind of work"), value: timerCategory.inboxLabel) { picker = .category }
                 .accessibilityIdentifier("timer.category")
             Spacer(minLength: 24)
+            // The running clock's column (LiveTimerCard's 16 inside the block), so the numeral keeps
+            // its size when Start swaps 0:00 for the running clock.
             TimerClockText(text: "0:00", color: colors.textTertiary)
+                .padding(.horizontal, 16)
                 .accessibilityLabel(lt("Timer at zero"))
             Spacer(minLength: 24)
         }
