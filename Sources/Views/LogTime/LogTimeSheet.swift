@@ -425,6 +425,9 @@ struct LogTimeSheet: View {
         }
         // Only the primary is pinned (§1.20, owner's pick 2026-10-27): the timer link scrolls with the
         // body, after the recents, so the keyboard never pushes the recents under a pinned link.
+        if isReviewing && isAX {
+            reviewDiscardButton.frame(maxWidth: .infinity)
+        }
         if showsTimerButton {
             Button(action: openTimer) { Label(lt("Start a timer instead"), systemImage: "timer") }
                 .buttonStyle(LHButton.tertiary)
@@ -489,11 +492,8 @@ struct LogTimeSheet: View {
                     .padding(.bottom, 4)
                     .accessibilityIdentifier("log.missing")
             }
-            if isReviewing {
-                Button(lt("Discard"), action: discardReview)
-                    .buttonStyle(LHButton.destructiveTertiary)
-                    .accessibilityIdentifier("log.discard")
-            }
+            // §1.20: at AX only the primary is pinned; Discard scrolls with the body, at the end of `logContent`.
+            if isReviewing && !isAX { reviewDiscardButton }
             Button(action: primaryTapped) {
                 ZStack {
                     // Only the words change: the old label leaves up, the new one arrives from below.
@@ -649,8 +649,27 @@ struct LogTimeSheet: View {
                 .padding(.horizontal, 16)
                 .accessibilityLabel(lt("Timer at zero"))
             Spacer(minLength: 24)
+            if isAX { logInsteadButton.frame(maxWidth: .infinity) }
         }
         .modifier(TimerFillsSheet())
+    }
+
+    var reviewDiscardButton: some View {
+        Button(lt("Discard"), action: discardReview)
+            .buttonStyle(LHButton.destructiveTertiary)
+            .accessibilityIdentifier("log.discard")
+    }
+
+    var logInsteadButton: some View {
+        Button(lt("Log time instead")) { withMotion { mode = .log } }
+            .buttonStyle(LHButton.tertiary)
+            .accessibilityIdentifier("timer.logInstead")
+    }
+
+    var runningDiscardButton: some View {
+        Button(lt("Discard"), action: discardRunning)
+            .buttonStyle(LHButton.destructiveTertiary)
+            .accessibilityIdentifier("timer.discard")
     }
 
     var timerIdleFooter: some View {
@@ -661,9 +680,8 @@ struct LogTimeSheet: View {
                     .foregroundStyle(colors.cautionText)
                     .padding(.bottom, 4)
             }
-            Button(lt("Log time instead")) { withMotion { mode = .log } }
-                .buttonStyle(LHButton.tertiary)
-                .accessibilityIdentifier("timer.logInstead")
+            // §1.20: at AX only the primary is pinned; the link scrolls with the body.
+            if !isAX { logInsteadButton }
             Button(lt("Start timer"), action: startTimer)
                 .buttonStyle(LHButton.primary)
                 .disabled(form.propertyId == nil || viewModel.isTimerRunning)
@@ -692,6 +710,7 @@ struct LogTimeSheet: View {
                     .accessibilityIdentifier("timer.keepsRunning")
             }
             Spacer(minLength: 0)
+            if isAX { runningDiscardButton }
         }
         .frame(maxWidth: .infinity)
         .modifier(TimerFillsSheet())
@@ -699,9 +718,7 @@ struct LogTimeSheet: View {
 
     var timerRunningFooter: some View {
         VStack(spacing: 0) {
-            Button(lt("Discard"), action: discardRunning)
-                .buttonStyle(LHButton.destructiveTertiary)
-                .accessibilityIdentifier("timer.discard")
+            if !isAX { runningDiscardButton }
             Button(lt("Stop"), action: stopTimer)
                 .buttonStyle(LHButton.primary)
                 .accessibilityIdentifier("timer.stop")
