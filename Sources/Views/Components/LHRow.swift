@@ -90,7 +90,7 @@ extension LHRow {
             HStack(alignment: .top, spacing: 12) {
                 controlButton
                 VStack(alignment: .leading, spacing: ax ? 4 : 2) {
-                    Text(title)
+                    Text(title).lhWholeWordAtAX(title)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(colors.textPrimary)
                         .lineLimit(ax ? nil : 2)
@@ -226,7 +226,7 @@ extension LHRow {
             HStack(alignment: ax ? .top : .center, spacing: 12) {
                 leading
                 VStack(alignment: .leading, spacing: ax ? 4 : 2) {
-                    Text(title)
+                    Text(title).lhWholeWordAtAX(title)
                         .font(.body)
                         .foregroundStyle(colors.textPrimary)
                         .lineLimit(ax ? nil : 2)
@@ -367,7 +367,7 @@ extension LHRow {
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                                                       : AnyLayout(HStackLayout(spacing: 12))
             return layout {
-                Text(label)
+                Text(label).lhWholeWordAtAX(label)
                     .font(.body)
                     .foregroundStyle(colors.textPrimary)
                     .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, alignment: .leading)
@@ -422,7 +422,7 @@ extension LHRow {
                 // width instead of a 60% column (a 7-line subtitle made one row 54% of the screen, D2).
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(label).font(.body).foregroundStyle(colors.textPrimary)
+                        Text(label).lhWholeWordAtAX(label).font(.body).foregroundStyle(colors.textPrimary)
                         if let subtitle {
                             Text(subtitle).font(.subheadline).foregroundStyle(colors.textSecondary)
                         }
@@ -437,7 +437,7 @@ extension LHRow {
             } else {
                 SwiftUI.Toggle(isOn: $isOn) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(label).font(.body).foregroundStyle(colors.textPrimary)
+                        Text(label).lhWholeWordAtAX(label).font(.body).foregroundStyle(colors.textPrimary)
                         if let subtitle {
                             Text(subtitle).font(.subheadline).foregroundStyle(colors.textSecondary)
                         }

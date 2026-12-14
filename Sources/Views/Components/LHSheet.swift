@@ -52,9 +52,10 @@ struct LHSheet<Content: View, Footer: View, Secondary: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                // At AX the wrapped title can fill half the screen, so it scrolls with the body and
-                // only the close button stays pinned (below).
-                if ax { titleBlock }
+                // At AX the wrapped title can fill half the screen, so the header scrolls with the body
+                // (§S: sheet headers scroll away at AX). The close scrolls with it: pinned alone it left
+                // a ~210pt opaque band with no title once the form scrolled (Edit rental, AX5).
+                if ax { axHeader }
                 content
                 if ax && hasSecondary {
                     VStack(spacing: 8) { secondary }
@@ -66,7 +67,7 @@ struct LHSheet<Content: View, Footer: View, Secondary: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .top, spacing: 0) { if ax { axCloseBar } else { header } }
+        .safeAreaInset(edge: .top, spacing: 0) { if !ax { header } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if hasPrimary || (hasSecondary && !ax) {
                 // Opaque, so scrolled rows never read through the pinned action (§1.20).
@@ -96,7 +97,7 @@ struct LHSheet<Content: View, Footer: View, Secondary: View>: View {
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 2) {
             // A sheet title wraps to the lines it needs; it is never cut (§1.14, owner ruling 2026-10-27).
-            Text(title)
+            Text(title).lhWholeWordAtAX(title)
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(colors.textPrimary)
                 .lineLimit(ax ? nil : 2)
@@ -128,15 +129,21 @@ struct LHSheet<Content: View, Footer: View, Secondary: View>: View {
             .background(colors.backgroundSecondary)
     }
 
-    /// AX: a slim opaque bar holding only the close button; the title scrolls with the body.
-    @ViewBuilder private var axCloseBar: some View {
+    /// AX: the title and the close scroll with the body. The title shares the close's row only when it
+    /// fits there on one line; otherwise the close takes its own row above it, so the title gets the
+    /// full width (the scaled close is 137pt at AX5).
+    @ViewBuilder private var axHeader: some View {
         if onClose != nil {
-            HStack { Spacer(minLength: 0); closeButton }
-                .padding(.horizontal, LHMetrics.gutter)
-                .padding(.top, 12)
-                .padding(.bottom, 4)
-                .frame(maxWidth: .infinity)
-                .background(colors.backgroundSecondary)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 8) { titleBlock; closeButton }
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack { Spacer(minLength: 0); closeButton }
+                    titleBlock
+                }
+            }
+            .padding(.top, 12)
+        } else {
+            titleBlock
         }
     }
 }

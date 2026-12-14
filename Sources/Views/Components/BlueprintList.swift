@@ -76,7 +76,7 @@ struct SettingRow: View {
         return HStack(alignment: (subtitle == nil && !ax) ? .center : .top, spacing: 12) {
             LHRowGlyph(systemImage: symbol, tint: isDestructive ? .destructive : .neutral)
             VStack(alignment: .leading, spacing: ax ? 4 : 2) {
-                Text(title)
+                Text(title).lhWholeWordAtAX(title)
                     .font(.body)
                     .foregroundStyle(isDestructive ? colors.destructive : colors.textPrimary)
                     .lineLimit(ax ? nil : 2)

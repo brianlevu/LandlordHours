@@ -109,12 +109,15 @@ struct PropertyEditSheet: View {
     /// `LHSheet`'s header inset has no surface either (reported to package A), so the form scrolled
     /// up through the title. The form is cut where it passes under the header: the rows above that
     /// line are not drawn, and the title sits on the sheet's own surface.
+    /// At AX nothing is pinned (the header scrolls with the form, §S), so nothing is cut: cutting there
+    /// left a blank band the height of the scroll under the close button.
     private var underHeaderMask: some View {
-        VStack(spacing: 0) {
-            Color.clear.frame(height: scrolledUnderHeader)
+        let cut = ax ? 0 : scrolledUnderHeader
+        return VStack(spacing: 0) {
+            Color.clear.frame(height: cut)
             // A short fade once rows pass under, so a cut line never splits a glyph.
             LinearGradient(colors: [.black.opacity(0), .black], startPoint: .top, endPoint: .bottom)
-                .frame(height: min(16, scrolledUnderHeader))
+                .frame(height: min(16, cut))
             Color.black
         }
         .accessibilityHidden(true)

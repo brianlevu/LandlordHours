@@ -94,7 +94,7 @@ struct LHCaptureField: View {
             HStack(alignment: .center, spacing: 10) {
                 if isListening {
                     LHLevelMeter(level: level, tint: colors.action)
-                    Text(labels.listening)
+                    Text(labels.listening).lhWholeWordAtAX(labels.listening)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(colors.action)
                         .accessibilityIdentifier("log.listening")

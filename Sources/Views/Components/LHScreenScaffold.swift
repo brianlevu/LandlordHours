@@ -119,35 +119,25 @@ struct LHScreenHeader<Accessory: View, Trailing: View>: View {
                     if !trailingBelow { trailing }
                 }
             }
-            HStack(alignment: .center, spacing: 8) {
-                if let back {
-                    LHHeaderBackButton(back: back)
-                        .frame(maxHeight: ax ? nil : LHScreenAnatomy.titleRowHeight)
-                        .padding(.leading, -8)
+            if ax && !leadingAbove && hasRowButtons {
+                // At AX sizes the back and close/trailing circles grow with the text (137pt each at AX5),
+                // which left a title 70pt wide ("Rep/ort/s", a sheet with no title at all). The title
+                // keeps the row only when it fits there on one line; otherwise the buttons take their
+                // own row above it and the title gets the full width (like `leadingAbove`).
+                ViewThatFits(in: .horizontal) {
+                    titleRow
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .center, spacing: 8) {
+                            backButton
+                            Spacer(minLength: 0)
+                            if !trailingBelow { trailing }
+                        }
+                        titleText
+                    }
                 }
-                if !leadingAbove, let leading { leading }
-                Text(title)
-                    .font(style.font)
-                    .foregroundStyle(colors.textPrimary)
-                    // A tab title is one line that shrinks before it breaks a word; detail and sheet titles
-                    // wrap to two lines instead (a sheet title that shrank moved its baseline, S2).
-                    .lineLimit(ax ? nil : (style == .collection ? 2 : titleLines))
-                    // Only a single long word shrinks (so it never breaks inside itself); a title of
-                    // several words wraps instead, keeping its first baseline (S2).
-                    .minimumScaleFactor(style == .collection ? 0.6 : 1)
-                    .accessibilityAddTraits(.isHeader)
-                    // Top-aligned in the row with the one-line centring inset, so a title that wraps keeps
-                    // its first baseline where a one-line title sits (S2).
-                    .padding(.vertical, titleRowInset)
-                    .frame(maxWidth: .infinity, minHeight: LHScreenAnatomy.titleRowHeight, alignment: .topLeading)
-                if !trailingBelow && !leadingAbove {
-                    // S5: an action that grows with Dynamic Type never makes the row taller, so the
-                    // title's baseline holds at every size below AX.
-                    trailing
-                        .frame(maxHeight: ax ? nil : LHScreenAnatomy.titleRowHeight)
-                }
+            } else {
+                titleRow
             }
-            .frame(minHeight: LHScreenAnatomy.titleRowHeight)
             if let subtitle {
                 Text(subtitle)
                     .font(.subheadline)
@@ -178,6 +168,50 @@ struct LHScreenHeader<Accessory: View, Trailing: View>: View {
     }
 
     private var leadingAbove: Bool { ax && leading != nil }
+
+    /// Whether the title row carries a back or a trailing button beside the title.
+    private var hasRowButtons: Bool { back != nil || (!trailingBelow && Trailing.self != EmptyView.self) }
+
+    @ViewBuilder private var backButton: some View {
+        if let back {
+            LHHeaderBackButton(back: back)
+                .frame(maxHeight: ax ? nil : LHScreenAnatomy.titleRowHeight)
+                .padding(.leading, -8)
+        }
+    }
+
+    private var titleRow: some View {
+        HStack(alignment: .center, spacing: 8) {
+            backButton
+            if !leadingAbove, let leading { leading }
+            titleText
+            if !trailingBelow && !leadingAbove {
+                // S5: an action that grows with Dynamic Type never makes the row taller, so the
+                // title's baseline holds at every size below AX.
+                trailing
+                    .frame(maxHeight: ax ? nil : LHScreenAnatomy.titleRowHeight)
+            }
+        }
+        .frame(minHeight: LHScreenAnatomy.titleRowHeight)
+    }
+
+    private var titleText: some View {
+        Text(title).lhWholeWordAtAX(title)
+            .font(style.font)
+            .foregroundStyle(colors.textPrimary)
+            // A tab title is one line that shrinks before it breaks a word; detail and sheet titles
+            // wrap to two lines instead (a sheet title that shrank moved its baseline, S2). At AX a
+            // title of several words wraps as far as it needs; one word stays whole (`lhWholeWordAtAX`).
+            .lineLimit(ax ? nil : (style == .collection ? 2 : titleLines))
+            // Only a single long word shrinks (so it never breaks inside itself); a title of
+            // several words wraps instead, keeping its first baseline (S2).
+            .minimumScaleFactor(style == .collection ? 0.6 : 1)
+            .accessibilityAddTraits(.isHeader)
+            // Top-aligned in the row with the one-line centring inset, so a title that wraps keeps
+            // its first baseline where a one-line title sits (S2).
+            .padding(.vertical, titleRowInset)
+            .frame(maxWidth: .infinity, minHeight: LHScreenAnatomy.titleRowHeight, alignment: .topLeading)
+    }
 
     /// Half the room a one-line title leaves in the 44pt row, above and below the title, so a wrapped
     /// title keeps the same distance from its last baseline to the content as a one-line title (S3).
@@ -226,8 +260,10 @@ struct LHScrollingScreenModifier<Accessory: View, Trailing: View>: ViewModifier 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutBand) private var band
+    @Environment(\.dynamicTypeSize) private var typeSize
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
     private var compact: Bool { scrolled > LHScreenAnatomy.compactThreshold }
+    private var ax: Bool { typeSize.isAccessibilitySize }
     private var inset: CGFloat { LHMetrics.columnInset(band: band, width: width) }
 
     func body(content: Content) -> some View {
@@ -265,21 +301,25 @@ struct LHScrollingScreenModifier<Accessory: View, Trailing: View>: ViewModifier 
     /// The compact bar: back, the title in `.headline`, the trailing action, on the bar material
     /// (glass on iOS 26+), with a hairline under it.
     private var compactBar: some View {
-        HStack(spacing: 8) {
-            if let back { LHHeaderBackButton(back: back) } else { Color.clear.frame(width: LHMetrics.minTap, height: 1) }
-            Text(title)
-                .font(.headline)
-                .foregroundStyle(colors.textPrimary)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("screen.compactTitle")
-            ZStack { Color.clear.frame(width: LHMetrics.minTap, height: 1); trailing }
-                .frame(maxHeight: LHScreenAnatomy.titleRowHeight)
+        Group {
+            if ax {
+                // At AX the scaled back and action circles leave the title no room ("Settin…"): the
+                // title shares the row only when it fits; otherwise it takes a row under the buttons.
+                ViewThatFits(in: .horizontal) {
+                    compactRow(titleInline: true)
+                    VStack(spacing: 4) {
+                        compactRow(titleInline: false)
+                        compactTitle.padding(.bottom, 6)
+                    }
+                }
+            } else {
+                compactRow(titleInline: true)
+            }
         }
         .padding(.horizontal, LHMetrics.gutter - 8)
         .padding(.horizontal, inset)
-        .frame(height: LHScreenAnatomy.titleRowHeight)
+        .frame(minHeight: LHScreenAnatomy.titleRowHeight)
+        .frame(height: ax ? nil : LHScreenAnatomy.titleRowHeight)
         .frame(maxWidth: .infinity)
         .background {
             Rectangle().fill(.bar)
@@ -287,6 +327,58 @@ struct LHScrollingScreenModifier<Accessory: View, Trailing: View>: ViewModifier 
                 .ignoresSafeArea(edges: .top)
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private func compactRow(titleInline: Bool) -> some View {
+        HStack(spacing: 8) {
+            if let back { LHHeaderBackButton(back: back) } else { Color.clear.frame(width: LHMetrics.minTap, height: 1) }
+            if titleInline { compactTitle } else { Spacer(minLength: 0) }
+            ZStack { Color.clear.frame(width: LHMetrics.minTap, height: 1); trailing }
+                .frame(maxHeight: ax ? nil : LHScreenAnatomy.titleRowHeight)
+        }
+    }
+
+    private var compactTitle: some View {
+        Text(title).lhWholeWordAtAX(title)
+            .font(.headline)
+            .foregroundStyle(colors.textPrimary)
+            // At AX: up to 2 lines and a little tightening before anything is cut; one word stays whole.
+            .lineLimit(ax ? 2 : 1)
+            .minimumScaleFactor(ax ? 0.8 : 1)
+            .allowsTightening(ax)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("screen.compactTitle")
+    }
+}
+
+// MARK: - One word stays whole at AX (standard §1.14, §2: no mid-word break at any size)
+
+private struct LHWholeWordModifier: ViewModifier {
+    let text: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        if typeSize.isAccessibilitySize && !text.contains(where: \.isWhitespace) {
+            // A single word cannot wrap without breaking inside itself, so it stays on one line and
+            // shrinks (to 60% at most) and tightens instead.
+            content
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .allowsTightening(true)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// A label or title that is one word keeps it whole at AX sizes: one line, scaled down to 60% and
+    /// tightened rather than broken mid-word ("Rep/ort/s", "Notifica-/tions"). Text of several words
+    /// is left alone (it wraps between words). No effect below AX.
+    func lhWholeWordAtAX(_ text: String) -> some View {
+        modifier(LHWholeWordModifier(text: text))
     }
 }
 
