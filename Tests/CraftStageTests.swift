@@ -96,6 +96,16 @@ final class CraftStageTests: XCTestCase {
         XCTAssertEqual(CraftHeroSize.numeralCap(windowHeight: 874, accessibility: true), 54)
     }
 
+    /// AX: the hero gives up what the pace sentence would lose under the tab bar, floor 220, never
+    /// above the H3 side.
+    func testAXHeroFitsAboveTheTabBar() {
+        XCTAssertEqual(CraftHeroSize.axFit(side: 295, overflow: 40, h3Side: 295), 255)
+        XCTAssertEqual(CraftHeroSize.axFit(side: 295, overflow: 200, h3Side: 295), 220, "floor")
+        XCTAssertEqual(CraftHeroSize.axFit(side: 295, overflow: -30, h3Side: 295), 295, "never above H3")
+        XCTAssertEqual(CraftHeroSize.axFit(side: 255, overflow: -10, h3Side: 295), 265, "grows back when room opens")
+        XCTAssertEqual(CraftHeroSize.axFit(side: 255, overflow: 0, h3Side: 295), 255, "fixed point")
+    }
+
     // MARK: Motion (§H.6)
 
     func testStageMotionSwitch() {

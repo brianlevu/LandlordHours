@@ -131,6 +131,16 @@ enum CraftHeroSize {
         side(windowWidth: windowWidth, windowHeight: windowHeight, share: accessibility ? 0.337 : 0.446)
     }
 
+    /// AX only (H3 amendment, 2026-12-13, pending the owner's sign-off): the hero gives up the height
+    /// the pace sentence would otherwise lose under the tab bar, down to `minimumDioramaSide` (220).
+    /// `overflow` is how far the number block's last line sits below the bar's top edge at `side`
+    /// (negative when it clears). The hero never grows past the H3 side it was given.
+    static func axFit(side: CGFloat, overflow: CGFloat, h3Side: CGFloat) -> CGFloat {
+        guard side > 0, h3Side > 0 else { return side }
+        let fitted = (side - overflow).rounded(.down)
+        return min(h3Side, max(minimumDioramaSide, fitted))
+    }
+
     /// Band B (a window ≥ 600 wide: iPad, wide Stage Manager windows), Today's hero (§H.1 H6, amended
     /// 2026-10-27 for the one-column iPad layout until two-pane ships): H1's share of the height it is
     /// given (Today passes the height under the header), clamped to 290…480 and to `W − 12`. 13" portrait

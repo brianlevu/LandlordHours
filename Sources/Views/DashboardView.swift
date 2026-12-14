@@ -102,6 +102,10 @@ struct DashboardView: View {
     @State private var slideEdge: Edge = .trailing
     @State private var window: CGSize = .zero
     @State private var heroSide: CraftHeroSide?
+    /// AX: the hero side that keeps the number block above the tab bar (nil until measured).
+    @State private var axFittedSide: CGFloat?
+    /// AX: the visible height of the page (the window less the header and the tab bar).
+    @State private var visibleHeight: CGFloat = 0
     /// Today's view is in the window (its tab is selected). `isVisible` adds the rest.
     @State private var onScreen = false
     /// What the hero draws: the last-seen state until a reveal plays, then the live one. It never
@@ -205,7 +209,10 @@ struct DashboardView: View {
     }
 
     private var side: CGFloat {
-        heroSide?.side ?? CraftHeroSize.hero(windowWidth: max(window.width, 402), windowHeight: max(window.height, 874), accessibility: ax)
+        let h3 = heroSide?.side ?? CraftHeroSize.hero(windowWidth: max(window.width, 402), windowHeight: max(window.height, 874), accessibility: ax)
+        // At AX in band A the hero shrinks (floor 220) until the pace sentence clears the tab bar (H3).
+        guard ax, band == .a, let fitted = axFittedSide else { return h3 }
+        return min(h3, fitted)
     }
 
     private var numeralSize: CGFloat {
@@ -336,6 +343,7 @@ struct DashboardView: View {
                         window = size
                         resolveHeroSide()
                     }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
             }
             // Screen anatomy: Today has a title like every tab. The rental picker is the header's
             // accessory (under the title, or in the bar for Option 1); the account menu is its one action.
@@ -452,6 +460,21 @@ struct DashboardView: View {
             heroColumn
             belowHero
         }
+        .coordinateSpace(name: Self.pageSpace)
+    }
+
+    private static let pageSpace = "today.page"
+
+    /// AX (H3): when the number block's last line (the pace sentence) would sit under the tab bar, the
+    /// hero gives up that height, down to 220. Measured in the page's own space, so scrolling never
+    /// moves it; the content margin (8) and an 8pt gap stay above the bar.
+    private func fitHeroAtAX(numberBottom: CGFloat) {
+        guard ax, band == .a, visibleHeight > 0 else { axFittedSide = nil; return }
+        let current = side
+        let overflow = numberBottom + 16 - visibleHeight
+        let h3 = heroSide?.side ?? current
+        let fitted = CraftHeroSize.axFit(side: current, overflow: overflow, h3Side: h3)
+        if abs(fitted - current) >= 1 { axFittedSide = fitted }
     }
 
     @ViewBuilder private var heroColumn: some View {
@@ -460,8 +483,8 @@ struct DashboardView: View {
         TodayNumberBlock(hours: shownHours, goal: focus?.goal ?? houseGoal.targetHours, year: currentYear,
                          isRecord: isRecord, pace: pace, numeralSize: numeralSize, isPending: hoursPending,
                          onPaceTap: paceTap)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility5)
             .padding(.top, ax ? 0 : -56)   // the number sits in the diorama's shadow (H4)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.pageSpace)).maxY } action: { fitHeroAtAX(numberBottom: $0) }
         if viewModel.properties.isEmpty {
             Button(String(localized: "today.addRental", defaultValue: "Add a rental", table: "Today")) {
                 NotificationCenter.default.post(name: .switchToPropertiesAndOpenAddProperty, object: nil)
