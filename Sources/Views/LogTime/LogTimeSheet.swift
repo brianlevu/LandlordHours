@@ -497,9 +497,10 @@ struct LogTimeSheet: View {
             Button(action: primaryTapped) {
                 ZStack {
                     // Only the words change: the old label leaves up, the new one arrives from below.
+                    // Below AX two lines, scaled to fit; at AX it wraps whole and never ends in "…" (D7).
                     Text(label)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.75)
+                        .lineLimit(isAX ? nil : 2)
+                        .minimumScaleFactor(isAX ? 1 : 0.75)
                         .id(label)
                         .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 8)),
                                                                            removal: .opacity.combined(with: .offset(y: -8))))
@@ -569,8 +570,8 @@ struct LogTimeSheet: View {
     func beamButtonLabel(_ label: String) -> some View {
         ZStack {
             Text(label)
-                .lineLimit(2)
-                .minimumScaleFactor(0.75)
+                .lineLimit(isAX ? nil : 2)
+                .minimumScaleFactor(isAX ? 1 : 0.75)
                 .id(label)
                 .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 8)),
                                                                    removal: .opacity.combined(with: .offset(y: -8))))

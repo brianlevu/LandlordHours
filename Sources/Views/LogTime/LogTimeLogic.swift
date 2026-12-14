@@ -606,7 +606,9 @@ enum LogTimeFormat {
                 text = nb(lt("Add \(name) and log \(hoursText)"))
             } else {
                 let name = properties.first { $0.id == form.propertyId }?.name ?? ""
-                text = nb(lt("Log \(hoursText)")) + " " + nb(lt("at \(name)"))
+                // At accessibility sizes the rental stays on the Rental row above the button: "at
+                // Oak Street Duplex" ran to a third line and truncated (round 3, AX5 review).
+                text = ax ? nb(lt("Log \(hoursText)")) : nb(lt("Log \(hoursText)")) + " " + nb(lt("at \(name)"))
             }
             // At accessibility sizes the day stays on the Date row: the button keeps to two lines.
             if !ax, !calendar.isDate(form.date, inSameDayAs: now) {
