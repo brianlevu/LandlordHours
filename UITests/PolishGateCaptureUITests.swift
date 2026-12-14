@@ -130,6 +130,19 @@ final class PolishGateCaptureUITests: XCTestCase {
             XCTAssertTrue(app.buttons[ready].waitForExistence(timeout: 12), state)
             Thread.sleep(forTimeInterval: 1.5)
             capture("timer", state: state.replacingOccurrences(of: "timer", with: "").lowercased())
+            if state == "timerReview" && size != "default" {
+                // At AX the review scrolls: Who, "Receipt or photo" and Discard sit at the very end.
+                let discard = app.buttons["log.discard"]
+                for _ in 0..<10 where !(discard.exists && discard.isHittable) {
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                        .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+                }
+                // One more drag settles the scroll view at its end.
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+                XCTAssertTrue(discard.isHittable, "Discard is reachable at the end of the review")
+                capture("timer", state: "review-scrolled")
+            }
             if state == "timerIdle" && size != "default" {
                 // At AX the 0:00 and "Log time instead" sit below the rows: show them scrolled.
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
