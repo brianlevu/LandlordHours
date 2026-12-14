@@ -130,6 +130,12 @@ final class PolishGateCaptureUITests: XCTestCase {
             XCTAssertTrue(app.buttons[ready].waitForExistence(timeout: 12), state)
             Thread.sleep(forTimeInterval: 1.5)
             capture("timer", state: state.replacingOccurrences(of: "timer", with: "").lowercased())
+            if state == "timerIdle" && size != "default" {
+                // At AX the 0:00 and "Log time instead" sit below the rows: show them scrolled.
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+                capture("timer", state: "idle-scrolled")
+            }
             if state == "timerRunning" {
                 // At AX the block is taller than the sheet: the meta line and the note scroll into view.
                 let note = app.staticTexts["timer.keepsRunning"]
