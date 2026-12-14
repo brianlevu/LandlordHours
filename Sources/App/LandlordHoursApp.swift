@@ -690,9 +690,9 @@ enum LHFont {
         return width / probe
     }()
 
-    /// The largest size at which "00:00:00" fits the column with a 3% margin, capped at 96. Every
-    /// iPhone column is wide enough for at least 64pt; a narrower window gets a smaller clock, never
-    /// an ellipsis. (Round 3: width / 4.4 overflowed at 10h and over.)
+    /// The largest size at which "00:00:00" fits the column with a 3% margin, capped at 96: at least
+    /// 64pt on standard-zoom iPhone columns; about 52–54pt under Display Zoom (a 320pt screen, a 248pt
+    /// column). A narrower window gets a smaller clock, never an ellipsis. (Round 3: width / 4.4 overflowed at 10h and over.)
     static func timerClockSize(columnWidth: CGFloat) -> CGFloat {
         guard columnWidth.isFinite, columnWidth > 0 else { return 64 }
         let fit = (columnWidth / (timerClockWidthPerPoint * 1.03)).rounded(.down)
