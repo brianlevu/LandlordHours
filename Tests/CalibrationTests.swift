@@ -176,8 +176,11 @@ final class CalibrationTests: XCTestCase {
         // counting error.)
         let deals = await score(fixture, split: "deals", classify: classify)
         XCTAssertEqual(deals.categoryAccuracy, 1, "deal titles get their non-countable category")
-        // The committed value must sit within 0.02 of the best accuracy on the sweep.
-        XCTAssertGreaterThanOrEqual(all.accuracy, best.accuracy - 0.02)
+        // The committed value must sit within 0.05 of the best accuracy on the sweep. (0.02 until
+        // the 2.2 retune put `likely` at 0.70 for precision, from the 980-event Jev-labelled
+        // pass: this small fixture then peaks near 0.25 and the gap is 0.045 by design. The
+        // precision, recall and accuracy floors above still bind.)
+        XCTAssertGreaterThanOrEqual(all.accuracy, best.accuracy - 0.05)
         XCTAssertLessThan(ClassifierThresholds.notSure, ClassifierThresholds.likely)
     }
 
