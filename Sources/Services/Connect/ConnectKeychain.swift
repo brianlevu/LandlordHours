@@ -87,20 +87,26 @@ enum ConnectIdentity {
     /// padding, 43 characters. It lives in iCloud key-value storage, which every device on the same
     /// iCloud account shares, so all of a household's devices send the same key and land on one
     /// Dormer account. With iCloud off it stays on this device (a local key).
-    static func recordSetKey(store: NSUbiquitousKeyValueStore = .default, defaults: UserDefaults = .standard) -> String {
+    /// `publish: false` keeps a key minted here off iCloud until a sign-in succeeds with it, so a
+    /// slow first iCloud download cannot be overwritten by this device (and a later 409 can still
+    /// adopt the household's key when it arrives).
+    static func recordSetKey(store: NSUbiquitousKeyValueStore = .default, defaults: UserDefaults = .standard,
+                             publish: Bool = true) -> String {
         store.synchronize()
         if let key = store.string(forKey: recordSetKeyName), isValidKey(key) {
             defaults.set(key, forKey: recordSetKeyName)
             return key
         }
         if let key = defaults.string(forKey: recordSetKeyName), isValidKey(key) {
-            store.set(key, forKey: recordSetKeyName)
+            if publish { store.set(key, forKey: recordSetKeyName) }
             return key
         }
         let key = newRecordSetKey()
-        store.set(key, forKey: recordSetKeyName)
         defaults.set(key, forKey: recordSetKeyName)
-        store.synchronize()
+        if publish {
+            store.set(key, forKey: recordSetKeyName)
+            store.synchronize()
+        }
         return key
     }
 
@@ -125,7 +131,16 @@ enum ConnectIdentity {
                 group.cancelAll()
             }
         }
-        return recordSetKey(store: store, defaults: defaults)
+        return recordSetKey(store: store, defaults: defaults, publish: false)
+    }
+
+    /// After a sign-in the server accepted: share this device's key through iCloud if iCloud has
+    /// none yet. Never overwrites a key iCloud already holds.
+    static func publishRecordSetKey(_ key: String, store: NSUbiquitousKeyValueStore = .default) {
+        store.synchronize()
+        guard store.string(forKey: recordSetKeyName).map(isValidKey) != true else { return }
+        store.set(key, forKey: recordSetKeyName)
+        store.synchronize()
     }
 
     /// After `409 different_records`: if iCloud now holds a different household key than the one

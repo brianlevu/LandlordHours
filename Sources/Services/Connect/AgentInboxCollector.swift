@@ -54,20 +54,25 @@ final class AgentInboxCollector {
     @discardableResult
     func collect(reason: String) async -> [Suggestion] {
         if let running {
+            // The shared task covers the extra round, so this caller waits for its item too.
             again = true
             return await running.value
         }
         let background = UIApplication.shared.beginBackgroundTask(withName: "dormer.collect")
         defer { if background != .invalid { UIApplication.shared.endBackgroundTask(background) } }
-        var added: [Suggestion] = []
-        repeat {
-            again = false
-            let task = Task { await self.run(reason: reason) }
-            running = task
-            added += await task.value
-            running = nil
-        } while again
-        return added
+        let task = Task { () -> [Suggestion] in
+            var added: [Suggestion] = []
+            var rounds = 0
+            repeat {
+                self.again = false
+                added += await self.run(reason: reason)
+                rounds += 1
+            } while self.again && rounds < 3
+            return added
+        }
+        running = task
+        defer { running = nil }
+        return await task.value
     }
 
     private func run(reason: String) async -> [Suggestion] {
@@ -282,7 +287,8 @@ final class AgentResolveOutbox {
     func flush() async {
         guard account().isSignedIn else { return }
         let items = due()
-        if items.count < pending.count { scheduleFlush() }   // the rest, once their Undo window ends
+        // The rest, once their Undo window ends: scheduled after this flush, so it never cancels itself.
+        defer { if due().count < pending.count { scheduleFlush() } }
         guard !items.isEmpty else { return }
         var sent = false
         for chunk in stride(from: 0, to: items.count, by: AgentInboxCollector.maxIdsPerCall).map({ Array(items[$0..<min($0 + AgentInboxCollector.maxIdsPerCall, items.count)]) }) {

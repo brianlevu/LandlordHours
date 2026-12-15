@@ -36,6 +36,18 @@ final class ConnectAccountStore: ObservableObject {
     /// The APNs token this device registered, hex. Sent after sign-in and whenever it changes.
     private(set) var pushToken: String?
     private let defaults: UserDefaults
+    /// False only in tests: the session is never written to the Keychain.
+    private var persists = true
+
+    /// Tests: a signed-in store on a stubbed network that never touches the Keychain.
+    init(testing environment: ConnectEnvironment, defaults: UserDefaults, urlSession: URLSession, session: ConnectSession?) {
+        self.environment = environment
+        self.api = ConnectAPI(environment: environment, session: urlSession)
+        self.defaults = defaults
+        self.persists = false
+        self.session = session
+        self.phase = session == nil ? .signedOut : .signedIn
+    }
 
     init(environment: ConnectEnvironment = .current, defaults: UserDefaults = .standard) {
         self.environment = environment
@@ -104,6 +116,7 @@ final class ConnectAccountStore: ObservableObject {
                                      signedInAt: Date(), provider: provider)
         store(session)
         setAccount(result.account)
+        ConnectIdentity.publishRecordSetKey(recordSetKey)
         phase = .signedIn
         Analytics.assistantSignedIn(provider: provider.rawValue, created: result.created)
         await afterSignIn()
@@ -140,8 +153,8 @@ final class ConnectAccountStore: ObservableObject {
     /// one refresh runs at a time, every caller shares its result, iOS is asked for time so the new
     /// tokens are saved before a suspend, and a sign-out during the call is never undone.
     private func refreshed() async throws -> ConnectSession {
-        if let refreshTask { return try await mapped { try await refreshTask.value } }
         guard let current = session else { throw ConnectAPIError.signedOut }
+        if let refreshTask { return try await mapped(current) { try await refreshTask.value } }
         let api = self.api
         let background = UIApplication.shared.beginBackgroundTask(withName: "dormer.refresh")
         defer { if background != .invalid { UIApplication.shared.endBackgroundTask(background) } }
@@ -155,12 +168,12 @@ final class ConnectAccountStore: ObservableObject {
         }
         refreshTask = task
         defer { refreshTask = nil }
-        return try await mapped {
+        return try await mapped(current) {
             let next = try await task.value
-            // Signed out (or signed in again) while the call ran: keep what is there now.
+            // Signed out, or signed in again, while the call ran: never write over that.
             guard self.session?.refreshToken == current.refreshToken else {
-                // Not a 401, so `mapped` leaves a newer session alone; the caller retries with it.
-                throw ConnectAPIError(status: 0, code: "superseded", message: "")
+                guard let newer = self.session else { throw ConnectAPIError.signedOut }
+                return newer
             }
             self.store(next)
             return next
@@ -169,10 +182,12 @@ final class ConnectAccountStore: ObservableObject {
 
     /// A refused refresh signs this device out, for the caller that started it and for every caller
     /// waiting on it.
-    private func mapped(_ body: () async throws -> ConnectSession) async throws -> ConnectSession {
+    /// Only the session that was refreshed is signed out: a newer sign-in made meanwhile stays.
+    private func mapped(_ refreshing: ConnectSession, _ body: () async throws -> ConnectSession) async throws -> ConnectSession {
         do {
             return try await body()
         } catch let error as ConnectAPIError where error.isUnauthorized || error.code == "invalid_token" {
+            if let newer = session, newer.refreshToken != refreshing.refreshToken { return newer }
             if session != nil { signOutLocally() }
             throw ConnectAPIError.signedOut
         }
@@ -195,7 +210,7 @@ final class ConnectAccountStore: ObservableObject {
 
     private func store(_ session: ConnectSession?) {
         self.session = session
-        ConnectSessionStore.save(session, environment)
+        if persists { ConnectSessionStore.save(session, environment) }
     }
 
     private func setAccount(_ account: ConnectAccountView?) {

@@ -463,3 +463,174 @@ final class ConnectSummaryTests: XCTestCase {
         XCTAssertTrue(json.contains("12.35") || json.contains("12.34"), "hours are rounded to 0.01")
     }
 }
+
+// MARK: - Retry paths on a stubbed server
+
+/// A fake dormer-connect: each request gets the response the test's handler returns.
+final class ConnectStubProtocol: URLProtocol {
+    struct Call { var method: String; var path: String; var body: [String: Any] }
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var _handler: ((Call) -> (Int, Any))?
+    nonisolated(unsafe) private static var _calls: [Call] = []
+
+    static func reset(_ handler: @escaping (Call) -> (Int, Any)) {
+        lock.lock(); _handler = handler; _calls = []; lock.unlock()
+    }
+    static var calls: [Call] { lock.lock(); defer { lock.unlock() }; return _calls }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        var data = request.httpBody
+        if data == nil, let stream = request.httpBodyStream {
+            stream.open(); defer { stream.close() }
+            var bytes = Data()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while stream.hasBytesAvailable {
+                let n = stream.read(&buffer, maxLength: buffer.count)
+                if n <= 0 { break }
+                bytes.append(buffer, count: n)
+            }
+            data = bytes
+        }
+        let body = (data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) ?? [:]
+        let call = Call(method: request.httpMethod ?? "GET", path: request.url?.path ?? "", body: body)
+        Self.lock.lock(); Self._calls.append(call); let handler = Self._handler; Self.lock.unlock()
+        let (status, json) = handler?(call) ?? (500, ["data": NSNull(), "error": ["code": "x", "message": ""]])
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: (try? JSONSerialization.data(withJSONObject: json)) ?? Data())
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    static func session() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ConnectStubProtocol.self]
+        return URLSession(configuration: config)
+    }
+}
+
+private func ok(_ data: Any) -> (Int, Any) { (200, ["data": data, "error": NSNull()]) }
+private func fail(_ status: Int, _ code: String) -> (Int, Any) { (status, ["data": NSNull(), "error": ["code": code, "message": ""]]) }
+
+private struct SilentNotifier: AgentItemNotifying {
+    @MainActor func notify(_ added: [Suggestion]) async {}
+}
+
+@MainActor
+final class AgentRetryTests: IntakeTestCase {
+    private func signedIn(fresh: Bool = true) -> ConnectAccountStore {
+        let session = ConnectSession(accessToken: "dca_a", refreshToken: "dcr_a",
+                                     accessExpiresAt: fresh ? .distantFuture : .distantPast,
+                                     signedInAt: Date(), provider: .google)
+        return ConnectAccountStore(testing: .staging, defaults: UserDefaults(suiteName: "agent-retry-\(UUID())")!,
+                                   urlSession: ConnectStubProtocol.session(), session: session)
+    }
+
+    private func collector(_ account: ConnectAccountStore, store: SuggestionStore) -> AgentInboxCollector {
+        let c = AgentInboxCollector(defaults: UserDefaults(suiteName: "agent-retry-c-\(UUID())")!)
+        c.account = { account }
+        c.intake = { [unowned self] in self.makeIntake(store: store) }
+        c.store = { store }
+        c.notifier = SilentNotifier()
+        return c
+    }
+
+    private func openEntry(_ id: UUID) -> [String: Any] {
+        ["id": id.uuidString.lowercased(), "state": "pending", "text": "2 hours of repairs at Oak St",
+         "fields": ["date": "2026-12-12", "hours": 2, "property": "Oak St", "category": "repairs"],
+         "person": "self", "source_label": "Claude", "received_at": "2026-12-12T20:00:00Z",
+         "first_collected_at": NSNull(), "expires_at": "2027-02-10T20:00:00Z"]
+    }
+
+    func testFailedAckIsSentOnTheNextCollect() async {
+        let account = signedIn()
+        let store = makeStore()
+        let c = collector(account, store: store)
+        let id = UUID()
+        var ackFails = true
+        ConnectStubProtocol.reset { call in
+            if call.path.hasSuffix("/entries") {
+                return ok(["entries": c.cursor == 0 ? [self.openEntry(id)] : [], "cursor": 7, "more": false])
+            }
+            if call.path.hasSuffix("/ack") { return ackFails ? fail(503, "unavailable") : ok(["collected": 1]) }
+            return ok([:])
+        }
+        let added = await c.collect(reason: "test")
+        XCTAssertEqual(added.count, 1)
+        XCTAssertEqual(c.cursor, 7, "the cursor moves on")
+        XCTAssertEqual(c.unacked, [id.uuidString.lowercased()], "but the failed ack is kept")
+
+        ackFails = false
+        _ = await c.collect(reason: "test")
+        XCTAssertEqual(c.unacked, [])
+        let acks = ConnectStubProtocol.calls.filter { $0.path.hasSuffix("/ack") }
+        XCTAssertEqual(acks.last?.body["ids"] as? [String], [id.uuidString.lowercased()])
+    }
+
+    func testAcksGoInChunksOf500() async {
+        let account = signedIn()
+        let c = collector(account, store: makeStore())
+        c.unacked = (0..<1001).map { _ in UUID().uuidString.lowercased() }
+        ConnectStubProtocol.reset { call in
+            call.path.hasSuffix("/entries") ? ok(["entries": [], "cursor": 0, "more": false]) : ok(["collected": 0])
+        }
+        _ = await c.collect(reason: "test")
+        let sizes = ConnectStubProtocol.calls.filter { $0.path.hasSuffix("/ack") }.map { ($0.body["ids"] as? [Any])?.count ?? 0 }
+        XCTAssertEqual(sizes, [500, 500, 1])
+        XCTAssertEqual(c.unacked, [])
+    }
+
+    func testARefusedResolveChunkDropsOnlyItself() async {
+        let account = signedIn()
+        let outbox = AgentResolveOutbox(defaults: UserDefaults(suiteName: "agent-retry-o-\(UUID())")!)
+        outbox.account = { account }
+        var clock = Date(timeIntervalSince1970: 2_000_000)
+        outbox.now = { clock }
+        let ids = (0..<501).map { _ in UUID() }
+        for id in ids { outbox.record(key: IntakeSource.agentKey(id), resolution: .confirmed) }
+        clock = clock.addingTimeInterval(60)
+        var first = true
+        ConnectStubProtocol.reset { call in
+            guard call.path.hasSuffix("/resolve") else { return ok([:]) }
+            defer { first = false }
+            return first ? fail(400, "invalid_request") : fail(503, "unavailable")
+        }
+        await outbox.flush()
+        XCTAssertEqual(outbox.pending.count, 1, "the refused 500 are dropped; the one the network failed on waits")
+        XCTAssertEqual(outbox.pending.values.first, "confirmed")
+    }
+
+    func testRefusedRefreshSignsOut() async throws {
+        let account = signedIn(fresh: false)
+        ConnectStubProtocol.reset { call in
+            call.path.hasSuffix("/auth/refresh") ? fail(401, "invalid_token") : ok([:])
+        }
+        do {
+            let _: ConnectIgnored = try await account.authorized("GET", "/v1/app/connections")
+            XCTFail("expected sign-out")
+        } catch let error as ConnectAPIError {
+            XCTAssertEqual(error, .signedOut)
+        }
+        XCTAssertFalse(account.isSignedIn)
+        XCTAssertEqual(ConnectStubProtocol.calls.filter { $0.path.hasSuffix("/auth/refresh") }.count, 1)
+    }
+
+    func testConcurrentCallersShareOneRefresh() async throws {
+        let account = signedIn(fresh: false)
+        ConnectStubProtocol.reset { call in
+            if call.path.hasSuffix("/auth/refresh") {
+                return ok(["access_token": "dca_b", "refresh_token": "dcr_b", "expires_in": 3600])
+            }
+            return ok(["connections": []])
+        }
+        async let a: ConnectIgnored = account.authorized("GET", "/v1/app/connections")
+        async let b: ConnectIgnored = account.authorized("GET", "/v1/app/connections")
+        _ = try await (a, b)
+        XCTAssertEqual(ConnectStubProtocol.calls.filter { $0.path.hasSuffix("/auth/refresh") }.count, 1,
+                       "a refresh token used twice ends the session on the server")
+        XCTAssertTrue(account.isSignedIn)
+    }
+}
