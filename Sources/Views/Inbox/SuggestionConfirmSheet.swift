@@ -256,6 +256,7 @@ struct SuggestionConfirmSheet: View {
                 } label: {
                     LHRow.Value(confirmText(.property), value: propertyName ?? confirmText(.choose), accessory: .menu)
                 }
+                .modifier(GuessOutline(isGuess: isGuess(.property)))
                 .accessibilityIdentifier("confirm.property")
             }
             Menu {
@@ -269,8 +270,27 @@ struct SuggestionConfirmSheet: View {
             } label: {
                 LHRow.Value(confirmText(.category), value: category?.inboxLabel ?? confirmText(.choose), accessory: .menu)
             }
+            .modifier(GuessOutline(isGuess: isGuess(.category)))
             .accessibilityIdentifier("confirm.category")
             dateRow
+            if isGuess(.property) || isGuess(.category) {
+                Text(String(localized: "confirm.guess", defaultValue: "Dormer filled in the outlined details. Check them before you log.", table: "Inbox"))
+                    .font(.footnote)
+                    .foregroundStyle(colors.cautionText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("confirm.guessLine")
+            }
+        }
+    }
+
+    /// An assistant's item where Dormer chose this value as a best guess, still unchanged: outlined
+    /// in caution, as Log time outlines a guessed value (Brian, 2026-12-14).
+    private func isGuess(_ field: Suggestion.GuessedField) -> Bool {
+        guard suggestion.guessedFields?.contains(field) == true else { return false }
+        switch field {
+        case .property: return propertyId != nil && propertyId == suggestion.proposedPropertyId
+        case .category: return category != nil && category == suggestion.proposedCategory
         }
     }
 
@@ -638,5 +658,24 @@ struct LimitRentalPicker: View {
         }
         .background(colors.backgroundSecondary)
         .accessibilityIdentifier("limitPicker")
+    }
+}
+
+/// The caution outline Log time uses for a guessed value (`LogDetailRows` "caution ring").
+private struct GuessOutline: ViewModifier {
+    let isGuess: Bool
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if isGuess {
+                    RoundedRectangle(cornerRadius: LHMetrics.innerRadius, style: .continuous)
+                        .strokeBorder(AdaptiveColors(colorScheme: colorScheme).caution, lineWidth: 1.5)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityHint(isGuess ? String(localized: "confirm.guess.hint", defaultValue: "Best guess. Check it.", table: "Inbox") : "")
     }
 }

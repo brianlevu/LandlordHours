@@ -145,6 +145,17 @@ final class SuggestionStore {
 
     static let fileName = "suggestions.json"
 
+    /// What happened to an assistant's item (`agent:` key), for the server (spec §6.2 step 8).
+    enum AgentResolution: String { case confirmed, dismissed, restored }
+    /// Called when the user confirms, dismisses or undoes an assistant's item. The app sets it to
+    /// the resolve outbox (`AgentResolveOutbox`); nil in tests that don't care.
+    static var onAgentResolution: (@MainActor (_ key: String, _ resolution: AgentResolution) -> Void)?
+
+    private func reportAgent(_ key: String, _ resolution: AgentResolution) {
+        guard key.hasPrefix("agent:") else { return }
+        Self.onAgentResolution?(key, resolution)
+    }
+
     let userId: String
     let fileURL: URL
     private(set) var contents: Contents
@@ -350,16 +361,19 @@ final class SuggestionStore {
         contents.suggestions[index].state = .confirmed(entryId: entryId)
         contents.suggestions[index].mightAlreadyBeLogged = false
         save()
+        reportAgent(key, .confirmed)
     }
 
     /// Dismisses a suggestion and remembers its key so it never comes back. Safe to repeat.
-    func dismiss(key: String, reason: Suggestion.DismissReason, now: Date = Date()) {
+    /// `report: false` when the server already knows (an item dismissed, expired or revoked there).
+    func dismiss(key: String, reason: Suggestion.DismissReason, now: Date = Date(), report: Bool = true) {
         if let index = contents.suggestions.firstIndex(where: { $0.sourceKey == key }),
            contents.suggestions[index].isPending {
             contents.suggestions[index].state = .dismissed(reason: reason)
         }
         if contents.dismissedKeys[key] == nil { contents.dismissedKeys[key] = now }
         save()
+        if report { reportAgent(key, .dismissed) }
     }
 
     /// Undo: puts these suggestions back in the inbox as pending and forgets their dismissed
@@ -371,6 +385,7 @@ final class SuggestionStore {
         }
         for key in keys { contents.dismissedKeys[key] = nil }
         save()
+        for key in keys { reportAgent(key, .restored) }
     }
 
     func addMuteRule(_ rule: CaptureMuteRule) {

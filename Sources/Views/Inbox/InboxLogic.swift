@@ -206,6 +206,7 @@ enum InboxFormat {
         case .gmail: return String(localized: "inbox.kind.email", defaultValue: "Email", table: "Inbox")
         case .intent: return String(localized: "inbox.kind.siri", defaultValue: "Siri", table: "Inbox")
         case .share: return String(localized: "inbox.kind.shared", defaultValue: "Shared", table: "Inbox")
+        case .agent: return String(localized: "inbox.kind.assistant", defaultValue: "AI assistant", table: "Inbox")
         }
     }
 
@@ -217,6 +218,7 @@ enum InboxFormat {
         case .gmail: return "envelope"
         case .intent: return "mic"
         case .share: return "square.and.arrow.down"
+        case .agent: return "sparkles"
         }
     }
 

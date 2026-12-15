@@ -26,13 +26,31 @@ enum IntakeSource: Equatable {
     case logTimeIntent
     /// Text shared from another app. The bundle id only when the system gives it (rarely).
     case shareSheet(appBundleId: String?)
-    // The connector adds: case agent(label: String, entryId: UUID)
-    //   kind .agent, sourceDetail = label, sourceLabel = label.
+    /// An item an AI assistant sent through Dormer's assistant link (spec §6.2). `label` is the
+    /// assistant's name as the server gives it ("Claude"); `entryId` is the server's item id.
+    case agent(label: String, entryId: UUID)
+
+    /// The Inbox key for an assistant's item: `agent:<entry id, lowercased>` (spec §6.2 step 3).
+    static func agentKey(_ entryId: UUID) -> String { "agent:\(entryId.uuidString.lowercased())" }
+
+    /// The server's item id inside an `agent:` key, or nil for any other key.
+    static func agentEntryId(fromKey key: String) -> UUID? {
+        guard key.hasPrefix("agent:") else { return nil }
+        return UUID(uuidString: String(key.dropFirst("agent:".count)))
+    }
+
+    /// An assistant's label, cleaned like its text (it comes from the server, from the AI's own
+    /// sign-in) and capped. Never empty.
+    static func cleanLabel(_ label: String) -> String {
+        let cleaned = String(IntakeText.clean(label).prefix(40)).trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? "AI assistant" : cleaned
+    }
 
     var kind: Suggestion.Kind {
         switch self {
         case .logTimeIntent: return .intent
         case .shareSheet: return .share
+        case .agent: return .agent
         }
     }
 
@@ -41,6 +59,7 @@ enum IntakeSource: Equatable {
         switch self {
         case .logTimeIntent: return nil
         case .shareSheet(let bundleId): return bundleId.flatMap { $0.isEmpty ? nil : String($0.prefix(120)) }
+        case .agent(let label, _): return Self.cleanLabel(label)
         }
     }
 
@@ -49,6 +68,7 @@ enum IntakeSource: Equatable {
     var label: String? {
         switch self {
         case .logTimeIntent, .shareSheet: return nil
+        case .agent(let label, _): return Self.cleanLabel(label)
         }
     }
 }
@@ -249,14 +269,28 @@ final class CaptureIntake {
 
         // Property: a named property must match the user's list; no match leaves it empty.
         var propertyId = reading.propertyId
-        if let name = fields.propertyName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+        let namedProperty = fields.propertyName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let name = namedProperty, !name.isEmpty {
             propertyId = NoteRules.property(normalized: RulesEngine.normalize(name), properties: properties)?.id
+        }
+        var guessed = Set<Suggestion.GuessedField>()
+        let isAgent = request.source.kind == .agent
+        // An assistant's item gets a best guess instead of a blank (Brian, 2026-12-14): still only
+        // from the user's own list, never a new rental, and outlined on the confirm sheet.
+        if isAgent, propertyId == nil, let guess = AgentGuess.property(named: namedProperty, text: normalized,
+                                                                         properties: properties, entries: entries()) {
+            propertyId = guess
+            guessed.insert(.property)
         }
 
         // Category: a non-countable signal in the text still wins over a countable field.
         var category = fields.category ?? reading.category
         if let chosen = category, chosen.countsForREPS, let nonCountable = NoteRules.nonCountableCategory(normalized: normalized) {
             category = nonCountable
+        }
+        if isAgent, category == nil {
+            category = AgentGuess.category(propertyId: propertyId, entries: entries())
+            guessed.insert(.category)
         }
 
         // Hours: only when stated. A field outside the app's limits is dropped.
@@ -291,10 +325,69 @@ final class CaptureIntake {
             proposedParticipant: person == .spouse ? .spouse : nil,
             sourceText: text,
             sourceDetail: request.source.sourceDetail,
-            sourceLabel: request.source.label
+            sourceLabel: request.source.label,
+            guessedFields: guessed.isEmpty ? nil : guessed
         )
     }
 
     /// The confirm sheet's own limit (`SuggestionConfirmSheet.maxHours`).
     static let maxHours = 24.0
+}
+
+// MARK: - Best guesses for an assistant's item
+
+/// When an assistant's item names no rental or kind of work Dormer can match exactly, Dormer
+/// fills in its best guess from the user's own list and history (never a new rental), and the
+/// confirm sheet outlines the guess. Pure functions, so the rules are unit-tested.
+enum AgentGuess {
+    /// Words that say nothing about which rental: street kinds, unit words, fillers.
+    private static let noise: Set<String> = [
+        "st", "street", "ave", "avenue", "rd", "road", "dr", "drive", "ln", "lane", "blvd", "ct", "court",
+        "pl", "place", "way", "unit", "apt", "the", "at", "my", "a", "an", "of", "on", "house", "rental", "property",
+    ]
+
+    private static func words(_ text: String) -> Set<String> {
+        Set(RulesEngine.normalize(text).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init))
+            .subtracting(noise)
+    }
+
+    /// 1. The named rental's words overlap one property's name, alias or address best.
+    /// 2. The only rental the user has.
+    /// 3. The rental the user logged most in the last 90 days, then ever.
+    /// 4. The first rental in the user's list. Owner decision: an assistant's item always arrives
+    ///    filled, with the guess outlined, so one tap logs it (nil only with no rentals at all).
+    static func property(named name: String?, text: String, properties: [RentalProperty],
+                         entries: [TimeEntry], now: Date = Date()) -> UUID? {
+        guard !properties.isEmpty else { return nil }
+        let wanted = words(name ?? "").union(name == nil ? words(text) : [])
+        if !wanted.isEmpty {
+            let scored = properties.map { property -> (UUID, Int) in
+                let own = ([property.name, property.address, property.shortAddress] + property.aliases)
+                    .reduce(into: Set<String>()) { $0.formUnion(words($1)) }
+                return (property.id, own.intersection(wanted).count)
+            }.filter { $0.1 > 0 }
+            let best = scored.map(\.1).max() ?? 0
+            let top = scored.filter { $0.1 == best }
+            if top.count == 1 { return top[0].0 }
+        }
+        if properties.count == 1 { return properties[0].id }
+        let since = now.addingTimeInterval(-90 * 86_400)
+        let ids = Set(properties.map(\.id))
+        func mostLogged(_ list: [TimeEntry]) -> UUID? {
+            let counts = Dictionary(grouping: list.filter { ids.contains($0.propertyId) }, by: \.propertyId).mapValues(\.count)
+            return counts.max { a, b in a.value == b.value ? a.key.uuidString > b.key.uuidString : a.value < b.value }?.key
+        }
+        return mostLogged(entries.filter { $0.date >= since }) ?? mostLogged(entries) ?? properties[0].id
+    }
+
+    /// The kind of work the user logs most at that rental, else overall, else Property Management
+    /// (the broadest kind that counts toward the hours tests).
+    static func category(propertyId: UUID?, entries: [TimeEntry]) -> ActivityCategory {
+        func mostUsed(_ list: [TimeEntry]) -> ActivityCategory? {
+            let counts = Dictionary(grouping: list, by: \.category).mapValues(\.count)
+            return counts.max { a, b in a.value == b.value ? a.key.rawValue > b.key.rawValue : a.value < b.value }?.key
+        }
+        if let propertyId, let atRental = mostUsed(entries.filter { $0.propertyId == propertyId }) { return atRental }
+        return mostUsed(entries) ?? .management
+    }
 }

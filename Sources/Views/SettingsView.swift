@@ -58,7 +58,7 @@ struct SettingsView: View {
             List {
                 profileSection
                 planSection
-                AutoCaptureSettingsSection(onOpenMuted: { route = .muted })
+                AutoCaptureSettingsSection(onOpenMuted: { route = .muted }, onOpenAssistants: { route = .assistants })
                 taxSection
                 recordsSection
                 appSection
@@ -108,6 +108,7 @@ struct SettingsView: View {
                 case .deleteData: DeleteAllDataView()
                 case .icloud: ICloudRecordsView()
                 case .earlierRecords: EarlierRecordsView()
+                case .assistants: AIAssistantsView()
                 }
             }
             .sheet(isPresented: $showingProfileEdit) {
@@ -139,6 +140,9 @@ struct SettingsView: View {
                     } else if args.contains("-LHOpenMutedFromSettings") {
                         Self.didApplyDebugRoute = true
                         route = .muted
+                    } else if args.contains("-LHOpenAssistants") {
+                        Self.didApplyDebugRoute = true
+                        route = .assistants
                     }
                 }
                 #endif
@@ -543,11 +547,13 @@ struct ProfileAvatar: View {
 /// Settings' pushed screens. Buttons + one destination (not NavigationLinks in the List), so
 /// each row is a plain button for VoiceOver and UI tests, with its own chevron.
 enum SettingsRoute: Hashable {
-    case taxProfile, learningCenter, contactSupport, muted, deleteData, icloud, earlierRecords
+    case taxProfile, learningCenter, contactSupport, muted, deleteData, icloud, earlierRecords, assistants
 }
 
 private struct AutoCaptureSettingsSection: View {
     var onOpenMuted: () -> Void = {}
+    var onOpenAssistants: () -> Void = {}
+    @ObservedObject private var assistants = ConnectAccountStore.shared
     @EnvironmentObject private var viewModel: AppViewModel
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
@@ -614,6 +620,18 @@ private struct AutoCaptureSettingsSection: View {
                     .longTailRow(separatorInset: LHRow.insets.leading, toggle: true)
                     .accessibilityIdentifier("settings.capture.pcc")
             }
+
+            // The one row for AI assistants (Brian, 2026-12-14): everything else is one level in.
+            LHRow.Browse(title: CC.t("settings.assistants.title", "AI assistants"),
+                         meta: assistants.isSignedIn
+                            ? (assistants.connections.isEmpty
+                                ? CC.t("settings.assistants.signedIn", "Signed in")
+                                : CC.f("settings.assistants.count", "%lld connected", assistants.connections.count))
+                            : CC.t("settings.assistants.meta", "Log hours by telling Claude"),
+                         systemImage: "sparkles", tint: .neutral,
+                         action: onOpenAssistants)
+                .longTailRow()
+                .accessibilityIdentifier("settings.assistants")
 
             LHRow.Browse(title: HS.t("settings.capture.muted.title", "Muted"),
                          meta: muteCount == 0

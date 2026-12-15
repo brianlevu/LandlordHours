@@ -26,6 +26,9 @@ enum EntrySource: String, CaseIterable {
     case intent
     /// Confirmed from text shared to Dormer from another app. Stored "share".
     case share
+    /// Confirmed from an item an AI assistant sent (spec §6.2 step 7). Stored "agent"; the
+    /// assistant's name ("Claude") is in `sourceDetail`.
+    case agent
     /// A stored value this build does not recognise (written by a newer build).
     case other
 
@@ -59,6 +62,7 @@ enum EntrySource: String, CaseIterable {
         case .gmail: return "Gmail"
         case .intent: return "Siri"
         case .share: return "Shared"
+        case .agent: return "AI assistant"
         case .other: return "Other"
         }
     }

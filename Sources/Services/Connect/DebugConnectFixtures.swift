@@ -1,0 +1,27 @@
+#if DEBUG
+import Foundation
+
+// MARK: - DEBUG: the AI assistants page without the network (UI tests and frame captures)
+//
+// `-DCDebugSignedIn google|apple` shows the signed-in page with two connected assistants and an
+// email; without it the page is signed out (unless a real session exists). Compiled out of Release.
+@MainActor
+enum DebugConnectFixtures {
+    static func apply(to store: ConnectAccountStore) {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-DCDebugSignedIn"), i + 1 < args.count,
+              let provider = ConnectProvider(rawValue: args[i + 1]) else { return }
+        let now = Date()
+        let email = provider == .apple ? "k7x2mq9p4d@privaterelay.appleid.com" : "pat.landlord@gmail.com"
+        store.debugShowSignedIn(
+            account: ConnectAccountView(id: "debug", logins: [.init(provider: provider.rawValue, email: email)]),
+            connections: [
+                ConnectConnection(id: "11111111-1111-4111-8111-111111111111", label: "Claude", defaultPerson: "self",
+                                  connectedAt: now.addingTimeInterval(-86_400 * 3), lastUsedAt: now.addingTimeInterval(-7_200)),
+                ConnectConnection(id: "22222222-2222-4222-8222-222222222222", label: "ChatGPT", defaultPerson: "self",
+                                  connectedAt: now.addingTimeInterval(-86_400), lastUsedAt: nil),
+            ],
+            provider: provider)
+    }
+}
+#endif

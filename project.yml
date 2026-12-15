@@ -36,6 +36,11 @@ packages:
   # for its dashboards. See `Sources/Services/LandlordPurchases.swift` for the feature/key gates
   # (ships dark until a real key replaces REVENUECAT_API_KEY below). Pinned to the exact version
   # resolved by the LensWords / Bee Buddy reference apps (Package.resolved), not a floating range.
+  # Google sign-in for the optional Dormer account behind "AI assistants" (agent connector spec §3.3).
+  # Basic scopes only (openid email profile); the app never keeps a Google token.
+  GoogleSignIn:
+    url: https://github.com/google/GoogleSignIn-iOS
+    from: "9.2.0"
   RevenueCat:
     url: https://github.com/RevenueCat/purchases-ios-spm.git
     exactVersion: "5.86.0"
@@ -71,9 +76,17 @@ targets:
       - package: PostHog
       - package: RevenueCat
         product: RevenueCat
+      - package: GoogleSignIn
+        product: GoogleSignIn
     entitlements:
       path: LandlordHours.entitlements
       properties:
+        # Agent connector (spec §3.3, §7.3 item 6): pushes when an AI assistant sends an activity,
+        # and Sign in with Apple for the optional Dormer account. Both capabilities are already on
+        # the App ID; automatic signing regenerates the profiles. Archive/export sets production.
+        aps-environment: development
+        com.apple.developer.applesignin:
+          - Default
         # App Group: shared container for extension → app hand-off (one file per item; see
         # Sources/Services/Capture/AppGroup.swift). The share extension writes its outbox here.
         com.apple.security.application-groups:

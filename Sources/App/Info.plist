@@ -32,6 +32,15 @@
 				<string>landlordhours</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.openclaw.landlordhours.google</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.521250525880-m94tab2tpg574r6m9lcsh5hhd0leugrt</string>
+				<string>com.googleusercontent.apps.80467362613-bp18b53oate54i8mggtvr4v9crn8nfsq</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleShortVersionString</key>
 	<string>$(MARKETING_VERSION)</string>

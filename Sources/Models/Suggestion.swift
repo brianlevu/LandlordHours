@@ -97,6 +97,10 @@ struct Suggestion: Identifiable, Codable, Equatable {
         /// The user shared text to Dormer from another app. Key `share:<uuid>`. Goes through
         /// `CaptureIntake` via the App Group outbox. (The agent connector adds `.agent` later.)
         case share
+        /// An AI assistant (Claude, ChatGPT, …) sent it through Dormer's assistant link. Key
+        /// `agent:<server entry id>`. Goes through `CaptureIntake` (spec §6.2); the label is in
+        /// `sourceLabel`.
+        case agent
 
         /// The EntrySource a confirmed suggestion of this kind is stored with. Calendar keeps
         /// the 1.x stored value "calendar" so 1.1 devices still show "Calendar import".
@@ -108,6 +112,7 @@ struct Suggestion: Identifiable, Codable, Equatable {
             case .gmail: return .gmail
             case .intent: return .intent
             case .share: return .share
+            case .agent: return .agent
             }
         }
 
@@ -115,7 +120,7 @@ struct Suggestion: Identifiable, Codable, Equatable {
         /// and its title is the user's own words.
         var isUserSent: Bool {
             switch self {
-            case .intent, .share: return true
+            case .intent, .share, .agent: return true
             case .calendar, .receipt, .location, .gmail: return false
             }
         }
@@ -195,6 +200,14 @@ struct Suggestion: Identifiable, Codable, Equatable {
     /// The name shown in "Sent from <label>" when the source supplies one (later: "Claude").
     /// Nil: the kind's own name is shown.
     var sourceLabel: String?
+    /// Fields Dormer filled in as a best guess (an assistant's item named no rental or kind of
+    /// work it could match exactly). The confirm sheet outlines them so the user checks them.
+    var guessedFields: Set<GuessedField>?
+
+    enum GuessedField: String, Codable, Hashable {
+        case property
+        case category
+    }
 
     init(
         id: UUID = UUID(),
@@ -220,7 +233,8 @@ struct Suggestion: Identifiable, Codable, Equatable {
         proposedParticipant: Participant? = nil,
         sourceText: String? = nil,
         sourceDetail: String? = nil,
-        sourceLabel: String? = nil
+        sourceLabel: String? = nil,
+        guessedFields: Set<GuessedField>? = nil
     ) {
         self.id = id
         self.sourceKey = sourceKey
@@ -247,6 +261,7 @@ struct Suggestion: Identifiable, Codable, Equatable {
         self.sourceText = sourceText
         self.sourceDetail = sourceDetail
         self.sourceLabel = sourceLabel
+        self.guessedFields = guessedFields?.isEmpty == true ? nil : guessedFields
     }
 
     var isPending: Bool { state == .pending }

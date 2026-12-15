@@ -1,6 +1,7 @@
 import SwiftUI
 import StoreKit
 import Combine
+import GoogleSignIn
 
 extension Notification.Name {
     static let switchToTab = Notification.Name("switchToTab")
@@ -227,6 +228,8 @@ struct ContentView: View {
             }
         }
         .onOpenURL { url in
+            // Google's sign-in returns through its reversed-client-ID scheme.
+            if GIDSignIn.sharedInstance.handle(url) { return }
             applyDeepLink(url)
         }
         .onChange(of: showOnboarding) { _, isShowing in
@@ -301,9 +304,35 @@ struct ContentView: View {
     /// `dormer://` and the legacy `landlordhours://` take this one path (`DeepLinkRoute`).
     private func applyDeepLink(_ url: URL) {
         guard let link = DeepLinkRoute(url) else { return }
+        // `dormer://inbox?item=agent:<id>`: the Inbox, with that item's confirm sheet open.
+        if let key = InboxItemLink.key(in: url) {
+            openInboxItem(key)
+            return
+        }
         switch link {
         case .destination(let destination): route(toLegacy: destination.tabIndex)
         case .today: route(toLegacy: ShellTab.todayIndex)
+        }
+    }
+
+    /// Opens the Inbox and that item's filled confirm sheet. An assistant's item may still be on its
+    /// way (the tap launched the app): collect first, then look again.
+    private func openInboxItem(_ key: String?) {
+        route(toLegacy: ShellTab.inboxIndex)
+        Task { @MainActor in
+            for attempt in 0..<3 {
+                inboxModel.reload()
+                if let key, let match = inboxModel.visible.first(where: { $0.sourceKey == key }) {
+                    inboxModel.sheetSuggestion = match
+                    return
+                }
+                if attempt == 0 { await AgentInboxCollector.shared.collect(reason: "open-item") }
+                try? await Task.sleep(for: .milliseconds(400))
+            }
+            // A server push names no item: open the newest assistant item when there is one.
+            if key == nil, let newest = inboxModel.visible.filter({ $0.kind == .agent }).max(by: { $0.detectedAt < $1.detectedAt }) {
+                inboxModel.sheetSuggestion = newest
+            }
         }
     }
 
@@ -333,6 +362,13 @@ struct ContentView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .switchToTab)) { notification in
                 if let index = notification.object as? Int { route(toLegacy: index) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openInboxItem)) { _ in
+                if case .some(let key) = AgentOpenRequest.take() { openInboxItem(key) }
+            }
+            .task {
+                // A cold launch from an assistant notification posted before this view existed.
+                if case .some(let key) = AgentOpenRequest.take() { openInboxItem(key) }
             }
             .onReceive(NotificationCenter.default.publisher(for: .switchToPropertiesAndOpenAddProperty)) { _ in
                 route(toLegacy: ShellTab.propertiesIndex)

@@ -153,6 +153,7 @@ struct OnDeviceClassifier {
         case .location: return "visit"
         case .intent: return "spoken note"
         case .share: return "shared note"
+        case .agent: return "note from an assistant"
         }
     }
 

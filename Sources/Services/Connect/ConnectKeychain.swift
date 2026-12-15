@@ -1,0 +1,144 @@
+import CryptoKit
+import Foundation
+import Security
+
+// MARK: - Keychain: the device session, the device id and Apple's first email (spec §3.3, §3.5)
+//
+// The session (access + refresh) lives in the Keychain, never in UserDefaults. Items are
+// `AfterFirstUnlockThisDeviceOnly`: a background push can refresh the session after the first
+// unlock, and nothing moves to another device through a backup.
+
+enum ConnectKeychain {
+    private static let service = "com.openclaw.landlordhours.connect"
+
+    static func data(_ account: String) -> Data? {
+        var query = base(account)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess else { return nil }
+        return out as? Data
+    }
+
+    @discardableResult
+    static func set(_ data: Data?, for account: String) -> Bool {
+        SecItemDelete(base(account) as CFDictionary)
+        guard let data else { return true }
+        var add = base(account)
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func string(_ account: String) -> String? { data(account).flatMap { String(data: $0, encoding: .utf8) } }
+    static func set(_ value: String?, for account: String) { set(value.map { Data($0.utf8) }, for: account) }
+
+    private static func base(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: service,
+         kSecAttrAccount as String: account]
+    }
+}
+
+/// The signed-in device session for one environment.
+struct ConnectSession: Codable, Equatable {
+    var accessToken: String
+    var refreshToken: String
+    var accessExpiresAt: Date
+    /// When this device last signed in. Deleting the account and changing logins need a sign-in in
+    /// the last 10 minutes (server `requireRecentSignIn`).
+    var signedInAt: Date
+    var provider: ConnectProvider
+
+    var accessIsFresh: Bool { accessExpiresAt.timeIntervalSinceNow > 60 }
+    var isRecentSignIn: Bool { Date().timeIntervalSince(signedInAt) < 9 * 60 }
+}
+
+enum ConnectProvider: String, Codable, Equatable {
+    case google
+    case apple
+}
+
+enum ConnectSessionStore {
+    private static func key(_ env: ConnectEnvironment) -> String { "session.\(env.rawValue)" }
+
+    static func load(_ env: ConnectEnvironment) -> ConnectSession? {
+        guard let data = ConnectKeychain.data(key(env)) else { return nil }
+        return try? JSONDecoder().decode(ConnectSession.self, from: data)
+    }
+
+    static func save(_ session: ConnectSession?, _ env: ConnectEnvironment) {
+        ConnectKeychain.set(session.flatMap { try? JSONEncoder().encode($0) }, for: key(env))
+    }
+}
+
+// MARK: - Device and household identity
+
+enum ConnectIdentity {
+    /// One random id per install, kept in the Keychain (`device_id`).
+    static var deviceId: UUID {
+        if let raw = ConnectKeychain.string("device.id"), let id = UUID(uuidString: raw) { return id }
+        let id = UUID()
+        ConnectKeychain.set(id.uuidString, for: "device.id")
+        return id
+    }
+
+    /// The household's record-set key (contract 2026-12-13): 32 random bytes, base64url without
+    /// padding, 43 characters. It lives in iCloud key-value storage, which every device on the same
+    /// iCloud account shares, so all of a household's devices send the same key and land on one
+    /// Dormer account. With iCloud off it stays on this device (a local key).
+    static func recordSetKey(store: NSUbiquitousKeyValueStore = .default, defaults: UserDefaults = .standard) -> String {
+        store.synchronize()
+        if let key = store.string(forKey: recordSetKeyName), isValidKey(key) {
+            defaults.set(key, forKey: recordSetKeyName)
+            return key
+        }
+        if let key = defaults.string(forKey: recordSetKeyName), isValidKey(key) {
+            store.set(key, forKey: recordSetKeyName)
+            return key
+        }
+        let key = newRecordSetKey()
+        store.set(key, forKey: recordSetKeyName)
+        defaults.set(key, forKey: recordSetKeyName)
+        store.synchronize()
+        return key
+    }
+
+    static let recordSetKeyName = "dormer.connect.recordSetKey"
+
+    static func newRecordSetKey() -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        return base64url(Data(bytes))
+    }
+
+    static func isValidKey(_ key: String) -> Bool {
+        guard key.count == 43, key.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }) else { return false }
+        return decodeBase64url(key)?.count == 32
+    }
+
+    /// A fresh raw nonce for one sign-in (≥ 16 characters, as the server requires).
+    static func newNonce() -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        return base64url(Data(bytes))
+    }
+
+    /// Apple carries SHA-256(raw nonce) as lowercase hex (server `appleNonceHash`).
+    static func appleNonceHash(_ raw: String) -> String {
+        SHA256.hash(data: Data(raw.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func base64url(_ data: Data) -> String {
+        data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    static func decodeBase64url(_ s: String) -> Data? {
+        var b = s.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while b.count % 4 != 0 { b += "=" }
+        return Data(base64Encoded: b)
+    }
+}

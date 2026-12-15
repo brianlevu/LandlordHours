@@ -467,7 +467,7 @@ enum AuditReportFormat {
     /// Labels in report order. Sources added after 2.0 ship use their own display name.
     static let sourceLabelOrder: [String] = [
         "Manual", "Timer", "Voice", "Calendar import", calendarSuggestionLabel,
-        "Receipt", "Location", "Shortcut", "Gmail", "Siri", "Shared", "Other",
+        "Receipt", "Location", "Shortcut", "Gmail", "Siri", "Shared", "AI assistant", "Other",
     ]
 
     static func sourceLabel(source: EntrySource, confirmedAt: Date?) -> String {

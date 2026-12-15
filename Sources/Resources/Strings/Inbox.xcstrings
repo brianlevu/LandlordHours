@@ -453,6 +453,28 @@
       },
       "comment": "Confirm sheet source line, e.g. From Siri · Oct 16, 3:00 PM"
     },
+    "confirm.guess": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dormer filled in the outlined details. Check them before you log."
+          }
+        }
+      }
+    },
+    "confirm.guess.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Best guess. Check it."
+          }
+        }
+      }
+    },
     "confirm.hours.a11y": {
       "extractionState": "manual",
       "localizations": {
@@ -994,6 +1016,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anything we find in your calendar will show up here. You can log time by hand any time."
+          }
+        }
+      }
+    },
+    "inbox.kind.assistant": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI assistant"
           }
         }
       }

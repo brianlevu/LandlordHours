@@ -18,7 +18,40 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         startCaptureNotifications()
         // Text shared to Dormer while the app was closed waits in the App Group outbox.
         AppModelHost.shared.drainIntakeOutbox()
+        startAssistantLink()
         return true
+    }
+
+    // MARK: AI assistants (spec §6.2)
+
+    private var assistantObserver: NSObjectProtocol?
+
+    /// Confirm and dismiss of an assistant's item go to the resolve outbox; foreground collects new
+    /// items, sends waiting reports and refreshes the totals summary.
+    private func startAssistantLink() {
+        SuggestionStore.onAgentResolution = { key, resolution in
+            AgentResolveOutbox.shared.record(key: key, resolution: resolution)
+        }
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        ConnectSummaryPusher.shared.start()
+        assistantObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { _ in
+            Task { @MainActor in
+                guard ConnectAccountStore.shared.isSignedIn else { return }
+                await AgentInboxCollector.shared.collect(reason: "foreground")
+                await ConnectAccountStore.shared.registerPushTokenIfNeeded(force: false)
+                await ConnectSummaryPusher.shared.push(reason: "foreground")
+            }
+        }
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Task { @MainActor in ConnectAccountStore.shared.didRegisterPushToken(deviceToken) }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        connectLogger.info("Remote notifications unavailable on this device")
     }
 
     // MARK: End-of-event notifications (2.0)
@@ -69,6 +102,14 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         didReceiveRemoteNotification userInfo: [AnyHashable: Any],
         fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
+        // dormer-connect's push (no "ck" payload): an assistant sent an activity. Collect it.
+        if userInfo["ck"] == nil {
+            Task { @MainActor in
+                let added = await AgentInboxCollector.shared.collect(reason: "push")
+                completionHandler(added.isEmpty ? .noData : .newData)
+            }
+            return
+        }
         // CloudKit subscription notification — pull changes into the single model, which
         // exists even when iOS launched the app in the background with no scene.
         Task { @MainActor in
@@ -82,6 +123,17 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
+        // An assistant's item (ours, or the server's plain push): open its filled confirm sheet.
+        let content = response.notification.request.content
+        if content.categoryIdentifier == AgentNotificationCopy.category || AgentNotificationCopy.isServerPush(content) {
+            let link = (content.userInfo[AgentNotificationCopy.linkKey] as? String).flatMap(URL.init(string:))
+            let key = link.flatMap(InboxItemLink.key(in:))
+            Task { @MainActor in
+                AgentOpenRequest.post(key: key)
+                completionHandler()
+            }
+            return
+        }
         let request = NotificationActionRequest(response)
         Task { @MainActor in
             // The router calls the completion handler only after any write is saved.
@@ -154,8 +206,13 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             )
         ]
 
+        // An assistant's item: fixed text only; the hidden-preview placeholder is the same sentence.
+        let agent = UNNotificationCategory(
+            identifier: AgentNotificationCopy.category, actions: [], intentIdentifiers: [],
+            hiddenPreviewsBodyPlaceholder: AgentNotificationCopy.body(count: 1), options: []
+        )
         // 2.0 end-of-event capture categories (Log it / Edit… / Not rental work, follow-ups).
-        center.setNotificationCategories(categories.union(CaptureNotificationCategories.all))
+        center.setNotificationCategories(categories.union(CaptureNotificationCategories.all).union([agent]))
     }
 
 }

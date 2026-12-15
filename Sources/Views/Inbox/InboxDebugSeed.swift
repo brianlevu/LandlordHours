@@ -18,6 +18,7 @@ import UIKit
 // on, with `-LHCaptureSetupPhase denied` it opens on the denied screen);
 // `-LHInboxRunBackfill` starts the look-back (with `-LHHoldBackfillScan` it holds halfway,
 // `-LHInboxCancelBackfill` stops it after 2 s, `-LHFakeScanBlocked` blocks it);
+// - agent:    two AI assistant items (Claude): `...0001` complete, `...0002` with a guessed rental and category.
 // `-LHInboxConfirmLikely` taps "Confirm N likely" 1.5 s after launch (the "Logged 3" toast).
 // `-LHFakeCalendar granted|denied` and `-LHFakeNotifications granted|denied` replace the system
 // permission prompts in the capture setup flow. Compiled out of Release.
@@ -58,10 +59,13 @@ enum InboxDebugSeed {
         if app.properties.isEmpty {
             if scenario == "intake" {
                 app.addProperty(name: "Oak St", address: "220 Oak St", type: .ltr)
+            } else if scenario == "agent" {
+                app.addProperty(name: "Maple St", address: "18 Maple St", type: .ltr)
+                app.addProperty(name: "Pine Cabin", address: "14 Pine Ridge Rd", type: .str)
             } else {
             app.addProperty(name: "Pine Cabin", address: "14 Pine Ridge Rd", type: .str)
             }
-            if !atLimit && scenario != "intake" { app.addProperty(name: "Oak Street Duplex", address: "220 Oak St", type: .ltr) }
+            if !atLimit && scenario != "intake" && scenario != "agent" { app.addProperty(name: "Oak Street Duplex", address: "220 Oak St", type: .ltr) }
         }
         // `intake`: spouse hours OFF, so a Spouse item shows the "who" pick for a spouse-off item.
         TaxProfileManager.shared.spouseTracking = scenario != "intake"
@@ -114,6 +118,27 @@ enum InboxDebugSeed {
                     sheet.popoverPresentationController?.sourceView = top.view
                     top.present(sheet, animated: true)
                 }
+            }
+        case "agent":
+            // An AI assistant's items through the real intake path (spec §6.2): one complete (one-tap
+            // Log), one where Dormer guessed the rental (outlined on the sheet).
+            CaptureOptIn.markBackfillCompleted(userId: userId)
+            Task { @MainActor in
+                let now = InboxClock.now()
+                let intake = CaptureIntake.live(reader: RulesIntakeReader())
+                let exact = UUID(uuidString: "0000C001-0000-4000-8000-000000000001")!
+                _ = await intake.submit(IntakeRequest(
+                    text: "2 hours of repairs at Maple St today",
+                    fields: IntakeFields(date: now, hours: 2, propertyName: "Maple St", category: .repairs),
+                    source: .agent(label: "Claude", entryId: exact), sourceKey: IntakeSource.agentKey(exact),
+                    detectedAt: now.addingTimeInterval(-300)))
+                let guess = UUID(uuidString: "0000C001-0000-4000-8000-000000000002")!
+                _ = await intake.submit(IntakeRequest(
+                    text: "Spent the afternoon at my place up north",
+                    fields: IntakeFields(hours: 1.5, propertyName: "my place up north"),
+                    source: .agent(label: "Claude", entryId: guess), sourceKey: IntakeSource.agentKey(guess),
+                    detectedAt: now.addingTimeInterval(-3600)))
+                NotificationCenter.default.post(name: .captureSuggestionsDidChange, object: nil)
             }
         case "inbox-long":
             CaptureOptIn.recordChoice(calendar: true, eventPrompts: false, userId: userId)
