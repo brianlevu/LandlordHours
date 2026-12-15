@@ -88,22 +88,24 @@ extension LHRow {
 
         var body: some View {
             HStack(alignment: .top, spacing: 12) {
-                controlButton
+                if !ax { controlButton }
                 Group {
                     if ax {
+                        // At AX the circle drops to the last line, beside the tag and the hours, and the
+                        // text takes the full row width (the §1.6 toggle rule; D2: a long sentence's row
+                        // stays under 45% at AX3). Tag and hours share that line when they fit.
                         VStack(alignment: .leading, spacing: 4) {
                             titleText(lines: nil)
                             metaText(lines: nil)
-                            // The tag and the hours share a line when they fit (D2: a long sentence's
-                            // row stays under 45% at AX3); otherwise each takes its own.
                             let showsHours = !(hours == nil && hoursMissingInTag)
                             ViewThatFits(in: .horizontal) {
-                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                HStack(alignment: .center, spacing: 12) {
+                                    controlButton
                                     tagView
                                     if showsHours { hoursText }
                                 }
                                 VStack(alignment: .leading, spacing: 4) {
-                                    tagView
+                                    HStack(alignment: .center, spacing: 12) { controlButton; tagView }
                                     if showsHours { hoursText }
                                 }
                             }
@@ -180,7 +182,15 @@ extension LHRow {
         }
 
         @ViewBuilder private func metaText(lines: Int?) -> some View {
-            if sourceSymbol != nil || meta != nil {
+            if ax, let sourceSymbol, let meta {
+                // At AX the glyph flows inline with the text, so "From Claude · 8:42" wraps as one
+                // run instead of beside a glyph column. VoiceOver reads only the text.
+                Text("\(Image(systemName: sourceSymbol)) \(meta)")
+                    .font(.subheadline)
+                    .foregroundStyle(colors.textSecondary)
+                    .lineLimit(lines)
+                    .accessibilityLabel(meta)
+            } else if sourceSymbol != nil || meta != nil {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     // The row's label names the source; the glyph alone would be read as its system
                     // name ("square.and.arrow.down" is "Download").

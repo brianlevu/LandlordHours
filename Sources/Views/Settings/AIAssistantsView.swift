@@ -233,7 +233,7 @@ struct AIAssistantsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     step(1, CC.t("assistants.how.step1", "In your assistant, add a custom connector."))
                     step(2, CC.t("assistants.how.step2", "Paste the Dormer link."))
-                    step(3, CC.t("assistants.how.step3", "Sign in with the login you use here."))
+                    step(3, CC.t("assistants.how.step3", "Sign in as you do here."))
                 }
                 // Breaks only after "-", "." and "/" (zero-width spaces), never with an added hyphen,
                 // so the link reads exactly as it must be typed. Copy link sends the plain string.

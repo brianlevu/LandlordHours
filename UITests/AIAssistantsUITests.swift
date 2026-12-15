@@ -60,7 +60,7 @@ final class AIAssistantsUITests: XCTestCase {
         launchSettings(["-LHOpenAssistants"])
         XCTAssertTrue(any("assistants.signIn.apple").waitForExistence(timeout: 5))
         XCTAssertTrue(any("assistants.signIn.google").exists)
-        XCTAssertTrue(app.staticTexts["Nothing counts until you confirm it."].exists)
+        XCTAssertTrue(app.staticTexts["Tell an AI assistant like Claude what you did. You confirm it here in your Inbox."].exists)
         XCTAssertFalse(any("assistants.copyLink").exists, "How to connect shows once signed in")
     }
 

@@ -31,7 +31,9 @@ struct SuggestionRowView: View {
     var body: some View {
         LHRow.Action(
             title: InboxFormat.rowTitle(suggestion, propertyName: propertyName),
-            sourceSymbol: InboxFormat.kindSymbol(suggestion.kind),
+            // At AX a sent item's meta already names its source ("From Claude · 8:42"): the glyph is
+            // left out so that line fits once instead of wrapping (D2 at AX3).
+            sourceSymbol: typeSize.isAccessibilitySize && suggestion.kind.isUserSent ? nil : InboxFormat.kindSymbol(suggestion.kind),
             meta: InboxFormat.rowMeta(suggestion),
             tag: shownTag,
             hours: hours,
