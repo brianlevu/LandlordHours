@@ -144,6 +144,28 @@ enum InboxDebugSeed {
                     detectedAt: now.addingTimeInterval(-3600)))
                 NotificationCenter.default.post(name: .captureSuggestionsDidChange, object: nil)
             }
+        case "sent-long":
+            // Row budget check: long sentences from Siri, the share sheet and an assistant, each with
+            // a category tag, so the tag has to go under the meta line.
+            CaptureOptIn.markBackfillCompleted(userId: userId)
+            Task { @MainActor in
+                let now = InboxClock.now()
+                let intake = CaptureIntake.live(reader: RulesIntakeReader())
+                _ = await LogRentalWorkIntent.run(text: "Spent the whole afternoon fixing the leaking kitchen faucet at Maple St",
+                                                  intake: LogRentalWorkIntent.makeIntake(),
+                                                  id: UUID(uuidString: "0000D001-0000-4000-8000-000000000001")!, now: now)
+                _ = await intake.submit(IntakeRequest(text: "Met the roofer and the insurance adjuster at Pine Cabin about the storm damage",
+                                                      source: .shareSheet(appBundleId: nil),
+                                                      sourceKey: "share:0000d001-0000-4000-8000-000000000002",
+                                                      detectedAt: now.addingTimeInterval(-1200)))
+                let agent = UUID(uuidString: "0000D001-0000-4000-8000-000000000003")!
+                _ = await intake.submit(IntakeRequest(
+                    text: "Went over the new lease with the tenant and answered their questions",
+                    fields: IntakeFields(date: now, hours: 1, propertyName: "Maple St", category: .leasing),
+                    source: .agent(label: "Claude", entryId: agent), sourceKey: IntakeSource.agentKey(agent),
+                    detectedAt: now.addingTimeInterval(-2400)))
+                NotificationCenter.default.post(name: .captureSuggestionsDidChange, object: nil)
+            }
         case "inbox-long":
             CaptureOptIn.recordChoice(calendar: true, eventPrompts: false, userId: userId)
             CaptureOptIn.markBackfillCompleted(userId: userId)

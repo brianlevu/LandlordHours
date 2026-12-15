@@ -49,6 +49,14 @@ final class AIAssistantsCaptureUITests: XCTestCase {
         capture("agent-inbox", 0)
     }
 
+    /// Row budget: long sentences from Siri, Share and an assistant, each with a tag.
+    func testCaptureLongSentRows() {
+        launch(["-LHMockScenario", "emptyMainTabs", "-LHSeedSuggestions", "sent-long", "-LHInitialTab", "5"])
+        XCTAssertTrue(app.descendants(matching: .any)["inbox.row.agent:0000d001-0000-4000-8000-000000000003"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        captureScrolling("sent-long", maxFrames: 4)
+    }
+
     private func captureScrolling(_ screen: String, maxFrames: Int = 8) {
         var last = Data()
         for index in 0..<maxFrames {

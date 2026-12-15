@@ -284,6 +284,12 @@ struct LHScrollingScreenModifier<Accessory: View, Trailing: View>: ViewModifier 
                                accessory: { accessory }, trailing: { trailing })
                     .padding(.horizontal, inset)
                     .offset(y: -max(0, scrolled))
+                    // The header slides under the status bar's lower edge, never into it: on a page
+                    // that scrolls less than the compact threshold it would otherwise rest across the
+                    // clock. Only the top is cut; sides and bottom keep any glyph overhang.
+                    .mask(alignment: .top) {
+                        Rectangle().padding(.horizontal, -200).padding(.bottom, -400)
+                    }
                     .opacity(compact ? 0 : 1)
                     .allowsHitTesting(!compact)
                     .accessibilityHidden(compact)

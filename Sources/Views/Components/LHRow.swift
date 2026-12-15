@@ -89,13 +89,29 @@ extension LHRow {
         var body: some View {
             HStack(alignment: .top, spacing: 12) {
                 controlButton
-                VStack(alignment: .leading, spacing: ax ? 4 : 2) {
-                    Text(title).lhWholeWordAtAX(title)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(colors.textPrimary)
-                        .lineLimit(ax ? nil : 2)
-                    metaLine
-                    if ax && !(hours == nil && hoursMissingInTag) { hoursText }
+                Group {
+                    if ax {
+                        VStack(alignment: .leading, spacing: 4) {
+                            titleText(lines: nil)
+                            metaLine
+                            if !(hours == nil && hoursMissingInTag) { hoursText }
+                        }
+                    } else {
+                        // Row budget (D1, ≤ 88pt): title, meta and tag take at most three lines. When the
+                        // tag fits beside the meta the title may use two lines; when the tag must go under
+                        // the meta, the title keeps one line below XXL (a long sentence from Siri, Share or
+                        // an assistant). At XXL the title keeps two lines rather than truncate.
+                        ViewThatFits(in: .horizontal) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                titleText(lines: 2)
+                                HStack(spacing: 6) { metaText(lines: 1); tagView }
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                titleText(lines: tag != nil && typeSize < .xxLarge ? 1 : 2)
+                                VStack(alignment: .leading, spacing: 4) { metaText(lines: 2); tagView }
+                            }
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !ax && hours != nil { hoursText.padding(.top, 2) }
@@ -132,18 +148,21 @@ extension LHRow {
             .accessibilityLabel(controlLabel)
         }
 
-        /// Source glyph, meta text and tag on one line when they fit; otherwise the tag goes under the
-        /// text (XXL truncated "From Siri · Oct 16, 3:00"). At AX the text wraps freely.
+        /// The title wraps inside the row; its ideal width is zero so `ViewThatFits` measures only
+        /// whether the meta and tag fit on one line.
+        private func titleText(lines: Int?) -> some View {
+            Text(title).lhWholeWordAtAX(title)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(colors.textPrimary)
+                .lineLimit(lines)
+                .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+        }
+
+        /// At AX the meta text wraps freely with the tag under it. Below AX, `body` puts the tag
+        /// beside the meta when it fits, else under it (XXL truncated "From Siri · Oct 16, 3:00").
         @ViewBuilder private var metaLine: some View {
             if sourceSymbol != nil || meta != nil || tag != nil {
-                if ax {
-                    VStack(alignment: .leading, spacing: 4) { metaText(lines: nil); tagView }
-                } else {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 6) { metaText(lines: 1); tagView }
-                        VStack(alignment: .leading, spacing: 4) { metaText(lines: 2); tagView }
-                    }
-                }
+                VStack(alignment: .leading, spacing: 4) { metaText(lines: nil); tagView }
             }
         }
 
