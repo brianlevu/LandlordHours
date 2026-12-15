@@ -262,7 +262,13 @@ struct LHScrollingScreenModifier<Accessory: View, Trailing: View>: ViewModifier 
     @Environment(\.layoutBand) private var band
     @Environment(\.dynamicTypeSize) private var typeSize
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
-    private var compact: Bool { scrolled > LHScreenAnatomy.compactThreshold }
+    /// The compact bar takes over once half the title row has left, so a page that scrolls only a
+    /// little never rests with the large title cut by the status bar.
+    private var compact: Bool { scrolled > LHScreenAnatomy.compactThreshold / 2 }
+    /// The large header fades as it leaves (1 at rest, 0 at the handoff); unchanged at rest.
+    private var headerOpacity: Double {
+        compact ? 0 : 1 - min(1, max(0, scrolled) / (LHScreenAnatomy.compactThreshold / 2)) * 0.6
+    }
     private var ax: Bool { typeSize.isAccessibilitySize }
     private var inset: CGFloat { LHMetrics.columnInset(band: band, width: width) }
 
@@ -290,7 +296,7 @@ struct LHScrollingScreenModifier<Accessory: View, Trailing: View>: ViewModifier 
                     .mask(alignment: .top) {
                         Rectangle().padding(.horizontal, -200).padding(.bottom, -400)
                     }
-                    .opacity(compact ? 0 : 1)
+                    .opacity(headerOpacity)
                     .allowsHitTesting(!compact)
                     .accessibilityHidden(compact)
             }
