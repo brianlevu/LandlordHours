@@ -1225,11 +1225,11 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · %@"
+            "value": "%@ · %@"
           }
         }
       },
-      "comment": "Row meta: where an item came from, then the time it was sent, e.g. From Siri · 3:00. Keep the no-break space after the dot so the time never wraps away from it."
+      "comment": "Row meta: where an item came from, then the time it was sent, e.g. From Siri · 3:00. Keep the no-break spaces around the dot so a line never starts or ends with it."
     },
     "inbox.row.notWork": {
       "extractionState": "manual",

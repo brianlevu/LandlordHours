@@ -82,12 +82,9 @@ struct AIAssistantsView: View {
 
     @ViewBuilder private var signedOut: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(CC.t("assistants.intro", "Tell an AI assistant like Claude what you did. It sends the work to your Inbox, and you confirm it here."))
+            Text(CC.t("assistants.intro", "Tell an AI assistant like Claude what you did. You confirm it here in your Inbox."))
                 .font(.body)
                 .foregroundStyle(colors.textPrimary)
-            Text(HS.nothingCounts)
-                .font(.subheadline)
-                .foregroundStyle(colors.textSecondary)
         }
         .accessibilityIdentifier("assistants.intro")
 
@@ -98,7 +95,7 @@ struct AIAssistantsView: View {
                 LHDivider(leadingInset: LHRow.browseDividerInset)
                 keepsRow("tray", CC.t("assistants.keeps.items", "Activities until you confirm them"))
                 LHDivider(leadingInset: LHRow.browseDividerInset)
-                keepsRow("sum", CC.t("assistants.keeps.totals", "Your hour totals, so an assistant can tell you"))
+                keepsRow("sum", CC.t("assistants.keeps.totals", "Your hour totals, for assistants to read"))
             }
             trustLine
         }
@@ -154,7 +151,7 @@ struct AIAssistantsView: View {
     }
 
     private var trustLine: some View {
-        LHFootnote(CC.t("assistants.trust", "The AI company sees your chat, including the hours Dormer shows it."))
+        LHFootnote(CC.t("assistants.trust", "The AI company sees your chat and the hours Dormer shares."))
             .accessibilityIdentifier("assistants.trust")
     }
 
@@ -172,7 +169,7 @@ struct AIAssistantsView: View {
 
     @ViewBuilder private var signedIn: some View {
         LHRowGroup {
-            LHRow.Browse(title: loginTitle, meta: account.loginSummary?.email, systemImage: loginSymbol, tint: .neutral, showsChevron: false)
+            LHRow.Browse(title: loginTitle, meta: account.loginSummary?.email.map { Self.breakableLink($0, anywhere: typeSize.isAccessibilitySize) }, systemImage: loginSymbol, tint: .neutral, showsChevron: false)
                 .accessibilityIdentifier("assistants.login")
         }
 
@@ -206,7 +203,7 @@ struct AIAssistantsView: View {
         VStack(alignment: .leading, spacing: 8) {
             problemLine
             LHRowGroup {
-                LHRow.Browse(title: CC.t("assistants.signOut.row", "Sign out on this iPhone"), systemImage: "rectangle.portrait.and.arrow.right",
+                LHRow.Browse(title: CC.t("assistants.signOut.row", "Sign out"), systemImage: "rectangle.portrait.and.arrow.right",
                              tint: .neutral, showsChevron: false) { confirmSignOut = true }
                     .accessibilityIdentifier("assistants.signOut")
                 LHDivider(leadingInset: LHRow.browseDividerInset)
@@ -217,7 +214,7 @@ struct AIAssistantsView: View {
         }
     }
 
-    /// A zero-width space after each "-", "." and "/" so a long link wraps there and never gains a
+    /// Also used for the sign-in email. A zero-width space after each "-", "." and "/" so a long link wraps there and never gains a
     /// hyphen. At accessibility sizes a part can be wider than the screen, so it may wrap after any
     /// character instead (still with no added hyphen).
     static func breakableLink(_ link: String, anywhere: Bool = false) -> String {
@@ -236,7 +233,7 @@ struct AIAssistantsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     step(1, CC.t("assistants.how.step1", "In your assistant, add a custom connector."))
                     step(2, CC.t("assistants.how.step2", "Paste the Dormer link."))
-                    step(3, CC.t("assistants.how.step3", "Sign in with the same login you use here."))
+                    step(3, CC.t("assistants.how.step3", "Sign in with the login you use here."))
                 }
                 // Breaks only after "-", "." and "/" (zero-width spaces), never with an added hyphen,
                 // so the link reads exactly as it must be typed. Copy link sends the plain string.

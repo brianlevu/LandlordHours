@@ -227,7 +227,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign in with the same login you use here."
+            "value": "Sign in with the login you use here."
           }
         }
       }
@@ -238,7 +238,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tell an AI assistant like Claude what you did. It sends the work to your Inbox, and you confirm it here."
+            "value": "Tell an AI assistant like Claude what you did. You confirm it here in your Inbox."
           }
         }
       }
@@ -282,7 +282,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your hour totals, so an assistant can tell you"
+            "value": "Your hour totals, for assistants to read"
           }
         }
       }
@@ -436,7 +436,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign out on this iPhone"
+            "value": "Sign out"
           }
         }
       }
@@ -469,7 +469,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The AI company sees your chat, including the hours Dormer shows it."
+            "value": "The AI company sees your chat and the hours Dormer shares."
           }
         }
       }

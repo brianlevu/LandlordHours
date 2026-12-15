@@ -369,7 +369,7 @@ final class CaptureIntakeTests: IntakeTestCase {
         let siri = try unwrapped(await makeIntake(store: store).intake(request("2 hours at Oak St", at: date(2026, 12, 12, 14))))
         XCTAssertEqual(InboxFormat.rowTitle(siri, propertyName: "Oak St"), "2 hours at Oak St")
         // Source is meta-line text, not a tag; the row keeps its category chip like a calendar row.
-        XCTAssertEqual(InboxFormat.rowMeta(siri, calendar: calendar), "From Siri ·\u{00A0}2:00")
+        XCTAssertEqual(InboxFormat.rowMeta(siri, calendar: calendar), "From Siri\u{00A0}·\u{00A0}2:00")
         XCTAssertEqual(InboxFormat.sentFromLine(siri, calendar: calendar), "From Siri · Dec 12, 2:00 PM")
         let tag = SuggestionRowView.tag(siri, badges: SuggestionBadges(notSure: false, mightAlreadyBeLogged: false, needsHours: false),
                                         limit: .none, colors: AdaptiveColors(colorScheme: .light))
@@ -386,12 +386,12 @@ final class CaptureIntakeTests: IntakeTestCase {
         XCTAssertEqual(InboxFormat.rowMeta(lateShare, calendar: calendar), "Shared")
         let shared = try unwrapped(await makeIntake(store: store)
             .intake(request("1 hour at Oak St", source: .shareSheet(appBundleId: nil), at: date(2026, 12, 12, 15))))
-        XCTAssertEqual(InboxFormat.rowMeta(shared, calendar: calendar), "Shared ·\u{00A0}3:00")
+        XCTAssertEqual(InboxFormat.rowMeta(shared, calendar: calendar), "Shared\u{00A0}·\u{00A0}3:00")
         XCTAssertEqual(InboxFormat.sentFromLine(shared, calendar: calendar), "Shared from another app · Dec 12, 3:00 PM")
         // A source with its own label (the connector's agent, a known host app) shows it.
         var labelled = shared
         labelled.sourceLabel = "Claude"
-        XCTAssertEqual(InboxFormat.rowMeta(labelled, calendar: calendar), "From Claude ·\u{00A0}3:00")
+        XCTAssertEqual(InboxFormat.rowMeta(labelled, calendar: calendar), "From Claude\u{00A0}·\u{00A0}3:00")
         XCTAssertEqual(InboxFormat.sentFromLine(labelled, calendar: calendar), "From Claude · Dec 12, 3:00 PM")
     }
 }

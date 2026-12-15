@@ -93,8 +93,20 @@ extension LHRow {
                     if ax {
                         VStack(alignment: .leading, spacing: 4) {
                             titleText(lines: nil)
-                            metaLine
-                            if !(hours == nil && hoursMissingInTag) { hoursText }
+                            metaText(lines: nil)
+                            // The tag and the hours share a line when they fit (D2: a long sentence's
+                            // row stays under 45% at AX3); otherwise each takes its own.
+                            let showsHours = !(hours == nil && hoursMissingInTag)
+                            ViewThatFits(in: .horizontal) {
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    tagView
+                                    if showsHours { hoursText }
+                                }
+                                VStack(alignment: .leading, spacing: 4) {
+                                    tagView
+                                    if showsHours { hoursText }
+                                }
+                            }
                         }
                     } else {
                         // Row budget (D1, ≤ 88pt): title, meta and tag take at most three lines. When the
@@ -160,13 +172,8 @@ extension LHRow {
                 .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
 
-        /// At AX the meta text wraps freely with the tag under it. Below AX, `body` puts the tag
-        /// beside the meta when it fits, else under it (XXL truncated "From Siri · Oct 16, 3:00").
-        @ViewBuilder private var metaLine: some View {
-            if sourceSymbol != nil || meta != nil || tag != nil {
-                VStack(alignment: .leading, spacing: 4) { metaText(lines: nil); tagView }
-            }
-        }
+        // Below AX, `body` puts the tag beside the meta when it fits, else under it (XXL truncated
+        // "From Siri · Oct 16, 3:00"). At AX the meta wraps freely and the tag sits by the hours.
 
         @ViewBuilder private var tagView: some View {
             if let tag { tag }

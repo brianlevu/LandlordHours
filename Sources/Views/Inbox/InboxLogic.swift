@@ -245,8 +245,8 @@ enum InboxFormat {
     static func sentMeta(_ suggestion: Suggestion, calendar: Calendar = .current) -> String {
         let source = sentSource(suggestion)
         guard calendar.isDate(suggestion.detectedAt, inSameDayAs: suggestion.start) else { return source }
-        return String(localized: "inbox.row.meta", defaultValue: "\(source) ·\u{00A0}\(clockTime(suggestion.detectedAt, calendar: calendar))",
-                      table: "Inbox", comment: "Row meta: where an item came from, then the time it was sent, e.g. From Siri · 3:00. Keep the no-break space after the dot so the time never wraps away from it.")
+        return String(localized: "inbox.row.meta", defaultValue: "\(source)\u{00A0}·\u{00A0}\(clockTime(suggestion.detectedAt, calendar: calendar))",
+                      table: "Inbox", comment: "Row meta: where an item came from, then the time it was sent, e.g. From Siri · 3:00. Keep the no-break spaces around the dot so a line never starts or ends with it.")
     }
 
     /// "From Siri", "From Claude", or "Shared" (one name for a share from an unknown app).
