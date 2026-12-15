@@ -392,6 +392,7 @@
 		FDFADD9A3B0AC288AD87E888 /* OnboardingFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB0388B49984CE37ED41B888 /* OnboardingFlow.swift */; };
 		FEF2ADF1DF06A3C6BA058BE9 /* ProMomentsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6252BC3F79F79B6164763816 /* ProMomentsTests.swift */; };
 		FF3F4173CBA561912BBECBBD /* LogTimeBeamTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A54829DDFF26CDE3B4C1D9D /* LogTimeBeamTests.swift */; };
+		FF715BD6CA4B91A0E8C3E8B0 /* AIAssistantsCaptureUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5B3DCEA6975B1658B0F69E5 /* AIAssistantsCaptureUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -720,6 +721,7 @@
 		C268955DBE2F2924AFB79CBD /* LogTimeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogTimeUITests.swift; sourceTree = "<group>"; };
 		C49EB4C21CEF917440B907D1 /* BackfillProgressHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackfillProgressHeader.swift; sourceTree = "<group>"; };
 		C4D49807C7241491252A2806 /* IdentityTestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdentityTestSupport.swift; sourceTree = "<group>"; };
+		C5B3DCEA6975B1658B0F69E5 /* AIAssistantsCaptureUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAssistantsCaptureUITests.swift; sourceTree = "<group>"; };
 		C656628C13179C2DDFDF9762 /* SuggestionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestionStore.swift; sourceTree = "<group>"; };
 		C6BA4487E0C4EF912F5C0688 /* Connect.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Connect.xcstrings; sourceTree = "<group>"; };
 		C71DDCFD13DBE4A22E9197F5 /* D6-201-apple.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "D6-201-apple.plist"; sourceTree = "<group>"; };
@@ -1287,6 +1289,7 @@
 		C62E4B82ED9199D9E3EE90FF /* UITests */ = {
 			isa = PBXGroup;
 			children = (
+				C5B3DCEA6975B1658B0F69E5 /* AIAssistantsCaptureUITests.swift */,
 				4726F4DE198765BB192A002E /* AIAssistantsUITests.swift */,
 				548394DDA38D7BBFDD18E815 /* FreeUserPaywallUITests.swift */,
 				016D2C699C6EA42FF25E0767 /* HousePreviewUITests.swift */,
@@ -2137,6 +2140,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FF715BD6CA4B91A0E8C3E8B0 /* AIAssistantsCaptureUITests.swift in Sources */,
 				682209F8A28EDE418AE25C0D /* AIAssistantsUITests.swift in Sources */,
 				FA95A196F8212B3525A97088 /* FreeUserPaywallUITests.swift in Sources */,
 				9ED242B446E98033F81CEF73 /* HousePreviewUITests.swift in Sources */,

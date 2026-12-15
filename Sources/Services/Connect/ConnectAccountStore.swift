@@ -154,43 +154,40 @@ final class ConnectAccountStore: ObservableObject {
     /// tokens are saved before a suspend, and a sign-out during the call is never undone.
     private func refreshed() async throws -> ConnectSession {
         guard let current = session else { throw ConnectAPIError.signedOut }
-        if let refreshTask { return try await mapped(current) { try await refreshTask.value } }
+        // Joiners get the same settled result as the starter, checked against the session in place now.
+        if let refreshTask { return try await refreshTask.value }
         let api = self.api
         let background = UIApplication.shared.beginBackgroundTask(withName: "dormer.refresh")
         defer { if background != .invalid { UIApplication.shared.endBackgroundTask(background) } }
-        let task = Task { () throws -> ConnectSession in
-            let tokens: ConnectTokens = try await api.send("POST", "/v1/auth/refresh", body: RefreshBody(refreshToken: current.refreshToken))
-            var next = current
-            next.accessToken = tokens.accessToken
-            next.refreshToken = tokens.refreshToken
-            next.accessExpiresAt = Date().addingTimeInterval(tokens.expiresIn)
-            return next
+        let task = Task { @MainActor () throws -> ConnectSession in
+            do {
+                let tokens: ConnectTokens = try await api.send("POST", "/v1/auth/refresh", body: RefreshBody(refreshToken: current.refreshToken))
+                return try self.settle(refreshed: current) {
+                    var next = current
+                    next.accessToken = tokens.accessToken
+                    next.refreshToken = tokens.refreshToken
+                    next.accessExpiresAt = Date().addingTimeInterval(tokens.expiresIn)
+                    self.store(next)
+                    return next
+                }
+            } catch let error as ConnectAPIError where error.isUnauthorized || error.code == "invalid_token" {
+                return try self.settle(refreshed: current) {
+                    self.signOutLocally()
+                    throw ConnectAPIError.signedOut
+                }
+            }
         }
         refreshTask = task
         defer { refreshTask = nil }
-        return try await mapped(current) {
-            let next = try await task.value
-            // Signed out, or signed in again, while the call ran: never write over that.
-            guard self.session?.refreshToken == current.refreshToken else {
-                guard let newer = self.session else { throw ConnectAPIError.signedOut }
-                return newer
-            }
-            self.store(next)
-            return next
-        }
+        return try await task.value
     }
 
-    /// A refused refresh signs this device out, for the caller that started it and for every caller
-    /// waiting on it.
-    /// Only the session that was refreshed is signed out: a newer sign-in made meanwhile stays.
-    private func mapped(_ refreshing: ConnectSession, _ body: () async throws -> ConnectSession) async throws -> ConnectSession {
-        do {
-            return try await body()
-        } catch let error as ConnectAPIError where error.isUnauthorized || error.code == "invalid_token" {
-            if let newer = session, newer.refreshToken != refreshing.refreshToken { return newer }
-            if session != nil { signOutLocally() }
-            throw ConnectAPIError.signedOut
-        }
+    /// Applies a refresh outcome only to the session that was refreshed. Signed out meanwhile: the
+    /// caller is signed out. Signed in again meanwhile: the newer session is kept and returned.
+    private func settle(refreshed: ConnectSession, _ apply: () throws -> ConnectSession) throws -> ConnectSession {
+        guard let now = session else { throw ConnectAPIError.signedOut }
+        guard now.refreshToken == refreshed.refreshToken else { return now }
+        return try apply()
     }
 
     /// One authorized call. A 401 refreshes once and retries; a second 401 signs out locally.
