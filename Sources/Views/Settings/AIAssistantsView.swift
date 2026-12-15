@@ -20,6 +20,10 @@ struct AIAssistantsView: View {
     @State private var confirmSignOut = false
     @State private var confirmDelete = false
     @State private var copied = false
+    /// The sign-in pair's shared height: grows a little with text size so Google's one-line label
+    /// fits, and stays equal for both buttons.
+    @ScaledMetric(relativeTo: .body) private var scaledSignIn = LHButton.Metrics.primaryHeight
+    private var signInHeight: CGFloat { min(scaledSignIn, LHButton.Metrics.primaryHeight * 1.4) }
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
 
     var body: some View {
@@ -101,7 +105,7 @@ struct AIAssistantsView: View {
         VStack(spacing: 12) {
             SignInWithAppleButton(.signIn) { _ in } onCompletion: { _ in }
                 .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-                .frame(height: LHButton.Metrics.primaryHeight)
+                .frame(height: signInHeight)
                 .frame(maxWidth: .infinity)
                 .clipShape(Capsule())
                 // The system button only draws: the tap runs our own request with a nonce.
@@ -122,8 +126,13 @@ struct AIAssistantsView: View {
                     Text(CC.t("assistants.signIn.google", "Sign in with Google"))
                         .font(.body.weight(.semibold))
                         .foregroundStyle(colors.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
-                .frame(maxWidth: .infinity, minHeight: LHButton.Metrics.primaryHeight)
+                // One label line on a capsule exactly as tall as Apple's (spec §3.5: two equal buttons).
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity)
+                .frame(height: signInHeight)
                 .background(colors.backgroundSecondary, in: Capsule())
                 .overlay(Capsule().strokeBorder(colors.border, lineWidth: 1))
                 .contentShape(Capsule())
@@ -206,6 +215,18 @@ struct AIAssistantsView: View {
         }
     }
 
+    /// A zero-width space after each "-", "." and "/" so a long link wraps there and never gains a
+    /// hyphen. At accessibility sizes a part can be wider than the screen, so it may wrap after any
+    /// character instead (still with no added hyphen).
+    static func breakableLink(_ link: String, anywhere: Bool = false) -> String {
+        var out = ""
+        for ch in link {
+            out.append(ch)
+            if anywhere || ch == "-" || ch == "." || ch == "/" { out.append("\u{200B}") }
+        }
+        return out
+    }
+
     private var howToConnect: some View {
         VStack(alignment: .leading, spacing: 8) {
             LHSectionHeader(CC.t("assistants.how.header", "How to connect"))
@@ -215,10 +236,12 @@ struct AIAssistantsView: View {
                     step(2, CC.t("assistants.how.step2", "Paste the Dormer link."))
                     step(3, CC.t("assistants.how.step3", "Sign in with the same login you use here."))
                 }
-                Text(verbatim: account.environment.assistantLink)
+                // Breaks only after "-", "." and "/" (zero-width spaces), never with an added hyphen,
+                // so the link reads exactly as it must be typed. Copy link sends the plain string.
+                Text(verbatim: Self.breakableLink(account.environment.assistantLink, anywhere: typeSize.isAccessibilitySize))
                     .font(.subheadline.monospaced())
                     .foregroundStyle(colors.textSecondary)
-                    .textSelection(.enabled)
+                    .accessibilityLabel(Text(verbatim: account.environment.assistantLink))
                     .accessibilityIdentifier("assistants.link")
                 Button {
                     UIPasteboard.general.string = account.environment.assistantLink
