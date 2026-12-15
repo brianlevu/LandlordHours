@@ -52,7 +52,7 @@ final class AIAssistantsCaptureUITests: XCTestCase {
     /// Row budget: long sentences from Siri, Share and an assistant, each with a tag.
     func testCaptureLongSentRows() {
         launch(["-LHMockScenario", "emptyMainTabs", "-LHSeedSuggestions", "sent-long", "-LHInitialTab", "5"])
-        XCTAssertTrue(app.descendants(matching: .any)["inbox.row.agent:0000d001-0000-4000-8000-000000000003"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["inbox.row.share:0000d001-0000-4000-8000-000000000002"].waitForExistence(timeout: 10))
         Thread.sleep(forTimeInterval: 1)
         captureScrolling("sent-long", maxFrames: 4)
     }
