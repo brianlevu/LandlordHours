@@ -23,6 +23,9 @@ import SwiftUI
 enum LHRow {
     /// The divider inset for rows with the 22pt control: 16 + 22 + 12.
     static let actionDividerInset: CGFloat = 50
+    /// At AX the control sits on the last line and the text starts at the row inset, so the divider
+    /// starts there too.
+    static func actionDividerInset(ax: Bool) -> CGFloat { ax ? insets.leading : actionDividerInset }
     /// The divider inset for rows with a 36pt ornament: 16 + 36 + 12.
     static let browseDividerInset: CGFloat = 64
     /// Row content insets.

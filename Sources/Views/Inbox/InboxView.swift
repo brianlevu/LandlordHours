@@ -231,7 +231,7 @@ struct InboxView: View {
         .listRowInsets(EdgeInsets())
         .listRowBackground(colors.backgroundSecondary)
         .listRowSeparator(isLastOfDay ? .hidden : .automatic, edges: .bottom)
-        .alignmentGuide(.listRowSeparatorLeading) { _ in LHRow.actionDividerInset }
+        .alignmentGuide(.listRowSeparatorLeading) { _ in LHRow.actionDividerInset(ax: typeSize.isAccessibilitySize) }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             Button {
                 swipeLog(suggestion)

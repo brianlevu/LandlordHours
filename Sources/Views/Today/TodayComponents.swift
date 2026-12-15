@@ -122,6 +122,7 @@ struct TodayNumberBlock: View {
 /// "To confirm · N", at most `limit` `LHRow.Action` rows in one grouped container on the page,
 /// and a "See all N" foot. Reads the Inbox model; every action is the Inbox's own.
 struct TodayConfirmBlock: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject var inbox: InboxViewModel
     /// Count and rows are this rental's only; nil = every rental.
     var rentalID: UUID? = nil
@@ -170,7 +171,7 @@ struct TodayConfirmBlock: View {
         let shown = rows
         return LHRowGroup(onPage: true) {
             ForEach(Array(shown.enumerated()), id: \.element.sourceKey) { index, suggestion in
-                if index > 0 { LHDivider(leadingInset: LHRow.actionDividerInset) }
+                if index > 0 { LHDivider(leadingInset: LHRow.actionDividerInset(ax: typeSize.isAccessibilitySize)) }
                 row(suggestion)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
@@ -195,7 +196,8 @@ struct TodayConfirmBlock: View {
         let title = Self.title(suggestion, propertyName: inbox.propertyName(for: suggestion))
         return LHRow.Action(
             title: title,
-            sourceSymbol: InboxFormat.kindSymbol(suggestion.kind),
+            // Same rule as the Inbox row: at AX a sent item's meta names its source, so no glyph.
+            sourceSymbol: typeSize.isAccessibilitySize && suggestion.kind.isUserSent ? nil : InboxFormat.kindSymbol(suggestion.kind),
             meta: Self.meta(suggestion),
             tag: Self.tag(suggestion, badges: badges, colors: colors),
             hours: hours,

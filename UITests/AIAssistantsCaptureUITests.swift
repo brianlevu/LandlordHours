@@ -57,6 +57,14 @@ final class AIAssistantsCaptureUITests: XCTestCase {
         captureScrolling("sent-long", maxFrames: 4)
     }
 
+    /// The shared row on Today: calendar items next to sent ones (Siri, Share), for the AX layout.
+    func testCaptureTodayRows() {
+        launch(["-LHMockScenario", "emptyMainTabs", "-LHSeedSuggestions", "intake", "-LHInitialTab", "0"])
+        XCTAssertTrue(app.descendants(matching: .any)["today.confirm.card"].waitForExistence(timeout: 12))
+        Thread.sleep(forTimeInterval: 1)
+        captureScrolling("today-rows", maxFrames: 5)
+    }
+
     private func captureScrolling(_ screen: String, maxFrames: Int = 8) {
         var last = Data()
         for index in 0..<maxFrames {
