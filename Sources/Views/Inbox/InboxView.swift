@@ -51,6 +51,8 @@ struct InboxView: View {
                         .background { InboxCanvas() }
                 }
             }
+            // Signed in to AI assistants: pull down to fetch what an assistant sent (spec §6.2 step 1).
+            .modifier(AgentPullToCollect { model.reload(animated: true) })
             // Screen anatomy: the scaffold owns the title, the top inset and the gap to content.
             .lhTabScreen(String(localized: "inbox.title", defaultValue: "Inbox", table: "Inbox"))
         }

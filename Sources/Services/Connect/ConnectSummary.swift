@@ -151,7 +151,10 @@ enum ConnectSummaryBuilder {
 
     private static func name(_ property: RentalProperty) -> String {
         let trimmed = property.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return String((trimmed.isEmpty ? "Rental" : trimmed).prefix(120))
+        // The server caps names at 120 UTF-16 units (zod `.max`), not 120 characters.
+        var name = trimmed.isEmpty ? "Rental" : trimmed
+        while name.utf16.count > 120 { name.removeLast() }
+        return name
     }
 
     private static func type(_ property: RentalProperty) -> String { property.propertyType == .str ? "str" : "ltr" }

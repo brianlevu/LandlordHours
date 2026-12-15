@@ -1,0 +1,83 @@
+import XCTest
+
+/// Visual-gate frames for the AI assistants screens (signed out, signed in) and the assistant's
+/// review card with guessed details. Skipped unless `TEST_RUNNER_LH_CAPTURE_DIR` is set. Size and
+/// appearance come from the simulator (`simctl ui <udid> content_size|appearance`); the run labels
+/// frames with `TEST_RUNNER_LH_CAPTURE_MODE=light|dark` and `TEST_RUNNER_LH_CAPTURE_SIZE=default|ax3|ax5`.
+/// Each screen is saved top to bottom, one frame per scroll, until the page stops moving.
+final class AIAssistantsCaptureUITests: XCTestCase {
+    private var app: XCUIApplication!
+    private let env = ProcessInfo.processInfo.environment
+    private var mode: String { env["LH_CAPTURE_MODE"] ?? "light" }
+    private var size: String { env["LH_CAPTURE_SIZE"] ?? "default" }
+
+    override func setUpWithError() throws {
+        guard let dir = env["LH_CAPTURE_DIR"], !dir.isEmpty else { throw XCTSkip("LH_CAPTURE_DIR not set") }
+        continueAfterFailure = true
+        app = XCUIApplication()
+    }
+
+    private func launch(_ extra: [String]) {
+        app.terminate()
+        app.launchArguments = [UITestIsolation.resetProfilesArgument, "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + extra
+        app.launch()
+        Thread.sleep(forTimeInterval: 3)
+    }
+
+    func testCaptureSignedOut() {
+        launch(["-LHMockScenario", "occasional", "-LHInitialTab", "4", "-LHOpenAssistants"])
+        XCTAssertTrue(app.descendants(matching: .any)["assistants.signIn.apple"].waitForExistence(timeout: 8))
+        captureScrolling("assistants-out")
+    }
+
+    func testCaptureSignedIn() {
+        launch(["-LHMockScenario", "occasional", "-LHInitialTab", "4", "-LHOpenAssistants", "-DCDebugSignedIn", "google"])
+        XCTAssertTrue(app.descendants(matching: .any)["assistants.login"].waitForExistence(timeout: 8))
+        captureScrolling("assistants-in")
+    }
+
+    func testCaptureGuessedCard() {
+        launch(["-LHMockScenario", "emptyMainTabs", "-LHSeedSuggestions", "agent", "-LHInitialTab", "5",
+                "-LHInboxOpenSheet", "0002"])
+        XCTAssertTrue(app.buttons["confirm.log"].waitForExistence(timeout: 10))
+        captureScrolling("agent-card")
+    }
+
+    func testCaptureInboxRow() {
+        launch(["-LHMockScenario", "emptyMainTabs", "-LHSeedSuggestions", "agent", "-LHInitialTab", "5"])
+        XCTAssertTrue(app.descendants(matching: .any)["inbox.row.agent:0000c001-0000-4000-8000-000000000001"].waitForExistence(timeout: 10))
+        capture("agent-inbox", 0)
+    }
+
+    private func captureScrolling(_ screen: String, maxFrames: Int = 8) {
+        var last = Data()
+        for index in 0..<maxFrames {
+            let shot = capture(screen, index)
+            // The status bar is pinned, so a page that stopped moving repeats exactly: drop that frame.
+            if shot == last {
+                let name = "\(screen)-\(mode)-\(size)-\(index).png"
+                if let dir = env["LH_CAPTURE_DIR"] { try? FileManager.default.removeItem(atPath: dir + "/" + name) }
+                break
+            }
+            last = shot
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.30)))
+        }
+    }
+
+    @discardableResult
+    private func capture(_ screen: String, _ index: Int) -> Data {
+        Thread.sleep(forTimeInterval: 1.2)
+        let name = "\(screen)-\(mode)-\(size)-\(index)"
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let png = shot.pngRepresentation
+        if let dir = env["LH_CAPTURE_DIR"], !dir.isEmpty {
+            try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        }
+        return png
+    }
+}

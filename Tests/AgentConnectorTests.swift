@@ -1,0 +1,465 @@
+import XCTest
+@testable import LandlordHours
+
+// MARK: - AI assistants: what an assistant sends becomes an Inbox item (spec §6.2)
+
+@MainActor
+final class AgentIntakeTests: IntakeTestCase {
+    private func agentRequest(_ text: String, fields: IntakeFields = IntakeFields(), id: UUID = UUID()) -> IntakeRequest {
+        request(text, fields: fields, source: .agent(label: "Claude", entryId: id), key: IntakeSource.agentKey(id))
+    }
+
+    func testAgentKeyRoundTrips() {
+        let id = UUID()
+        let key = IntakeSource.agentKey(id)
+        XCTAssertEqual(key, "agent:\(id.uuidString.lowercased())")
+        XCTAssertEqual(IntakeSource.agentEntryId(fromKey: key), id)
+        XCTAssertNil(IntakeSource.agentEntryId(fromKey: "intent:\(id.uuidString.lowercased())"))
+        XCTAssertNil(IntakeSource.agentEntryId(fromKey: "agent:not-a-uuid"))
+    }
+
+    func testCompleteItemIsAgentKindWithNoGuesses() async throws {
+        let store = makeStore()
+        let s = try unwrapped(await makeIntake(store: store).intake(agentRequest(
+            "2 hours of repairs at Oak St today",
+            fields: IntakeFields(date: now, hours: 2, propertyName: "Oak St", category: .repairs))))
+        XCTAssertEqual(s.kind, .agent)
+        XCTAssertEqual(s.kind.entrySource, .agent)
+        XCTAssertEqual(s.proposedPropertyId, oak.id)
+        XCTAssertEqual(s.proposedCategory, .repairs)
+        XCTAssertEqual(s.proposedHours, 2)
+        XCTAssertNil(s.guessedFields, "nothing was guessed, so nothing is outlined")
+        XCTAssertTrue(s.kind.isUserSent)
+    }
+
+    func testUnknownRentalAndKindAreGuessedAndMarked() async throws {
+        let store = makeStore()
+        let s = try unwrapped(await makeIntake(store: store).intake(agentRequest(
+            "Spent the afternoon at my place up north",
+            fields: IntakeFields(hours: 1.5, propertyName: "my place up north"))))
+        XCTAssertNotNil(s.proposedPropertyId, "an assistant's item always arrives with a rental")
+        XCTAssertNotNil(s.proposedCategory, "and with a kind of work")
+        XCTAssertEqual(s.guessedFields, [.property, .category])
+    }
+
+    func testGuessUsesTheMostLoggedRental() async throws {
+        let pine = properties[1]
+        let entries = (0..<3).map { i in
+            TimeEntry(propertyId: pine.id, participant: .selfParticipant, category: .leasing, hours: 1,
+                      date: now.addingTimeInterval(Double(-i) * 86_400))
+        }
+        let s = try unwrapped(await makeIntake(store: makeStore(), entries: entries).intake(agentRequest(
+            "Spent the afternoon at my place up north", fields: IntakeFields(hours: 1))))
+        XCTAssertEqual(s.proposedPropertyId, pine.id)
+        XCTAssertEqual(s.proposedCategory, .leasing, "the kind the user logs most at that rental")
+        XCTAssertEqual(s.guessedFields, [.property, .category])
+    }
+
+    func testNamedRentalIsNotAGuessEvenWhenTheFieldIsLoose() async throws {
+        let s = try unwrapped(await makeIntake(store: makeStore()).intake(agentRequest(
+            "Fixed the sink", fields: IntakeFields(hours: 1, propertyName: "the Oak St unit", category: .repairs))))
+        XCTAssertEqual(s.proposedPropertyId, oak.id)
+        XCTAssertFalse(s.guessedFields?.contains(.property) ?? false)
+    }
+
+    func testSameItemTwiceIsOneSuggestion() async throws {
+        let store = makeStore()
+        let intake = makeIntake(store: store)
+        let id = UUID()
+        _ = await intake.intake(agentRequest("2 hours at Oak St", fields: IntakeFields(hours: 2), id: id))
+        _ = await intake.intake(agentRequest("2 hours at Oak St", fields: IntakeFields(hours: 2), id: id))
+        XCTAssertEqual(store.pending.count, 1)
+    }
+
+    func testLabelIsCleaned() {
+        XCTAssertEqual(IntakeSource.cleanLabel(""), "AI assistant")
+        XCTAssertEqual(IntakeSource.cleanLabel("  Claude  "), "Claude")
+        XCTAssertLessThanOrEqual(IntakeSource.cleanLabel(String(repeating: "x", count: 200)).count, 40)
+    }
+}
+
+// MARK: - AgentGuess
+
+final class AgentGuessTests: XCTestCase {
+    let oak = RentalProperty(name: "Oak St", address: "12 Oak St", propertyType: .ltr)
+    let pine = RentalProperty(name: "Pine Cabin", address: "4 Pine Rd", propertyType: .str)
+    let now = Date(timeIntervalSince1970: 1_797_000_000)
+
+    func entry(_ p: RentalProperty, _ c: ActivityCategory = .repairs, daysAgo: Double = 1) -> TimeEntry {
+        TimeEntry(propertyId: p.id, participant: .selfParticipant, category: c, hours: 1, date: now.addingTimeInterval(-daysAgo * 86_400))
+    }
+
+    func testNoRentalsNoGuess() {
+        XCTAssertNil(AgentGuess.property(named: "Oak", text: "", properties: [], entries: [], now: now))
+    }
+
+    func testWordOverlapWins() {
+        XCTAssertEqual(AgentGuess.property(named: "the cabin", text: "", properties: [oak, pine], entries: [], now: now), pine.id)
+        XCTAssertEqual(AgentGuess.property(named: nil, text: "painted at oak", properties: [oak, pine], entries: [], now: now), oak.id)
+    }
+
+    func testNoiseWordsDoNotMatch() {
+        // "St" is in Oak St, but it says nothing about which rental.
+        let guess = AgentGuess.property(named: "Main St", text: "", properties: [oak, pine], entries: [entry(pine)], now: now)
+        XCTAssertEqual(guess, pine.id)
+    }
+
+    func testOnlyRental() {
+        XCTAssertEqual(AgentGuess.property(named: "somewhere", text: "", properties: [pine], entries: [], now: now), pine.id)
+    }
+
+    func testRecentBeatsOlder() {
+        let entries = [entry(oak, daysAgo: 200), entry(oak, daysAgo: 201), entry(pine, daysAgo: 3)]
+        XCTAssertEqual(AgentGuess.property(named: nil, text: "", properties: [oak, pine], entries: entries, now: now), pine.id)
+    }
+
+    func testOlderHistoryThenFirstInList() {
+        XCTAssertEqual(AgentGuess.property(named: nil, text: "", properties: [oak, pine], entries: [entry(pine, daysAgo: 300)], now: now), pine.id)
+        XCTAssertEqual(AgentGuess.property(named: nil, text: "", properties: [oak, pine], entries: [], now: now), oak.id)
+    }
+
+    func testCategory() {
+        let entries = [entry(oak, .leasing), entry(oak, .leasing), entry(pine, .repairs), entry(pine, .repairs), entry(pine, .repairs)]
+        XCTAssertEqual(AgentGuess.category(propertyId: oak.id, entries: entries), .leasing)
+        XCTAssertEqual(AgentGuess.category(propertyId: UUID(), entries: entries), .repairs)
+        XCTAssertEqual(AgentGuess.category(propertyId: nil, entries: []), .management)
+    }
+}
+
+// MARK: - Collector: server fields → intake fields
+
+@MainActor
+final class AgentCollectorMappingTests: XCTestCase {
+    func testDayIsNoonInTheDeviceCalendar() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Pacific/Honolulu")!
+        let date = try XCTUnwrap(AgentInboxCollector.day("2026-12-15", calendar: calendar))
+        let parts = calendar.dateComponents([.year, .month, .day, .hour], from: date)
+        XCTAssertEqual([parts.year, parts.month, parts.day, parts.hour], [2026, 12, 15, 12])
+        XCTAssertNil(AgentInboxCollector.day("15/12/2026", calendar: calendar))
+        XCTAssertNil(AgentInboxCollector.day("", calendar: calendar))
+    }
+
+    func testEveryCategoryKeyMaps() {
+        let keys = ["repairs", "management", "leasing", "bookkeeping", "legal", "insurance", "travel", "renovations",
+                    "investing", "financing", "contract_negotiation"]
+        XCTAssertEqual(Set(keys.compactMap(AgentInboxCollector.category)).count, keys.count)
+        XCTAssertEqual(AgentInboxCollector.category("contract_negotiation"), .contractNegotiation)
+        XCTAssertNil(AgentInboxCollector.category("gardening"))
+    }
+
+    func testFields() {
+        let collector = AgentInboxCollector(defaults: UserDefaults(suiteName: "agent-mapping-\(UUID())")!)
+        let entry = ConnectEntry(id: UUID(), state: "pending", text: "x",
+                                 fields: .init(date: "2026-12-15", hours: 2, property: "Maple St", category: "repairs"),
+                                 person: "spouse", sourceLabel: "Claude", receivedAt: nil, expiresAt: nil)
+        let fields = collector.fields(entry)
+        XCTAssertEqual(fields.hours, 2)
+        XCTAssertEqual(fields.propertyName, "Maple St")
+        XCTAssertEqual(fields.category, .repairs)
+        XCTAssertEqual(fields.person, .spouse)
+        XCTAssertNotNil(fields.date)
+
+        var me = entry
+        me.person = "self"
+        me.fields = nil
+        let bare = collector.fields(me)
+        XCTAssertNil(bare.person)
+        XCTAssertNil(bare.date)
+        XCTAssertNil(bare.category)
+    }
+
+    func testEntryWireFormatDecodes() throws {
+        let json = """
+        {"id":"0000c001-0000-4000-8000-000000000001","state":"pending","text":"2 hours of repairs at Maple St",
+         "fields":{"date":"2026-12-15","hours":2,"property":"Maple St","category":"repairs"},"person":"self",
+         "source_label":"Claude","received_at":"2026-12-15T14:03:11.123Z","first_collected_at":null,
+         "expires_at":"2027-03-15T14:03:11Z"}
+        """
+        let entry = try ConnectAPI.decoder.decode(ConnectEntry.self, from: Data(json.utf8))
+        XCTAssertTrue(entry.isOpen)
+        XCTAssertEqual(entry.sourceLabel, "Claude")
+        XCTAssertNotNil(entry.receivedAt)
+        XCTAssertNotNil(entry.expiresAt)
+        let resolved = try ConnectAPI.decoder.decode(ConnectEntry.self, from: Data(#"{"id":"0000c001-0000-4000-8000-000000000001","state":"dismissed"}"#.utf8))
+        XCTAssertFalse(resolved.isOpen)
+    }
+}
+
+@MainActor
+final class AgentCollectorApplyTests: IntakeTestCase {
+    func testOpenEntryAddsThenResolvedDismissalRemovesIt() async throws {
+        let store = makeStore()
+        let collector = AgentInboxCollector(defaults: UserDefaults(suiteName: "agent-apply-\(UUID())")!)
+        collector.intake = { [unowned self] in self.makeIntake(store: store) }
+        collector.store = { store }
+        let id = UUID()
+        let open = ConnectEntry(id: id, state: "pending", text: "2 hours of repairs at Oak St",
+                                fields: .init(date: "2026-12-12", hours: 2, property: "Oak St", category: "repairs"),
+                                person: "self", sourceLabel: "Claude", receivedAt: now, expiresAt: nil)
+        guard case .added(let s) = await collector.apply(open) else { return XCTFail("expected an Inbox item") }
+        XCTAssertEqual(s.sourceKey, IntakeSource.agentKey(id))
+        XCTAssertEqual(s.proposedPropertyId, oak.id)
+        guard case .known = await collector.apply(open) else { return XCTFail("the second collect is a duplicate") }
+
+        let gone = ConnectEntry(id: id, state: "dismissed", text: nil, fields: nil, person: nil, sourceLabel: nil,
+                                receivedAt: nil, expiresAt: nil)
+        _ = await collector.apply(gone)
+        XCTAssertFalse(store.suggestion(forKey: IntakeSource.agentKey(id))?.isPending ?? true)
+    }
+}
+
+// MARK: - Resolve outbox
+
+@MainActor
+final class AgentResolveOutboxTests: XCTestCase {
+    func testConfirmedWinsAndRestoreClears() {
+        let outbox = AgentResolveOutbox(defaults: UserDefaults(suiteName: "agent-outbox-\(UUID())")!)
+        let id = UUID()
+        let key = IntakeSource.agentKey(id)
+        outbox.record(key: key, resolution: .confirmed)
+        outbox.record(key: key, resolution: .dismissed)
+        XCTAssertEqual(outbox.pending[id.uuidString.lowercased()], "confirmed")
+
+        let other = UUID()
+        outbox.record(key: IntakeSource.agentKey(other), resolution: .dismissed)
+        XCTAssertEqual(outbox.pending[other.uuidString.lowercased()], "dismissed")
+        outbox.record(key: IntakeSource.agentKey(other), resolution: .restored)
+        XCTAssertNil(outbox.pending[other.uuidString.lowercased()])
+
+        outbox.record(key: "cal:not-an-agent-item", resolution: .confirmed)
+        XCTAssertEqual(outbox.pending.count, 1)
+    }
+}
+
+@MainActor
+final class AgentResolveDelayTests: XCTestCase {
+    func testNothingIsSentInsideTheUndoWindow() {
+        let outbox = AgentResolveOutbox(defaults: UserDefaults(suiteName: "agent-delay-\(UUID())")!)
+        var clock = Date(timeIntervalSince1970: 1_000_000)
+        outbox.now = { clock }
+        let id = UUID()
+        outbox.record(key: IntakeSource.agentKey(id), resolution: .dismissed)
+        XCTAssertTrue(outbox.due().isEmpty, "a collect right after a dismissal must not send it (Undo is still open)")
+        clock = clock.addingTimeInterval(3)
+        XCTAssertTrue(outbox.due().isEmpty)
+        clock = clock.addingTimeInterval(4)
+        XCTAssertEqual(outbox.due().map(\.id), [id.uuidString.lowercased()])
+        outbox.record(key: IntakeSource.agentKey(id), resolution: .restored)
+        XCTAssertTrue(outbox.due().isEmpty, "Undo removes the report")
+    }
+}
+
+final class ConnectKeyAdoptionTests: XCTestCase {
+    func testAdoptsADifferentICloudKeyOnly() {
+        let defaults = UserDefaults(suiteName: "agent-adopt-\(UUID())")!
+        let shared = ConnectIdentity.newRecordSetKey()
+        XCTAssertFalse(ConnectIdentity.adoptICloudKey(sent: shared, defaults: defaults, iCloudKey: { shared }))
+        XCTAssertFalse(ConnectIdentity.adoptICloudKey(sent: shared, defaults: defaults, iCloudKey: { nil }))
+        XCTAssertFalse(ConnectIdentity.adoptICloudKey(sent: shared, defaults: defaults, iCloudKey: { "junk" }))
+        XCTAssertTrue(ConnectIdentity.adoptICloudKey(sent: ConnectIdentity.newRecordSetKey(), defaults: defaults, iCloudKey: { shared }))
+        XCTAssertEqual(defaults.string(forKey: ConnectIdentity.recordSetKeyName), shared)
+    }
+}
+
+// MARK: - Links, keys, nonces
+
+@MainActor
+final class AgentLinkAndIdentityTests: XCTestCase {
+    func testInboxItemLink() throws {
+        let key = "agent:0000c001-0000-4000-8000-000000000001"
+        XCTAssertEqual(InboxItemLink.key(in: try XCTUnwrap(URL(string: "dormer://inbox?item=\(key)"))), key)
+        XCTAssertEqual(InboxItemLink.key(in: try XCTUnwrap(URL(string: "landlordhours://inbox?item=\(key)"))), key)
+        XCTAssertNil(InboxItemLink.key(in: try XCTUnwrap(URL(string: "dormer://inbox"))))
+        XCTAssertNil(InboxItemLink.key(in: try XCTUnwrap(URL(string: "https://example.com/inbox?item=\(key)"))))
+    }
+
+    private func agentSuggestion(_ key: String) -> Suggestion {
+        let now = Date()
+        return Suggestion(sourceKey: key, kind: .agent, detectedAt: now, start: now, end: now.addingTimeInterval(3600),
+                          title: "x", externalId: nil, containerId: nil, proposedPropertyId: nil, proposedCategory: nil,
+                          proposedHours: 1, hoursBasis: .stated, confidence: 0.9, tier: .rules, isBackfill: false)
+    }
+
+    func testNotificationLinkNamesTheItemOnlyWhenThereIsOne() {
+        let one = agentSuggestion("agent:a")
+        XCTAssertEqual(AgentNotificationCopy.link(for: [one]).absoluteString, "dormer://inbox?item=agent:a")
+        XCTAssertEqual(InboxItemLink.key(in: AgentNotificationCopy.link(for: [one, agentSuggestion("agent:b")])), nil)
+    }
+
+    func testRecordSetKeyShape() {
+        let key = ConnectIdentity.newRecordSetKey()
+        XCTAssertEqual(key.count, 43)
+        XCTAssertTrue(ConnectIdentity.isValidKey(key))
+        XCTAssertEqual(ConnectIdentity.decodeBase64url(key)?.count, 32)
+        XCTAssertFalse(ConnectIdentity.isValidKey("short"))
+        XCTAssertFalse(ConnectIdentity.isValidKey(String(repeating: "+", count: 43)))
+        XCTAssertNotEqual(key, ConnectIdentity.newRecordSetKey())
+    }
+
+    func testRecordSetKeyIsStableAndSharedThroughICloud() {
+        let defaults = UserDefaults(suiteName: "agent-key-\(UUID())")!
+        let kvs = NSUbiquitousKeyValueStore.default
+        let saved = kvs.string(forKey: ConnectIdentity.recordSetKeyName)
+        defer { kvs.set(saved, forKey: ConnectIdentity.recordSetKeyName) }
+        kvs.removeObject(forKey: ConnectIdentity.recordSetKeyName)
+        let first = ConnectIdentity.recordSetKey(store: kvs, defaults: defaults)
+        XCTAssertEqual(ConnectIdentity.recordSetKey(store: kvs, defaults: defaults), first)
+        XCTAssertTrue(ConnectIdentity.isValidKey(first))
+    }
+
+    func testAppleNonceHashIsLowercaseSHA256Hex() {
+        // SHA-256("abc")
+        XCTAssertEqual(ConnectIdentity.appleNonceHash("abc"),
+                       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        let nonce = ConnectIdentity.newNonce()
+        XCTAssertGreaterThanOrEqual(nonce.count, 32)
+        XCTAssertNotEqual(nonce, ConnectIdentity.newNonce())
+    }
+}
+
+// MARK: - Summary: the app's numbers, as the engine computes them (spec §4.4)
+
+final class ConnectSummaryTests: XCTestCase {
+    var calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        return c
+    }()
+    lazy var now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 9))!
+    let ltr = RentalProperty(name: "Maple St", address: "18 Maple St", propertyType: .ltr)
+    let str = RentalProperty(name: "Pine Cabin", address: "4 Pine Rd", propertyType: .str)
+
+    func day(_ y: Int, _ m: Int, _ d: Int) -> Date { calendar.date(from: DateComponents(year: y, month: m, day: d, hour: 12))! }
+
+    func entries(_ p: RentalProperty, _ who: Participant, total: Double, year: Int = 2026) -> [TimeEntry] {
+        // Spread over days so no single entry is unusual; 10h each, remainder last.
+        var left = total
+        var out: [TimeEntry] = []
+        var d = 1
+        while left > 0 {
+            let h = min(10, left)
+            out.append(TimeEntry(propertyId: p.id, participant: who, category: .repairs, hours: h,
+                                 date: day(year, 1 + (d / 28) % 12, 1 + d % 28)))
+            left -= h
+            d += 1
+        }
+        return out
+    }
+
+    func input(_ entries: [TimeEntry], properties: [RentalProperty]? = nil, spouse: Bool = true, grouping: Bool = false,
+               other: Double = 0, reps: Participant = .selfParticipant, test3: Bool? = nil) -> ConnectSummaryInput {
+        ConnectSummaryInput(entries: entries, properties: properties ?? [ltr, str], spouseTracking: spouse,
+                            groupingElection: grouping, nonREWorkHours: other, repsParticipant: reps,
+                            noOneParticipatedMore: { _ in test3 }, inboxWaiting: 2, now: now, calendar: calendar)
+    }
+
+    func testShapeAndYears() throws {
+        let s = ConnectSummaryBuilder.build(input([]))
+        XCTAssertEqual(s.currentTaxYear, 2026)
+        XCTAssertEqual(s.years.map(\.taxYear), [2026, 2025])
+        XCTAssertEqual(s.years[0].people.map(\.person), ["self", "spouse"])
+        XCTAssertEqual(s.timeZone, "America/Los_Angeles")
+        XCTAssertEqual(s.inboxWaiting, 2)
+        XCTAssertEqual(ConnectSummaryBuilder.build(input([], spouse: false)).years[0].people.map(\.person), ["self"])
+    }
+
+    func testREPSEdgeIsMoreThan750AndSpousesNeverCombine() {
+        let at = entries(ltr, .selfParticipant, total: 750) + entries(ltr, .spouse, total: 700)
+        let s1 = ConnectSummaryBuilder.build(input(at))
+        XCTAssertEqual(s1.years[0].people[0].repsHours, 750)
+        XCTAssertFalse(s1.years[0].people[0].meets750, "750 exactly is not more than 750")
+        XCTAssertFalse(s1.years[0].people[1].meets750)
+
+        let over = entries(ltr, .selfParticipant, total: 750.5)
+        XCTAssertTrue(ConnectSummaryBuilder.build(input(over)).years[0].people[0].meets750)
+    }
+
+    func testMoreThanHalfOnlyForTheREPSPersonThisYear() {
+        let e = entries(ltr, .selfParticipant, total: 800)
+        let none = ConnectSummaryBuilder.build(input(e, other: 0))
+        XCTAssertEqual(none.years[0].people[0].moreThanHalf,
+                       Self.halfString(TaxQualificationEngine.repsStatus(entries: e, participant: .selfParticipant,
+                                                                         year: 2026, nonRealEstateHours: 0).moreThanHalfStatus))
+        let s = ConnectSummaryBuilder.build(input(e, other: 2000))
+        XCTAssertEqual(s.years[0].people[0].moreThanHalf, "not_met")
+        XCTAssertEqual(s.years[0].people[1].moreThanHalf, "not_entered", "spouse is not the REPS person")
+        XCTAssertEqual(s.years[1].people[0].moreThanHalf, "not_entered", "last year has no other-work number")
+        let met = ConnectSummaryBuilder.build(input(e, other: 100))
+        XCTAssertEqual(met.years[0].people[0].moreThanHalf, "met")
+    }
+
+    static func halfString(_ status: TaxQualificationEngine.MoreThanHalfStatus) -> String {
+        switch status {
+        case .met: return "met"
+        case .notMet: return "not_met"
+        case .notEntered: return "not_entered"
+        }
+    }
+
+    func testMaterialParticipationMatchesTheEngine() {
+        let e = entries(str, .selfParticipant, total: 300) + entries(str, .spouse, total: 250) + entries(ltr, .selfParticipant, total: 40)
+        let s = ConnectSummaryBuilder.build(input(e))
+        let overview = TaxQualificationEngine.materialParticipationOverview(entries: e, properties: [ltr, str], year: 2026,
+                                                                            groupingElection: false, noOneParticipatedMore: nil)
+        let mp = s.years[0].materialParticipation
+        XCTAssertEqual(mp.counted.scope, "property")
+        XCTAssertEqual(mp.counted.name, "Pine Cabin")
+        XCTAssertEqual(mp.counted.type, "str")
+        XCTAssertEqual(mp.counted.hours, ConnectSummaryBuilder.round2(overview.ownerAndSpouseHours))
+        XCTAssertEqual(mp.meets500, overview.meets500HourTest)
+        XCTAssertTrue(mp.meets500, "550 owner-and-spouse hours at the cabin")
+        XCTAssertFalse(mp.meets100, "test 3 needs the other-person answer")
+        // A mix of short and long stays: only the short stays count (the engine's rule).
+        XCTAssertEqual(mp.properties.first { $0.name == "Pine Cabin" }?.counted, true)
+        XCTAssertEqual(mp.properties.first { $0.name == "Maple St" }?.counted, false)
+        XCTAssertEqual(mp.properties.first { $0.name == "Maple St" }?.hours, 40)
+    }
+
+    func testTest3NeedsTheAnswerAndMoreThan100() {
+        let e = entries(ltr, .selfParticipant, total: 100.5)
+        XCTAssertTrue(ConnectSummaryBuilder.build(input(e, properties: [ltr], test3: true)).years[0].materialParticipation.meets100)
+        XCTAssertFalse(ConnectSummaryBuilder.build(input(e, properties: [ltr], test3: false)).years[0].materialParticipation.meets100)
+        let at100 = entries(ltr, .selfParticipant, total: 100)
+        XCTAssertFalse(ConnectSummaryBuilder.build(input(at100, properties: [ltr], test3: true)).years[0].materialParticipation.meets100)
+    }
+
+    func testGroupingCountsAllRentals() {
+        let e = entries(ltr, .selfParticipant, total: 300) + entries(str, .selfParticipant, total: 250)
+        let mp = ConnectSummaryBuilder.build(input(e, grouping: true)).years[0].materialParticipation
+        XCTAssertEqual(mp.counted.scope, "all_rentals")
+        XCTAssertNil(mp.counted.name)
+        XCTAssertEqual(mp.counted.hours, 550)
+        XCTAssertTrue(mp.meets500)
+        XCTAssertTrue(mp.properties.allSatisfy(\.counted))
+    }
+
+    func testLastYearIsItsOwn() {
+        let e = entries(ltr, .selfParticipant, total: 800, year: 2025)
+        let s = ConnectSummaryBuilder.build(input(e))
+        XCTAssertEqual(s.years[0].people[0].repsHours, 0)
+        XCTAssertEqual(s.years[1].people[0].repsHours, 800)
+        XCTAssertTrue(s.years[1].people[0].meets750)
+    }
+
+    func testLongNamesFitTheServerLimitInUTF16() {
+        let long = RentalProperty(name: String(repeating: "🏠", count: 100), address: "x", propertyType: .ltr)
+        let s = ConnectSummaryBuilder.build(input([], properties: [long]))
+        let name = s.years[0].materialParticipation.properties[0].name
+        XCTAssertLessThanOrEqual(name.utf16.count, 120)
+        XCTAssertEqual(name, String(repeating: "🏠", count: 60))
+    }
+
+    func testWireKeys() throws {
+        let data = try ConnectAPI.encoder.encode(ConnectSummaryBuilder.build(input(entries(ltr, .selfParticipant, total: 12.345))))
+        let json = try XCTUnwrap(String(data: data, encoding: .utf8))
+        for key in ["\"schema\":1", "\"computed_at\"", "\"time_zone\"", "\"current_tax_year\":2026", "\"spouse_tracking\"",
+                    "\"reps_person\":\"self\"", "\"inbox_waiting\":2", "\"tax_year\"", "\"reps_hours\"", "\"meets_750\"",
+                    "\"more_than_half\"", "\"material_participation\"", "\"grouping_election\"", "\"meets_500\"",
+                    "\"meets_100\"", "\"test3_other_person_answer\":null", "\"counted\""] {
+            XCTAssertTrue(json.contains(key), "missing \(key)")
+        }
+        XCTAssertFalse(json.contains("meets750"))
+        XCTAssertTrue(json.contains("12.35") || json.contains("12.34"), "hours are rounded to 0.01")
+    }
+}

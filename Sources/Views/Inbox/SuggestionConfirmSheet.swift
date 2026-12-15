@@ -278,7 +278,6 @@ struct SuggestionConfirmSheet: View {
                     .font(.footnote)
                     .foregroundStyle(colors.cautionText)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("confirm.guessLine")
             }
         }

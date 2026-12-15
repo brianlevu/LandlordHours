@@ -18,6 +18,7 @@ import UIKit
 // on, with `-LHCaptureSetupPhase denied` it opens on the denied screen);
 // `-LHInboxRunBackfill` starts the look-back (with `-LHHoldBackfillScan` it holds halfway,
 // `-LHInboxCancelBackfill` stops it after 2 s, `-LHFakeScanBlocked` blocks it);
+// - agent-empty: Maple St and Pine Cabin only (the live connector run fills the Inbox);
 // - agent:    two AI assistant items (Claude): `...0001` complete, `...0002` with a guessed rental and category.
 // `-LHInboxConfirmLikely` taps "Confirm N likely" 1.5 s after launch (the "Logged 3" toast).
 // `-LHFakeCalendar granted|denied` and `-LHFakeNotifications granted|denied` replace the system
@@ -59,13 +60,13 @@ enum InboxDebugSeed {
         if app.properties.isEmpty {
             if scenario == "intake" {
                 app.addProperty(name: "Oak St", address: "220 Oak St", type: .ltr)
-            } else if scenario == "agent" {
+            } else if scenario == "agent" || scenario == "agent-empty" {
                 app.addProperty(name: "Maple St", address: "18 Maple St", type: .ltr)
                 app.addProperty(name: "Pine Cabin", address: "14 Pine Ridge Rd", type: .str)
             } else {
             app.addProperty(name: "Pine Cabin", address: "14 Pine Ridge Rd", type: .str)
             }
-            if !atLimit && scenario != "intake" && scenario != "agent" { app.addProperty(name: "Oak Street Duplex", address: "220 Oak St", type: .ltr) }
+            if !atLimit && scenario != "intake" && !scenario.hasPrefix("agent") { app.addProperty(name: "Oak Street Duplex", address: "220 Oak St", type: .ltr) }
         }
         // `intake`: spouse hours OFF, so a Spouse item shows the "who" pick for a spouse-off item.
         TaxProfileManager.shared.spouseTracking = scenario != "intake"
@@ -119,6 +120,9 @@ enum InboxDebugSeed {
                     top.present(sheet, animated: true)
                 }
             }
+        case "agent-empty":
+            // The end-to-end recording: Maple St and Pine Cabin, an empty Inbox; items come from the server.
+            CaptureOptIn.markBackfillCompleted(userId: userId)
         case "agent":
             // An AI assistant's items through the real intake path (spec §6.2): one complete (one-tap
             // Log), one where Dormer guessed the rental (outlined on the sheet).

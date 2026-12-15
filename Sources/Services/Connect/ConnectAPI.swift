@@ -144,16 +144,16 @@ struct ConnectAPI {
         do {
             (data, response) = try await session.data(for: request)
         } catch {
-            connectLogger.info("Connect request failed offline: \(method, privacy: .public) \(path, privacy: .public)")
+            connectLogger.info("Connect request failed offline: \(method, privacy: .public) \(path, privacy: .private)")
             throw ConnectAPIError.offline
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard let envelope = try? Self.decoder.decode(Envelope<T>.self, from: data) else {
-            connectLogger.error("Connect bad response \(status) for \(path, privacy: .public)")
+            connectLogger.error("Connect bad response \(status) for \(path, privacy: .private)")
             throw ConnectAPIError(status: status, code: "bad_response", message: "")
         }
         if let error = envelope.error {
-            connectLogger.info("Connect \(path, privacy: .public) → \(status) \(error.code, privacy: .public)")
+            connectLogger.info("Connect \(path, privacy: .private) → \(status) \(error.code, privacy: .public)")
             throw ConnectAPIError(status: status, code: error.code, message: error.message)
         }
         guard (200..<300).contains(status), let value = envelope.data else {

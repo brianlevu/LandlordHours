@@ -88,9 +88,17 @@ final class ConnectAccountStore: ObservableObject {
     }
 
     private func completeSignIn(provider: ConnectProvider, idToken: String, nonce: String) async throws {
+        let recordSetKey = await ConnectIdentity.recordSetKeyForSignIn()
         let body = SignInBody(idToken: idToken, nonce: nonce, deviceId: ConnectIdentity.deviceId.uuidString.lowercased(),
-                              recordSetKey: ConnectIdentity.recordSetKey(), appVersion: Self.appVersion)
-        let result: ConnectSignInResult = try await api.send("POST", "/v1/auth/\(provider.rawValue)", body: body)
+                              recordSetKey: recordSetKey, appVersion: Self.appVersion)
+        let result: ConnectSignInResult
+        do {
+            result = try await api.send("POST", "/v1/auth/\(provider.rawValue)", body: body)
+        } catch let error as ConnectAPIError where error.code == "different_records" {
+            // iCloud may have delivered the household's key since: the next try uses it.
+            _ = ConnectIdentity.adoptICloudKey(sent: recordSetKey)
+            throw error
+        }
         let session = ConnectSession(accessToken: result.accessToken, refreshToken: result.refreshToken,
                                      accessExpiresAt: Date().addingTimeInterval(result.expiresIn),
                                      signedInAt: Date(), provider: provider)
@@ -128,10 +136,15 @@ final class ConnectAccountStore: ObservableObject {
         return try await refreshed().accessToken
     }
 
+    /// Refresh tokens rotate with no grace window: a refresh token used twice ends the session. So
+    /// one refresh runs at a time, every caller shares its result, iOS is asked for time so the new
+    /// tokens are saved before a suspend, and a sign-out during the call is never undone.
     private func refreshed() async throws -> ConnectSession {
-        if let refreshTask { return try await refreshTask.value }
+        if let refreshTask { return try await mapped { try await refreshTask.value } }
         guard let current = session else { throw ConnectAPIError.signedOut }
         let api = self.api
+        let background = UIApplication.shared.beginBackgroundTask(withName: "dormer.refresh")
+        defer { if background != .invalid { UIApplication.shared.endBackgroundTask(background) } }
         let task = Task { () throws -> ConnectSession in
             let tokens: ConnectTokens = try await api.send("POST", "/v1/auth/refresh", body: RefreshBody(refreshToken: current.refreshToken))
             var next = current
@@ -142,12 +155,25 @@ final class ConnectAccountStore: ObservableObject {
         }
         refreshTask = task
         defer { refreshTask = nil }
-        do {
+        return try await mapped {
             let next = try await task.value
-            store(next)
+            // Signed out (or signed in again) while the call ran: keep what is there now.
+            guard self.session?.refreshToken == current.refreshToken else {
+                // Not a 401, so `mapped` leaves a newer session alone; the caller retries with it.
+                throw ConnectAPIError(status: 0, code: "superseded", message: "")
+            }
+            self.store(next)
             return next
+        }
+    }
+
+    /// A refused refresh signs this device out, for the caller that started it and for every caller
+    /// waiting on it.
+    private func mapped(_ body: () async throws -> ConnectSession) async throws -> ConnectSession {
+        do {
+            return try await body()
         } catch let error as ConnectAPIError where error.isUnauthorized || error.code == "invalid_token" {
-            signOutLocally()
+            if session != nil { signOutLocally() }
             throw ConnectAPIError.signedOut
         }
     }

@@ -22,6 +22,9 @@ final class AgentInboxCollector {
     static let shared = AgentInboxCollector()
 
     private var running: Task<[Suggestion], Never>?
+    /// A collect asked for while one runs: the running one goes round once more, so an item that
+    /// arrived mid-run (the push that asked) is fetched now, not at the next trigger.
+    private var again = false
     private let defaults: UserDefaults
     var account: () -> ConnectAccountStore = { ConnectAccountStore.shared }
     /// Injected in tests.
@@ -46,14 +49,24 @@ final class AgentInboxCollector {
     func resetCursor() { defaults.removeObject(forKey: cursorKey) }
 
     /// Collects every change since this device's cursor. Returns the items added to the Inbox.
-    /// Concurrent calls share one run.
+    /// Concurrent calls share one run, which then goes round once more. iOS is asked for time so a
+    /// push-woken collect finishes its fetch, ack and token refresh before the app is suspended.
     @discardableResult
     func collect(reason: String) async -> [Suggestion] {
-        if let running { return await running.value }
-        let task = Task { await self.run(reason: reason) }
-        running = task
-        let added = await task.value
-        running = nil
+        if let running {
+            again = true
+            return await running.value
+        }
+        let background = UIApplication.shared.beginBackgroundTask(withName: "dormer.collect")
+        defer { if background != .invalid { UIApplication.shared.endBackgroundTask(background) } }
+        var added: [Suggestion] = []
+        repeat {
+            again = false
+            let task = Task { await self.run(reason: reason) }
+            running = task
+            added += await task.value
+            running = nil
+        } while again
         return added
     }
 
@@ -61,6 +74,7 @@ final class AgentInboxCollector {
         let account = account()
         guard account.isSignedIn else { return [] }
         var added: [Suggestion] = []
+        await ack([])   // acks a failed earlier run left behind
         var after = cursor
         pages: for _ in 0..<10 {
             let page: ConnectEntriesPage
@@ -161,14 +175,35 @@ final class AgentInboxCollector {
         }
     }
 
+    private var ackKey: String { "connect.ackQueue.\(account().environment.rawValue)" }
+    /// Ids collected but not yet acknowledged. The cursor moves past them either way, and the server
+    /// never sends an item again just because its ack failed, so they are kept here until it lands.
+    var unacked: [String] {
+        get { defaults.stringArray(forKey: ackKey) ?? [] }
+        set { defaults.set(newValue, forKey: ackKey) }
+    }
+
     private func ack(_ ids: [String]) async {
-        guard !ids.isEmpty else { return }
-        do {
-            let _: ConnectIgnored = try await account().authorized("POST", "/v1/app/entries/ack", body: AckBody(ids: ids))
-        } catch {
-            connectLogger.info("Ack failed; the next collect sends it again")
+        var queue = unacked
+        for id in ids where !queue.contains(id) { queue.append(id) }
+        unacked = queue
+        guard !queue.isEmpty else { return }
+        for chunk in stride(from: 0, to: queue.count, by: Self.maxIdsPerCall).map({ Array(queue[$0..<min($0 + Self.maxIdsPerCall, queue.count)]) }) {
+            do {
+                let _: ConnectIgnored = try await account().authorized("POST", "/v1/app/entries/ack", body: AckBody(ids: chunk))
+                unacked.removeAll { chunk.contains($0) }
+            } catch let error as ConnectAPIError where error.status == 400 {
+                // Malformed (never expected for ids we parsed as UUIDs): drop this chunk only.
+                unacked.removeAll { chunk.contains($0) }
+            } catch {
+                connectLogger.info("Ack failed; the next collect sends it again")
+                return
+            }
         }
     }
+
+    /// The server takes at most 500 ids per ack or resolve call.
+    static let maxIdsPerCall = 500
 }
 
 // MARK: - Resolve outbox (spec §6.2 step 8)
@@ -196,6 +231,14 @@ final class AgentResolveOutbox {
         set { defaults.set(newValue, forKey: storageKey) }
     }
 
+    /// When each id was last changed here. A report is sent only once it is older than `delay`, so
+    /// a collect that flushes early cannot send a dismissal (or a log) the user is about to Undo.
+    private var changedAt: [String: Double] {
+        get { (defaults.dictionary(forKey: storageKey + ".at") as? [String: Double]) ?? [:] }
+        set { defaults.set(newValue, forKey: storageKey + ".at") }
+    }
+    var now: () -> Date = { Date() }
+
     /// Wired to `SuggestionStore.onAgentResolution`.
     func record(key: String, resolution: SuggestionStore.AgentResolution) {
         guard let id = IntakeSource.agentEntryId(fromKey: key)?.uuidString.lowercased() else { return }
@@ -211,6 +254,9 @@ final class AgentResolveOutbox {
             queue[id] = nil
         }
         pending = queue
+        var times = changedAt
+        times[id] = queue[id] == nil ? nil : now().timeIntervalSince1970
+        changedAt = times
         AgentNotificationCopy.removeDetails(for: [key])
         scheduleFlush()
     }
@@ -224,22 +270,48 @@ final class AgentResolveOutbox {
         }
     }
 
+    /// The reports old enough to send (outside the Undo window), oldest id order.
+    func due() -> [ResolveBody.Item] {
+        let cutoff = now().timeIntervalSince1970 - Double(Self.delay.components.seconds)
+        let times = changedAt
+        return pending.filter { (times[$0.key] ?? 0) <= cutoff }
+            .sorted { $0.key < $1.key }
+            .map { ResolveBody.Item(id: $0.key, state: $0.value) }
+    }
+
     func flush() async {
-        let queue = pending
-        guard !queue.isEmpty, account().isSignedIn else { return }
-        let items = queue.sorted { $0.key < $1.key }.map { ResolveBody.Item(id: $0.key, state: $0.value) }
-        do {
-            let _: ConnectIgnored = try await account().authorized("POST", "/v1/app/entries/resolve", body: ResolveBody(items: items))
-            var left = pending
-            for item in items where left[item.id] == item.state { left[item.id] = nil }
-            pending = left
-            await ConnectSummaryPusher.shared.push(reason: "resolve")
-        } catch let error as ConnectAPIError where error.status == 400 || error.status == 404 {
-            // An id the server no longer has (90 days) or a malformed one: drop it, never retry forever.
-            pending = [:]
-        } catch {
-            connectLogger.info("Resolve report waits for the network")
+        guard account().isSignedIn else { return }
+        let items = due()
+        if items.count < pending.count { scheduleFlush() }   // the rest, once their Undo window ends
+        guard !items.isEmpty else { return }
+        var sent = false
+        for chunk in stride(from: 0, to: items.count, by: AgentInboxCollector.maxIdsPerCall).map({ Array(items[$0..<min($0 + AgentInboxCollector.maxIdsPerCall, items.count)]) }) {
+            do {
+                let _: ConnectIgnored = try await account().authorized("POST", "/v1/app/entries/resolve", body: ResolveBody(items: chunk))
+                forget(chunk)
+                sent = true
+            } catch let error as ConnectAPIError where error.status == 400 || error.status == 404 {
+                // A chunk the server will never take: drop that chunk, not the whole queue.
+                connectLogger.info("Resolve chunk refused (\(error.status, privacy: .public)); dropped")
+                forget(chunk)
+            } catch {
+                connectLogger.info("Resolve report waits for the network")
+                return
+            }
         }
+        if sent { await ConnectSummaryPusher.shared.push(reason: "resolve") }
+    }
+
+    /// Clears what was sent, unless the user changed it again while the call was in flight.
+    private func forget(_ items: [ResolveBody.Item]) {
+        var left = pending
+        var times = changedAt
+        for item in items where left[item.id] == item.state {
+            left[item.id] = nil
+            times[item.id] = nil
+        }
+        pending = left
+        changedAt = times
     }
 }
 

@@ -106,6 +106,40 @@ enum ConnectIdentity {
 
     static let recordSetKeyName = "dormer.connect.recordSetKey"
 
+    /// The key for a sign-in. On a fresh install iCloud key-value storage may not have downloaded
+    /// yet; minting a key then would overwrite the household's shared key and land this device on a
+    /// second account (`409 different_records`). So with iCloud signed in and no key seen yet, wait
+    /// up to `wait` for the first download before falling back to a new key.
+    @MainActor
+    static func recordSetKeyForSignIn(store: NSUbiquitousKeyValueStore = .default, defaults: UserDefaults = .standard,
+                                      iCloudSignedIn: Bool = FileManager.default.ubiquityIdentityToken != nil,
+                                      wait: Duration = .seconds(5)) async -> String {
+        store.synchronize()
+        if store.string(forKey: recordSetKeyName).map(isValidKey) != true, iCloudSignedIn {
+            let arrived = NotificationCenter.default.notifications(named: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
+                                                                   object: store)
+            _ = await withTaskGroup(of: Void.self) { group in
+                group.addTask { for await _ in arrived { return } }
+                group.addTask { try? await Task.sleep(for: wait) }
+                await group.next()
+                group.cancelAll()
+            }
+        }
+        return recordSetKey(store: store, defaults: defaults)
+    }
+
+    /// After `409 different_records`: if iCloud now holds a different household key than the one
+    /// sent, keep it locally so the next try uses it. True when it changed.
+    static func adoptICloudKey(sent: String, defaults: UserDefaults = .standard,
+                               iCloudKey: () -> String? = {
+                                   NSUbiquitousKeyValueStore.default.synchronize()
+                                   return NSUbiquitousKeyValueStore.default.string(forKey: recordSetKeyName)
+                               }) -> Bool {
+        guard let shared = iCloudKey(), isValidKey(shared), shared != sent else { return false }
+        defaults.set(shared, forKey: recordSetKeyName)
+        return true
+    }
+
     static func newRecordSetKey() -> String {
         var bytes = [UInt8](repeating: 0, count: 32)
         _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)

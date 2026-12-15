@@ -66,6 +66,7 @@
 		2B843690B8A92B72AA874888 /* EngagementLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F7DEC5DC48828C8FF4C48C2 /* EngagementLabView.swift */; };
 		2B95A78E4F82B5AE3269D3C2 /* D7-201-apple-plus-empty-local.md in Resources */ = {isa = PBXBuildFile; fileRef = D093576FC0843AF14E50EB40 /* D7-201-apple-plus-empty-local.md */; };
 		2B99D29A92485AD2A2B5D536 /* D11-debug.plist in Resources */ = {isa = PBXBuildFile; fileRef = F6975973583C757712690D47 /* D11-debug.plist */; };
+		2BD10E572A54A4F5DC4F037B /* AgentConnectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5AF7EB0C519CC0B7A33689C /* AgentConnectorTests.swift */; };
 		2BD38066EE97B81669FD3545 /* SharedHouseViewsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D849E48B0FFA7D3341D18B8C /* SharedHouseViewsTests.swift */; };
 		2CF2678CBE8415E9B3A17DAA /* WidgetAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B60784946AA258E7546B9B1E /* WidgetAssets.xcassets */; };
 		2D584B9C2E78E1F521AAB70A /* NoteModelBackends.swift in Sources */ = {isa = PBXBuildFile; fileRef = D637034249888D9B04756FBB /* NoteModelBackends.swift */; };
@@ -152,6 +153,7 @@
 		65D480E3EC4140A57AD74631 /* LaunchHandoffView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17C2328BAB81F848F9AC13EA /* LaunchHandoffView.swift */; };
 		66DB8F60EA7EF3431710C42D /* LandlordHoursWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7D050CED31A88DA68A2F3B3 /* LandlordHoursWidget.swift */; };
 		681C65D5CA06A434FCB8D33D /* TodayCaptureUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16BDD6BC4E08300C0F0EA91A /* TodayCaptureUITests.swift */; };
+		682209F8A28EDE418AE25C0D /* AIAssistantsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4726F4DE198765BB192A002E /* AIAssistantsUITests.swift */; };
 		68F29D3A79C1E4C089169760 /* OnboardingScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = E608074A1B1B6BCDFA4736E4 /* OnboardingScene.swift */; };
 		69F82AF7CAAFEDD184933762 /* Analytics+Connect.swift in Sources */ = {isa = PBXBuildFile; fileRef = D59EBADA28FA1A460441F577 /* Analytics+Connect.swift */; };
 		6BA69B1D389B786459F7E5BD /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 138325EE3465856C5942EFF0 /* AppShortcuts.xcstrings */; };
@@ -547,6 +549,7 @@
 		467C049646FCF74E15311141 /* RecordPagePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordPagePreview.swift; sourceTree = "<group>"; };
 		46C2C28508D1F64A007B6BF9 /* AuditReportPDFRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuditReportPDFRenderer.swift; sourceTree = "<group>"; };
 		46D2C2173FB64791CCAAB8FD /* EngagementNotificationScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngagementNotificationScheduler.swift; sourceTree = "<group>"; };
+		4726F4DE198765BB192A002E /* AIAssistantsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAssistantsUITests.swift; sourceTree = "<group>"; };
 		47BE9198D004D932E37C61D7 /* OnboardingSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingSupport.swift; sourceTree = "<group>"; };
 		488B8BFBD07AE5E40413F006 /* ConnectEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectEnvironment.swift; sourceTree = "<group>"; };
 		499428642ACE937E7B98B111 /* LHLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LHLogo.swift; sourceTree = "<group>"; };
@@ -796,6 +799,7 @@
 		F319F49D790DB6B67E0AF0B4 /* IdentitySheetsHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdentitySheetsHost.swift; sourceTree = "<group>"; };
 		F421EA11ACB374A491346AA3 /* Fraunces.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fraunces.ttf; sourceTree = "<group>"; };
 		F4FBBCE8DA693BAC7640B104 /* MilestoneCelebrationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MilestoneCelebrationView.swift; sourceTree = "<group>"; };
+		F5AF7EB0C519CC0B7A33689C /* AgentConnectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentConnectorTests.swift; sourceTree = "<group>"; };
 		F5D0630C7E605E5BDA122234 /* YourNameRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YourNameRow.swift; sourceTree = "<group>"; };
 		F63814CFFD3A0284AC85988D /* AITimeEntryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AITimeEntryService.swift; sourceTree = "<group>"; };
 		F643579240275CEBC10E31A6 /* MigrationRulesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MigrationRulesTests.swift; sourceTree = "<group>"; };
@@ -1166,6 +1170,7 @@
 			isa = PBXGroup;
 			children = (
 				F84A3F04EEF266FD5B4AB3E8 /* AccountDeleteTests.swift */,
+				F5AF7EB0C519CC0B7A33689C /* AgentConnectorTests.swift */,
 				DA55F7A788AAB40693166F60 /* AuditReportTests.swift */,
 				1D59E5BD8B45AF17ABFDFFAD /* BrandTypographyTests.swift */,
 				7B4B3AC0F459D7FC09BE5961 /* CalendarDetectorTests.swift */,
@@ -1282,6 +1287,7 @@
 		C62E4B82ED9199D9E3EE90FF /* UITests */ = {
 			isa = PBXGroup;
 			children = (
+				4726F4DE198765BB192A002E /* AIAssistantsUITests.swift */,
 				548394DDA38D7BBFDD18E815 /* FreeUserPaywallUITests.swift */,
 				016D2C699C6EA42FF25E0767 /* HousePreviewUITests.swift */,
 				2BBB3376945D830755F77630 /* HouseRevealUITests.swift */,
@@ -2069,6 +2075,7 @@
 			files = (
 				1539492816642BB459E815B2 /* AccountDeleteTests.swift in Sources */,
 				BE4FAA4140F11E46EBABF0F0 /* AdversarialReviewTests.swift in Sources */,
+				2BD10E572A54A4F5DC4F037B /* AgentConnectorTests.swift in Sources */,
 				41608B6514C2E6C81B7359F2 /* AuditReportTests.swift in Sources */,
 				1E98FE6A65B4761018872153 /* BrandTypographyTests.swift in Sources */,
 				E57066D892140F0329FFD63C /* CalendarDetectorTests.swift in Sources */,
@@ -2130,6 +2137,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				682209F8A28EDE418AE25C0D /* AIAssistantsUITests.swift in Sources */,
 				FA95A196F8212B3525A97088 /* FreeUserPaywallUITests.swift in Sources */,
 				9ED242B446E98033F81CEF73 /* HousePreviewUITests.swift in Sources */,
 				79031FFCF15DD092CE881040 /* HouseRevealUITests.swift in Sources */,

@@ -80,7 +80,6 @@ struct AIAssistantsView: View {
             Text(CC.t("assistants.intro", "Tell an AI assistant like Claude what you did. It sends the work to your Inbox, and you confirm it here."))
                 .font(.body)
                 .foregroundStyle(colors.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
             Text(HS.nothingCounts)
                 .font(.subheadline)
                 .foregroundStyle(colors.textSecondary)
@@ -154,7 +153,6 @@ struct AIAssistantsView: View {
                 .font(.subheadline)
                 .foregroundStyle(colors.cautionText)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("assistants.problem")
         }
     }
@@ -221,7 +219,6 @@ struct AIAssistantsView: View {
                     .font(.subheadline.monospaced())
                     .foregroundStyle(colors.textSecondary)
                     .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("assistants.link")
                 Button {
                     UIPasteboard.general.string = account.environment.assistantLink
@@ -252,7 +249,6 @@ struct AIAssistantsView: View {
             Text(text)
                 .font(.body)
                 .foregroundStyle(colors.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -273,6 +269,26 @@ struct AIAssistantsView: View {
 }
 
 // MARK: - Strings (table "Connect", `Sources/Resources/Strings/Connect.xcstrings`)
+
+/// Pull-to-refresh on the Inbox collects an assistant's items, only while signed in, so the Inbox
+/// of someone who never signed in behaves as before.
+struct AgentPullToCollect: ViewModifier {
+    @ObservedObject private var account = ConnectAccountStore.shared
+    let reload: () -> Void
+
+    init(reload: @escaping () -> Void) { self.reload = reload }
+
+    func body(content: Content) -> some View {
+        if account.isSignedIn {
+            content.refreshable {
+                await AgentInboxCollector.shared.collect(reason: "pull")
+                reload()
+            }
+        } else {
+            content
+        }
+    }
+}
 
 enum CC {
     static let table = "Connect"
