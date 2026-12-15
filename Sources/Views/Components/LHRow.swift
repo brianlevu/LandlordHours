@@ -104,7 +104,9 @@ extension LHRow {
                         ViewThatFits(in: .horizontal) {
                             VStack(alignment: .leading, spacing: 2) {
                                 titleText(lines: 2)
-                                HStack(spacing: 6) { metaText(lines: 1); tagView }
+                                if sourceSymbol != nil || meta != nil || tag != nil {
+                                    HStack(spacing: 6) { metaText(lines: 1); tagView }
+                                }
                             }
                             VStack(alignment: .leading, spacing: 2) {
                                 titleText(lines: tag != nil && typeSize < .xxLarge ? 1 : 2)

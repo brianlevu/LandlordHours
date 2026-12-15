@@ -265,7 +265,9 @@ struct LHScrollingScreenModifier<Accessory: View, Trailing: View>: ViewModifier 
     /// The compact bar takes over once half the title row has left, so a page that scrolls only a
     /// little never rests with the large title cut by the status bar.
     private var compact: Bool { scrolled > LHScreenAnatomy.compactThreshold / 2 }
-    /// The large header fades as it leaves (1 at rest, 0 at the handoff); unchanged at rest.
+    /// The large header fades as it leaves (1 at rest, 0.4 just before the handoff, then hidden as the
+    /// compact bar appears); unchanged at rest. It keeps taking taps until the handoff, so the back
+    /// button stays reachable on a page that rests just short of it.
     private var headerOpacity: Double {
         compact ? 0 : 1 - min(1, max(0, scrolled) / (LHScreenAnatomy.compactThreshold / 2)) * 0.6
     }

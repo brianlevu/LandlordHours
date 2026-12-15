@@ -344,6 +344,12 @@ final class ConnectAccountStore: ObservableObject {
     /// The signed-in page is a fixture (`-DCDebugSignedIn`): no network call is made.
     private(set) var isFixture = false
 
+    /// Tests: sign out, or put a newer session in place, as a sign-in would.
+    func replaceSessionForTesting(_ newer: ConnectSession?) {
+        if let newer { store(newer); phase = .signedIn } else { signOutLocally() }
+    }
+    var refreshTokenForTesting: String? { session?.refreshToken }
+
     /// Captures and UI tests: show a signed-in page with fixed connections, no network.
     func debugShowSignedIn(account: ConnectAccountView, connections: [ConnectConnection], provider: ConnectProvider) {
         self.account = account

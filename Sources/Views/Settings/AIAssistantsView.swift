@@ -23,6 +23,7 @@ struct AIAssistantsView: View {
     /// The sign-in pair's shared height: grows a little with text size so Google's one-line label
     /// fits, and stays equal for both buttons.
     @ScaledMetric(relativeTo: .body) private var scaledSignIn = LHButton.Metrics.primaryHeight
+    @State private var googleHeight: CGFloat = 0
     private var signInHeight: CGFloat { min(scaledSignIn, LHButton.Metrics.primaryHeight * 1.4) }
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
 
@@ -105,7 +106,7 @@ struct AIAssistantsView: View {
         VStack(spacing: 12) {
             SignInWithAppleButton(.signIn) { _ in } onCompletion: { _ in }
                 .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-                .frame(height: signInHeight)
+                .frame(height: max(signInHeight, googleHeight))
                 .frame(maxWidth: .infinity)
                 .clipShape(Capsule())
                 // The system button only draws: the tap runs our own request with a nonce.
@@ -126,13 +127,14 @@ struct AIAssistantsView: View {
                     Text(CC.t("assistants.signIn.google", "Sign in with Google"))
                         .font(.body.weight(.semibold))
                         .foregroundStyle(colors.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .multilineTextAlignment(.center)
                 }
-                // One label line on a capsule exactly as tall as Apple's (spec §3.5: two equal buttons).
+                // The label never truncates: at the largest sizes it wraps, and the Apple button takes
+                // the same height so the two stay a pair (spec §3.5: two equal buttons).
                 .padding(.horizontal, 16)
-                .frame(maxWidth: .infinity)
-                .frame(height: signInHeight)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: signInHeight)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { googleHeight = $0 }
                 .background(colors.backgroundSecondary, in: Capsule())
                 .overlay(Capsule().strokeBorder(colors.border, lineWidth: 1))
                 .contentShape(Capsule())

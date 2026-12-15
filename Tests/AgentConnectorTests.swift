@@ -634,3 +634,79 @@ final class AgentRetryTests: IntakeTestCase {
         XCTAssertTrue(account.isSignedIn)
     }
 }
+
+// MARK: - Refresh races (a sign-out or a new sign-in while a refresh is on the wire)
+
+@MainActor
+final class ConnectRefreshRaceTests: XCTestCase {
+    private func account() -> ConnectAccountStore {
+        let session = ConnectSession(accessToken: "dca_old", refreshToken: "dcr_old", accessExpiresAt: .distantPast,
+                                     signedInAt: Date(), provider: .google)
+        return ConnectAccountStore(testing: .staging, defaults: UserDefaults(suiteName: "refresh-race-\(UUID())")!,
+                                   urlSession: ConnectStubProtocol.session(), session: session)
+    }
+
+    private let newer = ConnectSession(accessToken: "dca_new", refreshToken: "dcr_new", accessExpiresAt: .distantFuture,
+                                       signedInAt: Date(), provider: .apple)
+
+    /// Holds the refresh response until the test has changed the session.
+    private func holdRefresh(_ gate: DispatchSemaphore, refused: Bool) {
+        ConnectStubProtocol.reset { call in
+            if call.path.hasSuffix("/auth/refresh") {
+                gate.wait()
+                return refused ? fail(401, "invalid_token")
+                               : ok(["access_token": "dca_rot", "refresh_token": "dcr_rot", "expires_in": 3600])
+            }
+            return ok(["connections": []])
+        }
+    }
+
+    private func waitForRefreshCall() async {
+        for _ in 0..<200 where !ConnectStubProtocol.calls.contains(where: { $0.path.hasSuffix("/auth/refresh") }) {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    func testSignOutDuringRefreshSignsTheCallerOut() async {
+        let account = account()
+        let gate = DispatchSemaphore(value: 0)
+        holdRefresh(gate, refused: false)
+        let call = Task { () -> ConnectAPIError? in
+            do { let _: ConnectIgnored = try await account.authorized("GET", "/v1/app/connections"); return nil }
+            catch { return error as? ConnectAPIError }
+        }
+        await waitForRefreshCall()
+        account.replaceSessionForTesting(nil)
+        gate.signal()
+        let error = await call.value
+        XCTAssertEqual(error, .signedOut)
+        XCTAssertNil(account.refreshTokenForTesting, "the rotated tokens are never stored over a sign-out")
+        XCTAssertFalse(account.isSignedIn)
+    }
+
+    func testNewSignInDuringRefreshIsKept() async throws {
+        let account = account()
+        let gate = DispatchSemaphore(value: 0)
+        holdRefresh(gate, refused: false)
+        let call = Task { () throws -> ConnectIgnored in try await account.authorized("GET", "/v1/app/connections") }
+        await waitForRefreshCall()
+        account.replaceSessionForTesting(newer)
+        gate.signal()
+        _ = try await call.value
+        XCTAssertEqual(account.refreshTokenForTesting, "dcr_new", "the old session's rotated tokens never replace a new sign-in")
+        XCTAssertTrue(account.isSignedIn)
+    }
+
+    func testRefusedOldRefreshLeavesANewSignInSignedIn() async throws {
+        let account = account()
+        let gate = DispatchSemaphore(value: 0)
+        holdRefresh(gate, refused: true)
+        let call = Task { () throws -> ConnectIgnored in try await account.authorized("GET", "/v1/app/connections") }
+        await waitForRefreshCall()
+        account.replaceSessionForTesting(newer)
+        gate.signal()
+        _ = try? await call.value
+        XCTAssertTrue(account.isSignedIn, "a refused refresh of the old session never signs out the new one")
+        XCTAssertEqual(account.refreshTokenForTesting, "dcr_new")
+    }
+}
