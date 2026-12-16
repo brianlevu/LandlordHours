@@ -111,17 +111,6 @@
         }
       }
     },
-    "assistants.detail.connected": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connected"
-          }
-        }
-      }
-    },
     "assistants.detail.lastUsed": {
       "extractionState": "manual",
       "localizations": {
@@ -140,17 +129,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connected on"
-          }
-        }
-      }
-    },
-    "assistants.detail.status": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Status"
           }
         }
       }

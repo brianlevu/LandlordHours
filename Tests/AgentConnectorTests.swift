@@ -839,7 +839,7 @@ final class AssistantListTests: XCTestCase {
 
     func testAssistantInksStayClearOfEveryToken() throws {
         let tokens = try tokenHexes()
-        XCTAssertGreaterThan(tokens.count, 80, "the token files should hold the full palette")
+        XCTAssertGreaterThanOrEqual(tokens.count, 120, "the token files should hold the full palette (124 today)")
         let inks = AssistantInkHex.all.flatMap { [$0.light, $0.dark] }
         for ink in inks {
             let nearest = tokens.min { deltaE(ink, $0) < deltaE(ink, $1) }!
