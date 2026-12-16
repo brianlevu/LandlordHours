@@ -228,10 +228,10 @@ struct AIAssistantsView: View {
                         let entries = AssistantEntry.entries(for: account.connections)
                         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                             if index > 0 { LHDivider(leadingInset: LHRow.browseDividerInset) }
-                            AssistantRow(name: entry.kind.name, status: status(entry)) {
+                            AssistantRow(kind: entry.kind, name: entry.title, status: status(entry)) {
                                 if let connection = entry.connection { detailID = connection.id } else { connectKind = entry.kind }
                             }
-                            .accessibilityIdentifier("assistants.row.\(entry.kind.id)")
+                            .accessibilityIdentifier(entry.accessibilityID)
                         }
                     }
                     Label(trust, systemImage: "lock.fill")

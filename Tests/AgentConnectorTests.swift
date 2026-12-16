@@ -742,6 +742,36 @@ final class AssistantListTests: XCTestCase {
         XCTAssertTrue(line.contains("2"), line)
     }
 
+    func testTwoConnectionsOfOneAssistantEachGetARow() {
+        let first = connection("Claude", used: Date()), second = connection("Claude")
+        let rows = AssistantEntry.entries(for: [first, second])
+        XCTAssertEqual(rows.map(\.title), ["Claude", "Claude · 2", "ChatGPT", "Grok"])
+        XCTAssertEqual(rows[0].connection, first)
+        XCTAssertEqual(rows[1].connection, second, "the second connection is not dropped")
+        XCTAssertEqual(rows.map(\.accessibilityID),
+                       ["assistants.row.claude", "assistants.row.claude.2", "assistants.row.chatgpt", "assistants.row.grok"])
+        XCTAssertFalse(rows.contains { $0.kind.id == "claude" && $0.connection == nil }, "no Connect row once Claude has a connection")
+        XCTAssertEqual(Set(rows.map(\.id)).count, rows.count, "row ids are unique")
+    }
+
+    func testASecondConnectionShowsItsOwnLabelWhenItDiffers() {
+        let rows = AssistantEntry.entries(for: [connection("Claude"), connection("Claude Code")])
+        XCTAssertEqual(rows.prefix(2).map(\.title), ["Claude", "Claude Code"])
+    }
+
+    func testUnknownConnectionsSharingALabelKeepTheirOwnIds() {
+        let a = connection("Perplexity"), b = connection("Perplexity")
+        let rows = AssistantEntry.entries(for: [a, b])
+        XCTAssertEqual(rows.suffix(2).map(\.title), ["Perplexity", "Perplexity · 2"])
+        XCTAssertEqual(rows.suffix(2).map(\.id), [a.id, b.id])
+        XCTAssertEqual(Set(rows.map(\.id)).count, rows.count)
+    }
+
+    func testTileInitialsTellClaudeAndChatGPTApart() {
+        XCTAssertEqual(AssistantKind.all.map { AssistantLogoTile.initials($0.name) }, ["Cl", "Ch", "Gr"])
+        XCTAssertEqual(Set(AssistantKind.all.map(\.tint)).count, 3, "each listed assistant has its own ink")
+    }
+
     func testEveryAssistantHasThreeSteps() {
         for kind in AssistantKind.all + [.other("Perplexity")] {
             XCTAssertEqual(kind.steps.count, 3, kind.name)

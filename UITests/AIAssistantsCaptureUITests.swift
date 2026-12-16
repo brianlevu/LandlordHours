@@ -52,6 +52,14 @@ final class AIAssistantsCaptureUITests: XCTestCase {
         captureScrolling("assistants-in1")
     }
 
+    /// Two connections of one assistant: "Claude" and "Claude · 2", each its own row.
+    func testCaptureSignedInTwoOfOne() {
+        launch(["-LHMockScenario", "occasional", "-LHInitialTab", "4", "-LHOpenAssistants", "-DCDebugSignedIn", "apple",
+                "-DCDebugConnections", "3"])
+        XCTAssertTrue(app.descendants(matching: .any)["assistants.login"].waitForExistence(timeout: 8))
+        captureScrolling("assistants-in3")
+    }
+
     /// A not-connected row's sheet: ChatGPT's three steps and Copy link.
     func testCaptureConnectSheet() {
         launch(["-LHMockScenario", "occasional", "-LHInitialTab", "4", "-LHOpenAssistants", "-DCDebugSignedIn", "google",

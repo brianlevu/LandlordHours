@@ -7,8 +7,8 @@ import SwiftUI
 // file holds the pieces the page is built from: the assistant list, the logo tile, the row, the
 // connect sheet (steps and the link live only there) and the connected detail.
 //
-// Logos: no assistant trademark is in the repo, so every tile is a neutral monogram until the owner
-// supplies the real marks. A brand logo is never drawn in code.
+// Logos: each company's mark needs its written permission (docs/design/third-party-marks.md), so every
+// tile is Dormer's own drafting tile with the assistant's initials. A brand logo is never drawn in code.
 
 /// One assistant the page offers. The name is a brand name, so it is never translated.
 struct AssistantKind: Identifiable, Hashable {
@@ -16,8 +16,16 @@ struct AssistantKind: Identifiable, Hashable {
     let name: String
     /// Lower-cased words that tie a server connection's label to this assistant.
     let matches: [String]
-    /// Two letters for the placeholder tile, so Claude and ChatGPT never share a "C".
-    var monogram: String { String(name.prefix(2)) }
+    /// The tile's ink. Each listed assistant gets a different Dormer ink, chosen away from its
+    /// company's own colours (no clay for Claude, no black or teal for ChatGPT, no black for Grok).
+    var tint: SealPalette {
+        switch id {
+        case "claude": return .blueprint
+        case "chatgpt": return .slate
+        case "grok": return .timber
+        default: return [.blueprint, .slate, .timber][abs(id.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }) % 3]
+        }
+    }
 
     static let claude = AssistantKind(id: "claude", name: "Claude", matches: ["claude", "anthropic"])
     static let chatGPT = AssistantKind(id: "chatgpt", name: "ChatGPT", matches: ["chatgpt", "openai"])
@@ -57,30 +65,73 @@ struct AssistantKind: Identifiable, Hashable {
     }
 }
 
-/// A row of the signed-in list: an assistant, and its connection if there is one.
-struct AssistantEntry: Identifiable {
+/// A row of the signed-in list: an assistant with no connection (the "Connect" row), or one of its
+/// connections. Every connection gets its own row, so each one can be opened and disconnected.
+struct AssistantEntry: Identifiable, Equatable {
     let kind: AssistantKind
     let connection: ConnectConnection?
-    var id: String { kind.id }
+    /// The row's name: the assistant's name for its first connection; a later one shows its own
+    /// label ("Claude Code") when that tells it apart, else "Claude · 2".
+    let title: String
+    /// 1 for the assistant's first row, 2 for its second connection, and so on.
+    let ordinal: Int
 
-    /// The listed assistants in order, each with its connection, then any connection none of them owns.
+    /// The connection's own id, so two connections never share a row identity.
+    var id: String { connection?.id ?? "kind." + kind.id }
+    var accessibilityID: String { ordinal > 1 ? "assistants.row.\(kind.id).\(ordinal)" : "assistants.row.\(kind.id)" }
+
+    /// The listed assistants in order (one "Connect" row each when unconnected, else one row per
+    /// connection), then connections none of them owns, grouped by label.
     static func entries(for connections: [ConnectConnection]) -> [AssistantEntry] {
-        var rows = AssistantKind.all.map { kind in
-            AssistantEntry(kind: kind, connection: connections.first { kind.owns($0) })
+        var rows: [AssistantEntry] = []
+        for kind in AssistantKind.all {
+            let owned = connections.filter { kind.owns($0) }
+            if owned.isEmpty {
+                rows.append(AssistantEntry(kind: kind, connection: nil, title: kind.name, ordinal: 1))
+            } else {
+                rows += group(kind, owned)
+            }
         }
+        var others: [(kind: AssistantKind, connections: [ConnectConnection])] = []
         for connection in connections where !AssistantKind.all.contains(where: { $0.owns(connection) }) {
-            rows.append(AssistantEntry(kind: .other(connection.label), connection: connection))
+            let key = connection.label.lowercased()
+            if let index = others.firstIndex(where: { $0.kind.matches == [key] }) {
+                others[index].connections.append(connection)
+            } else {
+                others.append((AssistantKind.other(connection.label), [connection]))
+            }
         }
+        for other in others { rows += group(other.kind, other.connections) }
         return rows
+    }
+
+    private static func group(_ kind: AssistantKind, _ owned: [ConnectConnection]) -> [AssistantEntry] {
+        var used: Set<String> = [kind.name.lowercased()]
+        return owned.enumerated().map { index, connection in
+            let label = connection.label.trimmingCharacters(in: .whitespacesAndNewlines)
+            let title: String
+            if index == 0 {
+                title = kind.name
+            } else if !label.isEmpty, !used.contains(label.lowercased()) {
+                title = label
+            } else {
+                title = "\(kind.name) · \(index + 1)"
+            }
+            used.insert(title.lowercased())
+            return AssistantEntry(kind: kind, connection: connection, title: title, ordinal: index + 1)
+        }
     }
 }
 
 // MARK: - Logo tile
 
-/// The assistant's mark. Until the owner supplies the trademark files, a neutral monogram on the
-/// inner surface: 36 in rows (radius 12), 56 in a sheet header (radius 16).
+/// Dormer's own drafting tile for an assistant (no company mark: those need written permission).
+/// A solid squircle in the assistant's Dormer ink, a hairline drafting frame inset inside it, and
+/// the initials set in SF Pro Rounded: the solid ink gives it the app-icon weight of the Craft and
+/// Notion anchors. No drop shadow: on the white card it reads as a smudge and breaks the card edge
+/// the density check measures. 36 in rows (radius 12), 56 in a sheet header (radius 16).
 struct AssistantLogoTile: View {
-    let name: String
+    let kind: AssistantKind
     var large = false
 
     @Environment(\.colorScheme) private var colorScheme
@@ -88,15 +139,29 @@ struct AssistantLogoTile: View {
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
     private var side: CGFloat { large ? 56 : rowSide }
 
+    /// Two letters, so Claude and ChatGPT never share a "C": "Cl", "Ch", "Gr".
+    static func initials(_ name: String) -> String {
+        let letters = name.filter { $0.isLetter || $0.isNumber }
+        guard let first = letters.first else { return "·" }
+        return String(first).uppercased() + String(letters.dropFirst().prefix(1)).lowercased()
+    }
+
     var body: some View {
+        let ink = colors.sealInk(kind.tint)
         let shape = RoundedRectangle(cornerRadius: large ? LHMetrics.tileRadius : LHMetrics.innerRadius, style: .continuous)
-        Text(verbatim: String(name.prefix(2)))
-            .font(large ? .title3.weight(.semibold) : .subheadline.weight(.semibold))
+        // The drafting frame: concentric with the tile (radius 12 inside 16, 6 inside 12).
+        let frame = RoundedRectangle(cornerRadius: large ? LHMetrics.innerRadius : 6, style: .continuous)
+        Text(verbatim: Self.initials(kind.name))
+            .font(large ? .title2 : .subheadline)
+            .fontWeight(.bold)
             .fontDesign(.rounded)
-            .foregroundStyle(colors.textPrimary)
+            .tracking(-0.3)
+            .foregroundStyle(colors.onAction)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .frame(width: side, height: side)
-            .background(colors.backgroundTertiary, in: shape)
-            .overlay(shape.strokeBorder(colors.border, lineWidth: LHMetrics.hairline))
+            .background(ink, in: shape)
+            .overlay(frame.strokeBorder(colors.onAction.opacity(0.32), lineWidth: LHMetrics.hairline).padding(large ? 4 : 3.5))
             .accessibilityHidden(true)
     }
 }
@@ -161,6 +226,7 @@ struct AssistantRow: View {
         case checking
     }
 
+    let kind: AssistantKind
     let name: String
     let status: Status
     let action: () -> Void
@@ -175,7 +241,7 @@ struct AssistantRow: View {
             // At AX the tile sits above the name, so "Connected" never breaks inside the word.
             let layout = ax ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
             layout {
-                AssistantLogoTile(name: name)
+                AssistantLogoTile(kind: kind)
                 VStack(alignment: .leading, spacing: ax ? 6 : 2) {
                     Text(verbatim: name)
                         .font(.body)
@@ -221,7 +287,8 @@ struct AssistantRow: View {
     private var accessibilityValue: String {
         switch status {
         case .connected(let date): return Self.connectedLine(date)
-        case .notConnected: return CC.t("assistants.status.notConnected", "Not connected")
+        // The same word as the visible capsule, so VoiceOver and the screen agree.
+        case .notConnected: return CC.t("assistants.connect.cta", "Connect")
         case .checking: return CC.t("assistants.connected.loading", "Checking…")
         }
     }
@@ -305,7 +372,7 @@ struct AssistantConnectSheet: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .lhSheetScreen(CC.f("assistants.connect.title", "Connect %@", kind.name), style: .detail,
-                       leading: AnyView(AssistantLogoTile(name: kind.name, large: true)),
+                       leading: AnyView(AssistantLogoTile(kind: kind, large: true)),
                        onClose: { dismiss() }, background: colors.background)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button {
@@ -348,7 +415,9 @@ struct AssistantDetailView: View {
     private var connection: ConnectConnection? { account.connections.first { $0.id == connectionID } }
 
     var body: some View {
-        let name = connection?.label ?? ""
+        // The same name as its row ("Claude", "Claude Code", "Claude · 2").
+        let name = AssistantEntry.entries(for: account.connections).first { $0.connection?.id == connectionID }?.title
+            ?? connection?.label ?? ""
         ScrollView {
             VStack(alignment: .leading, spacing: LHMetrics.sectionGap) {
                 if let connection {

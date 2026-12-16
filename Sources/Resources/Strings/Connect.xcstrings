@@ -386,17 +386,6 @@
         }
       }
     },
-    "assistants.status.notConnected": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not connected"
-          }
-        }
-      }
-    },
     "assistants.status.unused": {
       "extractionState": "manual",
       "localizations": {

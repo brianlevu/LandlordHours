@@ -4,8 +4,9 @@ import Foundation
 // MARK: - DEBUG: the AI assistants page without the network (UI tests and frame captures)
 //
 // `-DCDebugSignedIn google|apple` shows the signed-in page with two connected assistants and an
-// email; without it the page is signed out (unless a real session exists). `-DCDebugConnections 0|1|2`
-// keeps only the first N of those connections (captures: none, one, two). Compiled out of Release.
+// email; without it the page is signed out (unless a real session exists). `-DCDebugConnections 0|1|2|3`
+// keeps only the first N of those connections (captures: none, one, two); 3 adds a second Claude
+// connection with the same label, to show two rows for one assistant. Compiled out of Release.
 @MainActor
 enum DebugConnectFixtures {
     static func apply(to store: ConnectAccountStore) {
@@ -23,6 +24,8 @@ enum DebugConnectFixtures {
                                   connectedAt: now.addingTimeInterval(-86_400 * 3), lastUsedAt: now.addingTimeInterval(-7_200)),
                 ConnectConnection(id: "22222222-2222-4222-8222-222222222222", label: "ChatGPT", defaultPerson: "self",
                                   connectedAt: now.addingTimeInterval(-86_400), lastUsedAt: nil),
+                ConnectConnection(id: "33333333-3333-4333-8333-333333333333", label: "Claude", defaultPerson: "self",
+                                  connectedAt: now.addingTimeInterval(-3_600), lastUsedAt: now.addingTimeInterval(-600)),
             ].prefix(keep).map { $0 },
             provider: provider)
     }

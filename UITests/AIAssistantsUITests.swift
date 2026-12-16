@@ -75,6 +75,9 @@ final class AIAssistantsUITests: XCTestCase {
         XCTAssertFalse(any("assistants.link").exists, "the link never shows on the main page")
         XCTAssertFalse(app.staticTexts[link].exists)
 
+        // VoiceOver says the same word as the visible capsule.
+        XCTAssertEqual(any("assistants.row.grok").value as? String, "Connect")
+
         // A not-connected row opens its sheet: three steps, the link, Copy link.
         any("assistants.row.grok").tap()
         XCTAssertTrue(any("assistants.sheet").waitForExistence(timeout: 3))
@@ -94,6 +97,19 @@ final class AIAssistantsUITests: XCTestCase {
         disconnect.tap()
         XCTAssertTrue(app.buttons["Disconnect"].waitForExistence(timeout: 3), "Disconnect asks first")
         XCTAssertTrue(app.staticTexts["Disconnect Claude?"].exists)
+    }
+
+    func testTwoConnectionsOfOneAssistantEachGetARow() {
+        launchSettings(["-LHOpenAssistants", "-DCDebugSignedIn", "google", "-DCDebugConnections", "3"])
+        XCTAssertTrue(any("assistants.row.claude").waitForExistence(timeout: 5))
+        let second = any("assistants.row.claude.2")
+        XCTAssertTrue(second.exists, "the second Claude connection has its own row")
+        XCTAssertEqual(second.label, "Claude · 2")
+        second.tap()
+        let disconnect = any("assistants.detail.disconnect")
+        XCTAssertTrue(disconnect.waitForExistence(timeout: 3), "the second connection opens its own detail")
+        disconnect.tap()
+        XCTAssertTrue(app.staticTexts["Disconnect Claude · 2?"].waitForExistence(timeout: 3))
     }
 
     // MARK: Inbox
