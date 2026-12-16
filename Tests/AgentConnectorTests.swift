@@ -710,3 +710,41 @@ final class ConnectRefreshRaceTests: XCTestCase {
         XCTAssertEqual(account.refreshTokenForTesting, "dcr_new")
     }
 }
+
+/// The AI assistants list (redesign 2026-12-16): one row per assistant in a fixed order, a connection
+/// tied to its assistant by label, and a connection no assistant owns kept under its own label.
+@MainActor
+final class AssistantListTests: XCTestCase {
+    private func connection(_ label: String, used: Date? = nil) -> ConnectConnection {
+        ConnectConnection(id: UUID().uuidString, label: label, defaultPerson: "self",
+                          connectedAt: Date(timeIntervalSince1970: 0), lastUsedAt: used)
+    }
+
+    func testFourRowsInOrderWithNoConnections() {
+        XCTAssertEqual(AssistantEntry.entries(for: []).map(\.kind.id), ["claude", "chatgpt", "grok", "muse"])
+        XCTAssertTrue(AssistantEntry.entries(for: []).allSatisfy { $0.connection == nil })
+    }
+
+    func testConnectionsMatchByLabelAndUnknownOnesAreKept() {
+        let rows = AssistantEntry.entries(for: [connection("Claude Desktop"), connection("ChatGPT"), connection("Perplexity")])
+        XCTAssertEqual(rows.map(\.kind.name), ["Claude", "ChatGPT", "Grok", "Muse", "Perplexity"])
+        XCTAssertEqual(rows[0].connection?.label, "Claude Desktop")
+        XCTAssertNotNil(rows[1].connection)
+        XCTAssertNil(rows[2].connection)
+        XCTAssertEqual(rows[4].connection?.label, "Perplexity")
+    }
+
+    func testConnectedLine() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        XCTAssertEqual(AssistantRow.connectedLine(nil, now: now), "Connected · not used yet")
+        let line = AssistantRow.connectedLine(now.addingTimeInterval(-7_200), now: now)
+        XCTAssertTrue(line.hasPrefix("Connected · used "), line)
+        XCTAssertTrue(line.contains("2"), line)
+    }
+
+    func testEveryAssistantHasThreeSteps() {
+        for kind in AssistantKind.all + [.other("Perplexity")] {
+            XCTAssertEqual(kind.steps.count, 3, kind.name)
+        }
+    }
+}

@@ -60,7 +60,7 @@ final class AIAssistantsUITests: XCTestCase {
         launchSettings(["-LHOpenAssistants"])
         XCTAssertTrue(any("assistants.signIn.apple").waitForExistence(timeout: 5))
         XCTAssertTrue(any("assistants.signIn.google").exists)
-        XCTAssertTrue(app.staticTexts["Tell your assistant what you did"].exists)
+        XCTAssertTrue(app.staticTexts["Log hours from a chat"].exists)
         XCTAssertFalse(any("assistants.copyLink").exists, "the link shows only in a connect sheet")
     }
 
@@ -71,13 +71,14 @@ final class AIAssistantsUITests: XCTestCase {
             XCTAssertTrue(any("assistants.row.\(id)").exists, "a row for \(id)")
         }
         let link = "https://dormer-connect.altaiventures.co/mcp"
-        XCTAssertFalse(app.staticTexts[link].exists, "the link never shows on the main page")
+        XCTAssertFalse(any("assistants.link").exists, "the link never shows on the main page")
+        XCTAssertFalse(app.staticTexts[link].exists)
 
         // A not-connected row opens its sheet: three steps, the link, Copy link.
         any("assistants.row.grok").tap()
         XCTAssertTrue(any("assistants.sheet").waitForExistence(timeout: 3))
         XCTAssertTrue(any("assistants.sheet.step.2").exists)
-        XCTAssertTrue(app.staticTexts[link].exists)
+        XCTAssertEqual(any("assistants.link").label, link)
         app.buttons["assistants.copyLink"].tap()
         XCTAssertTrue(app.buttons["Link copied"].waitForExistence(timeout: 2))
         app.buttons["sheet.close"].tap()

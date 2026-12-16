@@ -137,8 +137,10 @@ struct AccountRow: View {
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
 
     var body: some View {
-        HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
-            ProviderTile(provider: provider)
+        // At AX the tile is left out so the email has the full row width and the card stays under a
+        // fifth of the screen (D6); VoiceOver still names the provider.
+        HStack(spacing: 12) {
+            if !typeSize.isAccessibilitySize { ProviderTile(provider: provider) }
             Text(verbatim: line)
                 .font(.body)
                 .foregroundStyle(colors.textPrimary)
@@ -173,7 +175,9 @@ struct AssistantRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: ax ? .top : .center, spacing: 12) {
+            // At AX the tile sits above the name, so "Connected" never breaks inside the word.
+            let layout = ax ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+            layout {
                 AssistantLogoTile(name: name)
                 VStack(alignment: .leading, spacing: ax ? 6 : 2) {
                     Text(verbatim: name)
@@ -282,16 +286,22 @@ struct AssistantConnectSheet: View {
                     }
                 }
 
-                // Breaks only after "-", "." and "/", never with an added hyphen, so it reads exactly as
-                // it must be typed. Copy link sends the plain string.
-                Text(verbatim: AIAssistantsView.breakableLink(link, anywhere: typeSize.isAccessibilitySize))
-                    .font(.footnote.monospaced())
-                    .foregroundStyle(colors.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(LHMetrics.cardPadding)
-                    .background(colors.backgroundTertiary, in: RoundedRectangle(cornerRadius: LHMetrics.innerRadius, style: .continuous))
+                // The link as its own row. It breaks only after "-", "." and "/", never with an added
+                // hyphen, so it reads exactly as it must be typed. Copy link sends the plain string.
+                LHRowGroup {
+                    HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
+                        LHRowGlyph(systemImage: "link", tint: .neutral)
+                        Text(verbatim: AIAssistantsView.breakableLink(link, anywhere: typeSize.isAccessibilitySize))
+                            .font(.footnote.monospaced())
+                            .foregroundStyle(colors.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(LHRow.insets)
+                    .frame(minHeight: LHMetrics.rowTargetHeight)
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: link))
                     .accessibilityIdentifier("assistants.link")
+                }
             }
             .padding(.horizontal, LHMetrics.gutter)
             .padding(.bottom, 16)
