@@ -16,15 +16,15 @@ struct AssistantKind: Identifiable, Hashable {
     let name: String
     /// Lower-cased words that tie a server connection's label to this assistant.
     let matches: [String]
-    /// The tile's ink: three cool Dormer inks that sit together, each chosen away from its
+    /// The tile's ink: the assistant ramp (AppColors.assistantInk*), each step chosen away from its
     /// company's own colours (no clay for Claude, no black or green for ChatGPT, no black for Grok).
-    enum Ink: Hashable, CaseIterable { case blueprint, slate, harbour }
+    enum Ink: Hashable, CaseIterable { case deep, steel, sky }
 
     var tint: Ink {
         switch id {
-        case "claude": return .blueprint
-        case "chatgpt": return .slate
-        case "grok": return .harbour
+        case "claude": return .deep
+        case "chatgpt": return .steel
+        case "grok": return .sky
         default: return Ink.allCases[abs(id.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }) % Ink.allCases.count]
         }
     }
@@ -139,11 +139,14 @@ struct AssistantEntry: Identifiable, Equatable {
 struct AssistantLogoTile: View {
     let kind: AssistantKind
     var large = false
+    /// The detail hero's tile grows with Dynamic Type, so the back circle never dwarfs it at AX.
+    var scalesWithText = false
 
     @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .body) private var rowSide: CGFloat = 36
+    @ScaledMetric(relativeTo: .title) private var heroSide: CGFloat = 56
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
-    private var side: CGFloat { large ? 56 : rowSide }
+    private var side: CGFloat { large ? (scalesWithText ? heroSide : 56) : rowSide }
 
     /// Two capitals, so Claude and ChatGPT never share a "C": "CL", "CH", "GR". Capitals, because a
     /// lower-case l at tile size reads as a capital I ("CI").
@@ -155,9 +158,9 @@ struct AssistantLogoTile: View {
 
     private var ink: Color {
         switch kind.tint {
-        case .blueprint: return colors.action
-        case .slate: return colors.sealInk(.slate)
-        case .harbour: return AppColors.harbour
+        case .deep: return AppColors.assistantInkDeep
+        case .steel: return AppColors.assistantInkSteel
+        case .sky: return AppColors.assistantInkSky
         }
     }
 
@@ -421,6 +424,7 @@ struct AssistantDetailView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var confirmDisconnect = false
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
     private var connection: ConnectConnection? { account.connections.first { $0.id == connectionID } }
@@ -432,6 +436,25 @@ struct AssistantDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: LHMetrics.sectionGap) {
                 if let connection {
+                    // The same tile as its row and sheet, centred above the facts like an app's
+                    // detail header, on its own card (as the Settings account card) so it never reads
+                    // as a second screen title; the title stays in the scaffold's 44pt row. At AX sizes
+                    // the hero is left out: the title already names the assistant, and the facts get the room.
+                    if let entry, !typeSize.isAccessibilitySize {
+                        LHRowGroup {
+                            VStack(spacing: 8) {
+                                AssistantLogoTile(kind: entry.kind, large: true, scalesWithText: true)
+                                Text(verbatim: entry.title)
+                                    .font(.headline)
+                                    .foregroundStyle(colors.textPrimary)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .padding(.vertical, LHMetrics.cardPadding)
+                            .frame(maxWidth: .infinity)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("assistants.detail.hero")
+                    }
                     LHRowGroup {
                         DetailRow(label: CC.t("assistants.detail.status", "Status")) {
                             Label(CC.t("assistants.detail.connected", "Connected"), systemImage: "checkmark.circle.fill")
@@ -464,8 +487,7 @@ struct AssistantDetailView: View {
         }
         .background(colors.background)
         .lhDetailScreen(name, back: LHBackAction(label: CC.t("assistants.title", "AI assistants"),
-                                                 identifier: "assistants.detail.back") { dismiss() },
-                        leading: entry.map { AnyView(AssistantLogoTile(kind: $0.kind, large: true)) })
+                                                 identifier: "assistants.detail.back") { dismiss() })
         .hidesAppTabBar()
         .confirmationDialog(CC.f("assistants.disconnect.title", "Disconnect %@?", name), isPresented: $confirmDisconnect,
                             titleVisibility: .visible) {

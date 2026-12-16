@@ -89,6 +89,14 @@ enum AppColors {
     /// Harbour blue: the Leasing ink (#1B6C8C / #7CC6E4).
     static let harbour = Color.lhDynamic(light: CategoryHex.harbour, dark: CategoryHex.darkHarbour)
 
+    /// AI assistant tiles (2026-12-16): their own three-step ramp in the blueprint family, so a tile
+    /// never borrows the action, informational or a category ink. Deep navy, steel and sky; clear of
+    /// each company's own colour. Each pair is >= 22 ΔE76 apart in both themes; the capitals
+    /// (onAction) are >= 4.8:1 on every step.
+    static let assistantInkDeep = Color.lhDynamic(light: "1B2A6E", dark: "A9B8FF")   // Claude
+    static let assistantInkSteel = Color.lhDynamic(light: "52628F", dark: "C9D3E8")  // ChatGPT
+    static let assistantInkSky = Color.lhDynamic(light: "1A73C9", dark: "7CCBF2")    // Grok
+
     /// The category's ink as (light, dark) hex.
     static func categoryInkHex(_ category: ActivityCategory) -> (light: String, dark: String) {
         switch category {
