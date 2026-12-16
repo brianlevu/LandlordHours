@@ -126,6 +126,30 @@ struct ProviderTile: View {
     }
 }
 
+/// The compact account row: the provider's tile and the email. The email wraps at its break points
+/// (never cut short), so a long relay address stays whole at every text size.
+struct AccountRow: View {
+    let provider: ConnectProvider?
+    let line: String
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
+
+    var body: some View {
+        HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
+            ProviderTile(provider: provider)
+            Text(verbatim: line)
+                .font(.body)
+                .foregroundStyle(colors.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(LHRow.insets)
+        .frame(minHeight: LHMetrics.rowMinHeight)
+        .accessibilityElement(children: .ignore)
+    }
+}
+
 // MARK: - Row
 
 /// One assistant in the list: logo tile, name, and either "Connected · used 2h ago" in the positive

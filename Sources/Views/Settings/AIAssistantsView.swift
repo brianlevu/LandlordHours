@@ -216,7 +216,7 @@ struct AIAssistantsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: LHMetrics.sectionGap) {
                 LHRowGroup {
-                    LHRow.Browse(title: loginLine, showsChevron: false) { ProviderTile(provider: account.loginSummary?.provider) }
+                    AccountRow(provider: account.loginSummary?.provider, line: loginLine)
                         .accessibilityLabel(Text(loginAccessibility))
                         .accessibilityIdentifier("assistants.login")
                 }
