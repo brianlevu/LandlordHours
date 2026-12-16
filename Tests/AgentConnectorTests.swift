@@ -720,18 +720,18 @@ final class AssistantListTests: XCTestCase {
                           connectedAt: Date(timeIntervalSince1970: 0), lastUsedAt: used)
     }
 
-    func testFourRowsInOrderWithNoConnections() {
-        XCTAssertEqual(AssistantEntry.entries(for: []).map(\.kind.id), ["claude", "chatgpt", "grok", "muse"])
+    func testThreeRowsInOrderWithNoConnections() {
+        XCTAssertEqual(AssistantEntry.entries(for: []).map(\.kind.id), ["claude", "chatgpt", "grok"])
         XCTAssertTrue(AssistantEntry.entries(for: []).allSatisfy { $0.connection == nil })
     }
 
     func testConnectionsMatchByLabelAndUnknownOnesAreKept() {
         let rows = AssistantEntry.entries(for: [connection("Claude Desktop"), connection("ChatGPT"), connection("Perplexity")])
-        XCTAssertEqual(rows.map(\.kind.name), ["Claude", "ChatGPT", "Grok", "Muse", "Perplexity"])
+        XCTAssertEqual(rows.map(\.kind.name), ["Claude", "ChatGPT", "Grok", "Perplexity"])
         XCTAssertEqual(rows[0].connection?.label, "Claude Desktop")
         XCTAssertNotNil(rows[1].connection)
         XCTAssertNil(rows[2].connection)
-        XCTAssertEqual(rows[4].connection?.label, "Perplexity")
+        XCTAssertEqual(rows[3].connection?.label, "Perplexity")
     }
 
     func testConnectedLine() {

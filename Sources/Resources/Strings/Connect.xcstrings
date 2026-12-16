@@ -474,17 +474,6 @@
         }
       }
     },
-    "assistants.step.muse.1": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In Muse, open its tools."
-          }
-        }
-      }
-    },
     "assistants.step.other.1": {
       "extractionState": "manual",
       "localizations": {

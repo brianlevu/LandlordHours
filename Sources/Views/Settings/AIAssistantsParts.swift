@@ -22,10 +22,10 @@ struct AssistantKind: Identifiable, Hashable {
     static let claude = AssistantKind(id: "claude", name: "Claude", matches: ["claude", "anthropic"])
     static let chatGPT = AssistantKind(id: "chatgpt", name: "ChatGPT", matches: ["chatgpt", "openai"])
     static let grok = AssistantKind(id: "grok", name: "Grok", matches: ["grok", "xai"])
-    static let muse = AssistantKind(id: "muse", name: "Muse", matches: ["muse"])
 
-    /// The rows in page order.
-    static let all: [AssistantKind] = [.claude, .chatGPT, .grok, .muse]
+    /// The rows in page order. Muse has no row (spec §5.6/D10: it uses a personal key from the web
+    /// account page); adding a kind here brings a row back with no other change.
+    static let all: [AssistantKind] = [.claude, .chatGPT, .grok]
 
     /// A connection whose label names no known assistant still gets a row, under its own label.
     static func other(_ label: String) -> AssistantKind {
@@ -50,9 +50,6 @@ struct AssistantKind: Identifiable, Hashable {
         case "grok":
             return [CC.t("assistants.step.grok.1", "In Grok, open Settings › Connectors."),
                     CC.t("assistants.step.addPaste", "Add a custom connector. Paste the link."), last]
-        case "muse":
-            return [CC.t("assistants.step.muse.1", "In Muse, open its tools."),
-                    CC.t("assistants.step.addPaste", "Add a custom connector. Paste the link."), last]
         default:
             return [CC.t("assistants.step.other.1", "In your assistant, open its settings."),
                     CC.t("assistants.step.addPaste", "Add a custom connector. Paste the link."), last]
@@ -66,7 +63,7 @@ struct AssistantEntry: Identifiable {
     let connection: ConnectConnection?
     var id: String { kind.id }
 
-    /// The four assistants in order, each with its connection, then any connection none of them owns.
+    /// The listed assistants in order, each with its connection, then any connection none of them owns.
     static func entries(for connections: [ConnectConnection]) -> [AssistantEntry] {
         var rows = AssistantKind.all.map { kind in
             AssistantEntry(kind: kind, connection: connections.first { kind.owns($0) })

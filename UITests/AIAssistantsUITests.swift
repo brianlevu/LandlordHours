@@ -67,9 +67,10 @@ final class AIAssistantsUITests: XCTestCase {
     func testSignedInListsAssistantsAndCopiesTheLink() {
         launchSettings(["-LHOpenAssistants", "-DCDebugSignedIn", "google"])
         XCTAssertTrue(any("assistants.login").waitForExistence(timeout: 5))
-        for id in ["claude", "chatgpt", "grok", "muse"] {
+        for id in ["claude", "chatgpt", "grok"] {
             XCTAssertTrue(any("assistants.row.\(id)").exists, "a row for \(id)")
         }
+        XCTAssertFalse(any("assistants.row.muse").exists, "Muse uses a personal key on the web, no row (spec D10)")
         let link = "https://dormer-connect.altaiventures.co/mcp"
         XCTAssertFalse(any("assistants.link").exists, "the link never shows on the main page")
         XCTAssertFalse(app.staticTexts[link].exists)

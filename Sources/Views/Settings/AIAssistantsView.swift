@@ -9,7 +9,7 @@ import SwiftUI
 //   Fraunces headline, one sub-line, then Continue with Apple and Continue with Google stacked at the
 //   bottom with one line of fine print.
 //   Signed in — logo rows with status (Mesh, Notion, Craft; Amie for "Connected"): a compact account
-//   row, one grouped list of assistants (Claude, ChatGPT, Grok, Muse), each "Connected · used 2h ago"
+//   row, one grouped list of assistants (Claude, ChatGPT, Grok), each "Connected · used 2h ago"
 //   in the positive tint or a trailing "Connect" capsule, one privacy line, then Sign out and Delete
 //   in their own group. A not-connected row opens the connect sheet (steps and the link live only
 //   there); a connected row opens its detail (last use, Disconnect). Parts: `AIAssistantsParts.swift`.
@@ -169,10 +169,11 @@ struct AIAssistantsView: View {
                     Text(CC.t("assistants.continue.google", "Continue with Google"))
                         .font(.body.weight(.semibold))
                         .foregroundStyle(colors.textPrimary)
-                        .multilineTextAlignment(.center)
+                        .lineLimit(1)
+                        // One line that shrinks to fit, like the system Apple button's label, so the
+                        // pair stays one unit at AX sizes.
+                        .minimumScaleFactor(0.4)
                 }
-                // The label never truncates: at the largest sizes it wraps, and the Apple button takes
-                // the same height so the two stay a pair.
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: signInHeight)
