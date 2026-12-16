@@ -9,9 +9,9 @@ permission at any time.
 
 | Assistant | Official asset | Guidelines | Use in a "connect to" row | App shows |
 |---|---|---|---|---|
-| Claude (Anthropic) | No public logo kit. Anthropic supplies images on request. | https://www.anthropic.com/legal/trademark-guidelines (PDF: https://assets.claude.com/f7874b435aabdaee5f836e888b4439b9b56a934b.pdf) | Needs prior approval: marks only "as specifically permitted by us and only in materials we approve beforehand". Contact: marketing@anthropic.com | Monogram "Cl" |
-| ChatGPT (OpenAI) | No download kit. The brand page only shows example images. | https://openai.com/brand/ | For integrations, OpenAI says "Use words rather than OpenAI logos or brand assets". Logos need separate permission. Contact: partnercomms@openai.com | Monogram "Ch" |
-| Grok (xAI) | No public logo kit found. | https://x.ai/legal/brand-guidelines (returned 403 to the fetcher. These terms come from search results, not from reading the page) | Marks only to refer to xAI accurately. Contact legal@x.ai before use in materials | Monogram "Gr" |
+| Claude (Anthropic) | No public logo kit. Anthropic supplies images on request. | https://www.anthropic.com/legal/trademark-guidelines (PDF: https://assets.claude.com/f7874b435aabdaee5f836e888b4439b9b56a934b.pdf) | Needs prior approval: marks only "as specifically permitted by us and only in materials we approve beforehand". Contact: marketing@anthropic.com | Monogram "CL" |
+| ChatGPT (OpenAI) | No download kit. The brand page only shows example images. | https://openai.com/brand/ | For integrations, OpenAI says "Use words rather than OpenAI logos or brand assets". Logos need separate permission. Contact: partnercomms@openai.com | Monogram "CH" |
+| Grok (xAI) | No public logo kit found. | https://x.ai/legal/brand-guidelines (returned 403 to the fetcher. These terms come from search results, not from reading the page) | Marks only to refer to xAI accurately. Contact legal@x.ai before use in materials | Monogram "GR" |
 
 ## Rules that apply once a company grants permission
 

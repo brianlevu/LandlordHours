@@ -781,4 +781,82 @@ final class AssistantListTests: XCTestCase {
             XCTAssertEqual(kind.steps.count, 3, kind.name)
         }
     }
+
+    // MARK: - Tile ink ramp (ΔE76 against every colour token)
+
+    /// Every hex literal in the two token files (BrandPalette.swift and LandlordHoursApp.swift),
+    /// read from source so a token added later is covered too. The ramp's own lines are skipped.
+    private func tokenHexes() throws -> Set<String> {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        var found = Set<String>()
+        let pattern = try NSRegularExpression(pattern: "\"#?([0-9A-Fa-f]{6})\"")
+        for path in ["Sources/Shared/BrandPalette.swift", "Sources/App/LandlordHoursApp.swift"] {
+            guard let text = try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) else {
+                throw XCTSkip("Token sources not readable from this test host (device run).")
+            }
+            for line in text.split(separator: "\n") where !line.contains("static let deep = (")
+                && !line.contains("static let steel = (") && !line.contains("static let sky = (") {
+                let s = String(line)
+                for m in pattern.matches(in: s, range: NSRange(s.startIndex..., in: s)) {
+                    if let r = Range(m.range(at: 1), in: s) { found.insert(s[r].uppercased()) }
+                }
+            }
+        }
+        return found
+    }
+
+    private func lab(_ hex: String) -> (Double, Double, Double) {
+        let v = Int(hex, radix: 16) ?? 0
+        func lin(_ c: Int) -> Double {
+            let x = Double(c) / 255
+            return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4)
+        }
+        let r = lin(v >> 16 & 0xFF), g = lin(v >> 8 & 0xFF), b = lin(v & 0xFF)
+        let x = (r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047
+        let y = r * 0.2126 + g * 0.7152 + b * 0.0722
+        let z = (r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883
+        func f(_ t: Double) -> Double { t > 0.008856 ? cbrt(t) : 7.787 * t + 16.0 / 116 }
+        return (116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z)))
+    }
+
+    private func deltaE(_ a: String, _ b: String) -> Double {
+        let p = lab(a), q = lab(b)
+        return ((p.0 - q.0) * (p.0 - q.0) + (p.1 - q.1) * (p.1 - q.1) + (p.2 - q.2) * (p.2 - q.2)).squareRoot()
+    }
+
+    private func contrast(_ a: String, _ b: String) -> Double {
+        func lum(_ hex: String) -> Double {
+            let v = Int(hex, radix: 16) ?? 0
+            func lin(_ c: Int) -> Double {
+                let x = Double(c) / 255
+                return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * lin(v >> 16 & 0xFF) + 0.7152 * lin(v >> 8 & 0xFF) + 0.0722 * lin(v & 0xFF)
+        }
+        let (hi, lo) = (max(lum(a), lum(b)), min(lum(a), lum(b)))
+        return (hi + 0.05) / (lo + 0.05)
+    }
+
+    func testAssistantInksStayClearOfEveryToken() throws {
+        let tokens = try tokenHexes()
+        XCTAssertGreaterThan(tokens.count, 80, "the token files should hold the full palette")
+        let inks = AssistantInkHex.all.flatMap { [$0.light, $0.dark] }
+        for ink in inks {
+            let nearest = tokens.min { deltaE(ink, $0) < deltaE(ink, $1) }!
+            XCTAssertGreaterThanOrEqual(deltaE(ink, nearest), 15, "\(ink) is too close to token \(nearest)")
+        }
+    }
+
+    func testAssistantInksAreDistinctAndReadable() {
+        let ramp = AssistantInkHex.all
+        for i in ramp.indices {
+            for j in ramp.indices where j > i {
+                XCTAssertGreaterThanOrEqual(deltaE(ramp[i].light, ramp[j].light), 20, "light \(i)-\(j)")
+                XCTAssertGreaterThanOrEqual(deltaE(ramp[i].dark, ramp[j].dark), 20, "dark \(i)-\(j)")
+            }
+            // The capitals are onAction: white in light, blueprint paper #0B1230 in dark.
+            XCTAssertGreaterThanOrEqual(contrast(ramp[i].light, "FFFFFF"), 4.5, ramp[i].light)
+            XCTAssertGreaterThanOrEqual(contrast(ramp[i].dark, "0B1230"), 4.5, ramp[i].dark)
+        }
+    }
 }

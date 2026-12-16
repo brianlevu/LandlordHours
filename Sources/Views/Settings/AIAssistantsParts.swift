@@ -139,7 +139,7 @@ struct AssistantEntry: Identifiable, Equatable {
 struct AssistantLogoTile: View {
     let kind: AssistantKind
     var large = false
-    /// The detail hero's tile grows with Dynamic Type, so the back circle never dwarfs it at AX.
+    /// The detail row's tile grows with Dynamic Type, so the back circle never dwarfs it at AX.
     var scalesWithText = false
 
     @Environment(\.colorScheme) private var colorScheme
@@ -403,7 +403,19 @@ struct AssistantConnectSheet: View {
             .buttonStyle(LHButton.primary)
             .padding(.horizontal, LHMetrics.gutter)
             .padding(.vertical, 8)
-            .background(colors.background)
+            // Fill to the bottom edge too, so no step shows through under the button.
+            .background(colors.background.ignoresSafeArea(edges: .bottom))
+            // At AX the steps scroll under the pinned button: a 24pt fade, not a hard edge (§2).
+            .overlay(alignment: .top) {
+                if typeSize.isAccessibilitySize {
+                    LinearGradient(colors: [colors.background.opacity(0), colors.background],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: LHSheet<EmptyView, EmptyView, EmptyView>.footerFadeHeight)
+                        .offset(y: -LHSheet<EmptyView, EmptyView, EmptyView>.footerFadeHeight)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .accessibilityIdentifier("assistants.copyLink")
         }
         .background(colors.background.ignoresSafeArea())
@@ -424,7 +436,6 @@ struct AssistantDetailView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var confirmDisconnect = false
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
     private var connection: ConnectConnection? { account.connections.first { $0.id == connectionID } }
@@ -436,27 +447,11 @@ struct AssistantDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: LHMetrics.sectionGap) {
                 if let connection {
-                    // The same tile as its row and sheet, centred above the facts like an app's
-                    // detail header, on its own card (as the Settings account card) so it never reads
-                    // as a second screen title; the title stays in the scaffold's 44pt row. At AX sizes
-                    // the hero is left out: the title already names the assistant, and the facts get the room.
-                    if let entry, !typeSize.isAccessibilitySize {
-                        LHRowGroup {
-                            VStack(spacing: 8) {
-                                AssistantLogoTile(kind: entry.kind, large: true, scalesWithText: true)
-                                Text(verbatim: entry.title)
-                                    .font(.headline)
-                                    .foregroundStyle(colors.textPrimary)
-                                    .multilineTextAlignment(.center)
-                            }
-                            .padding(.vertical, LHMetrics.cardPadding)
-                            .frame(maxWidth: .infinity)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("assistants.detail.hero")
-                    }
                     LHRowGroup {
-                        DetailRow(label: CC.t("assistants.detail.status", "Status")) {
+                        // The same tile as its row and sheet, at the leading edge of the first fact
+                        // (Amie's connected row; the connect sheet's header). It scales with the text.
+                        DetailRow(label: CC.t("assistants.detail.status", "Status"),
+                                  leading: entry.map { AnyView(AssistantLogoTile(kind: $0.kind, large: true, scalesWithText: true)) }) {
                             Label(CC.t("assistants.detail.connected", "Connected"), systemImage: "checkmark.circle.fill")
                                 .foregroundStyle(colors.positive)
                         }
@@ -507,6 +502,7 @@ struct AssistantDetailView: View {
 /// A label and its value inside a row group (the value trails; at AX it drops under the label).
 private struct DetailRow<Value: View>: View {
     let label: String
+    var leading: AnyView? = nil
     @ViewBuilder var value: Value
 
     @Environment(\.colorScheme) private var colorScheme
@@ -516,15 +512,31 @@ private struct DetailRow<Value: View>: View {
     var body: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                                                   : AnyLayout(HStackLayout(spacing: 12))
-        layout {
-            Text(label)
-                .foregroundStyle(colors.textPrimary)
-            if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
-            value
+        // At AX the tile sits above the label, so the value keeps the full width (no "Connect-ed").
+        let outer = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                                                 : AnyLayout(HStackLayout(spacing: 12))
+        outer {
+            if let leading { leading }
+            layout {
+                Text(label)
+                    .foregroundStyle(colors.textPrimary)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+                value
+            }
         }
         .font(.body)
-        .padding(LHRow.insets)
+        .padding(rowInsets)
         .frame(maxWidth: .infinity, minHeight: LHMetrics.rowMinHeight, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+
+    /// The tile row keeps the list's rhythm: 56pt tile + 5pt above and below = 66pt, inside the
+    /// 44-68pt value-row band, instead of 76pt. At AX the tile stacks above the label and keeps the full insets.
+    private var rowInsets: EdgeInsets {
+        guard leading != nil, !typeSize.isAccessibilitySize else { return LHRow.insets }
+        var e = LHRow.insets
+        e.top = 5
+        e.bottom = 5
+        return e
     }
 }

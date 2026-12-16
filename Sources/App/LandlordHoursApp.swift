@@ -90,12 +90,13 @@ enum AppColors {
     static let harbour = Color.lhDynamic(light: CategoryHex.harbour, dark: CategoryHex.darkHarbour)
 
     /// AI assistant tiles (2026-12-16): their own three-step ramp in the blueprint family, so a tile
-    /// never borrows the action, informational or a category ink. Deep navy, steel and sky; clear of
-    /// each company's own colour. Each pair is >= 22 ΔE76 apart in both themes; the capitals
-    /// (onAction) are >= 4.8:1 on every step.
-    static let assistantInkDeep = Color.lhDynamic(light: "1B2A6E", dark: "A9B8FF")   // Claude
-    static let assistantInkSteel = Color.lhDynamic(light: "52628F", dark: "C9D3E8")  // ChatGPT
-    static let assistantInkSky = Color.lhDynamic(light: "1A73C9", dark: "7CCBF2")    // Grok
+    /// never borrows the action, informational or a category ink. Deep ultramarine, slate indigo and
+    /// cerulean; clear of each company's own colour. Every ink is >= 15 ΔE76 from every other colour
+    /// token in both themes, the three are >= 32 ΔE76 apart, and the capitals (onAction) are >= 4.6:1.
+    /// `AssistantListTests.testAssistantInksStayClearOfEveryToken` holds this.
+    static let assistantInkDeep = Color.lhDynamic(light: AssistantInkHex.deep.light, dark: AssistantInkHex.deep.dark)    // Claude
+    static let assistantInkSteel = Color.lhDynamic(light: AssistantInkHex.steel.light, dark: AssistantInkHex.steel.dark) // ChatGPT
+    static let assistantInkSky = Color.lhDynamic(light: AssistantInkHex.sky.light, dark: AssistantInkHex.sky.dark)       // Grok
 
     /// The category's ink as (light, dark) hex.
     static func categoryInkHex(_ category: ActivityCategory) -> (light: String, dark: String) {
@@ -1179,4 +1180,12 @@ struct JellyBadge: View {
         }
         .shadow(color: color.opacity(0.35), radius: size * 0.25, y: size * 0.1)
     }
+}
+
+/// The assistant tile ramp as hex, so the ΔE76 test can read it (light, dark).
+enum AssistantInkHex {
+    static let deep = (light: "071479", dark: "6E78FF")
+    static let steel = (light: "6767C2", dark: "857CB5")
+    static let sky = (light: "007CB6", dark: "0796C0")
+    static let all = [deep, steel, sky]
 }
