@@ -4,7 +4,8 @@ import Foundation
 //
 // `dormer-connect` holds an optional Dormer account so AI assistants (Claude first) can send
 // activities to the Inbox. Production is the default for every build. DEBUG builds can point at
-// staging with `-DCEnvironment staging` (or the `connect.environment` default), so agents can test
+// staging with `-DCEnvironment staging`, the `connect.environment` default, or a build pin
+// (`DC_ENVIRONMENT_PIN=staging`, which survives a cold launch from a notification), so agents can test
 // against staging's seeded account without touching production.
 //
 // Words the user never sees (spec §6.3): connector, MCP, server, token, and the raw link (the one
@@ -56,8 +57,21 @@ enum ConnectEnvironment: String, CaseIterable, Codable {
         if let raw = UserDefaults.standard.string(forKey: defaultsKey), let env = ConnectEnvironment(rawValue: raw) {
             return env
         }
+        // A test build pinned at build time (`DC_ENVIRONMENT_PIN=staging`) stays on that environment
+        // when iOS cold-launches it from a notification, where launch arguments are gone.
+        if let env = pinned(Bundle.main.object(forInfoDictionaryKey: pinKey) as? String) {
+            return env
+        }
         #endif
         return .production
+    }
+
+    static let pinKey = "DCEnvironmentPin"
+
+    /// The environment a build pin names; empty or unknown pins (every Release build) give nil.
+    static func pinned(_ raw: String?) -> ConnectEnvironment? {
+        guard let raw, !raw.isEmpty else { return nil }
+        return ConnectEnvironment(rawValue: raw)
     }
 
     /// APNs environment of this build: Xcode (development-signed) builds are sandbox; TestFlight
