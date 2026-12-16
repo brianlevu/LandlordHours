@@ -114,6 +114,8 @@ struct LHScreenHeader<Accessory: View, Trailing: View>: View {
             // inside itself (a 56pt tile and a 44pt close left "yester-/day" at AX3).
             if leadingAbove, let leading {
                 HStack(alignment: .center, spacing: 8) {
+                    // A detail screen's back button leads the row, before its tile.
+                    backButton
                     leading
                     Spacer(minLength: 0)
                     if !trailingBelow { trailing }
@@ -182,7 +184,7 @@ struct LHScreenHeader<Accessory: View, Trailing: View>: View {
 
     private var titleRow: some View {
         HStack(alignment: .center, spacing: 8) {
-            backButton
+            if !leadingAbove { backButton }
             if !leadingAbove, let leading { leading }
             titleText
             if !trailingBelow && !leadingAbove {
@@ -251,6 +253,8 @@ struct LHScrollingScreenModifier<Accessory: View, Trailing: View>: ViewModifier 
     var back: LHBackAction?
     /// Hero screens (Today) sit on the page gradient.
     var onPage: Bool
+    /// An ornament before the title (a detail screen's 56pt tile), as on sheets.
+    var leading: AnyView? = nil
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var trailing: Trailing
 
@@ -288,7 +292,7 @@ struct LHScrollingScreenModifier<Accessory: View, Trailing: View>: ViewModifier 
             .safeAreaInset(edge: .top, spacing: 0) {
                 // The header moves with the content (it is in the safe-area inset, the content scrolls
                 // under it), so it reads as part of the page and leaves with it.
-                LHScreenHeader(title: title, subtitle: subtitle, style: style, back: back,
+                LHScreenHeader(title: title, subtitle: subtitle, style: style, back: back, leading: leading,
                                accessory: { accessory }, trailing: { trailing })
                     .padding(.horizontal, inset)
                     .offset(y: -max(0, scrolled))
@@ -411,11 +415,12 @@ extension View {
     /// A pushed screen about one item (a rental, a record): the same rhythm, SF `.title1.semibold`.
     func lhDetailScreen<Accessory: View, Trailing: View>(
         _ title: String, subtitle: String? = nil, back: LHBackAction? = nil, onPage: Bool = false,
+        leading: AnyView? = nil,
         @ViewBuilder accessory: () -> Accessory = { EmptyView() },
         @ViewBuilder trailing: () -> Trailing = { EmptyView() }
     ) -> some View {
         modifier(LHScrollingScreenModifier(title: title, subtitle: subtitle, style: .detail, back: back,
-                                           onPage: onPage, accessory: accessory, trailing: trailing))
+                                           onPage: onPage, leading: leading, accessory: accessory, trailing: trailing))
     }
 }
 

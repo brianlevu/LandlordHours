@@ -16,14 +16,16 @@ struct AssistantKind: Identifiable, Hashable {
     let name: String
     /// Lower-cased words that tie a server connection's label to this assistant.
     let matches: [String]
-    /// The tile's ink. Each listed assistant gets a different Dormer ink, chosen away from its
-    /// company's own colours (no clay for Claude, no black or teal for ChatGPT, no black for Grok).
-    var tint: SealPalette {
+    /// The tile's ink: three cool Dormer inks that sit together, each chosen away from its
+    /// company's own colours (no clay for Claude, no black or green for ChatGPT, no black for Grok).
+    enum Ink: Hashable, CaseIterable { case blueprint, slate, harbour }
+
+    var tint: Ink {
         switch id {
         case "claude": return .blueprint
         case "chatgpt": return .slate
-        case "grok": return .timber
-        default: return [.blueprint, .slate, .timber][abs(id.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }) % 3]
+        case "grok": return .harbour
+        default: return Ink.allCases[abs(id.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }) % Ink.allCases.count]
         }
     }
 
@@ -84,8 +86,12 @@ struct AssistantEntry: Identifiable, Equatable {
     /// connection), then connections none of them owns, grouped by label.
     static func entries(for connections: [ConnectConnection]) -> [AssistantEntry] {
         var rows: [AssistantEntry] = []
+        var claimed: Set<String> = []
         for kind in AssistantKind.all {
-            let owned = connections.filter { kind.owns($0) }
+            // Each connection is claimed once, by the first kind that owns it, so a label naming two
+            // assistants never yields two rows with one id.
+            let owned = connections.filter { kind.owns($0) && !claimed.contains($0.id) }
+            claimed.formUnion(owned.map(\.id))
             if owned.isEmpty {
                 rows.append(AssistantEntry(kind: kind, connection: nil, title: kind.name, ordinal: 1))
             } else {
@@ -93,7 +99,7 @@ struct AssistantEntry: Identifiable, Equatable {
             }
         }
         var others: [(kind: AssistantKind, connections: [ConnectConnection])] = []
-        for connection in connections where !AssistantKind.all.contains(where: { $0.owns(connection) }) {
+        for connection in connections where !claimed.contains(connection.id) {
             let key = connection.label.lowercased()
             if let index = others.firstIndex(where: { $0.kind.matches == [key] }) {
                 others[index].connections.append(connection)
@@ -127,7 +133,7 @@ struct AssistantEntry: Identifiable, Equatable {
 
 /// Dormer's own drafting tile for an assistant (no company mark: those need written permission).
 /// A solid squircle in the assistant's Dormer ink, a hairline drafting frame inset inside it, and
-/// the initials set in SF Pro Rounded: the solid ink gives it the app-icon weight of the Craft and
+/// two capitals in SF Pro bold condensed: the solid ink gives it the app-icon weight of the Craft and
 /// Notion anchors. No drop shadow: on the white card it reads as a smudge and breaks the card edge
 /// the density check measures. 36 in rows (radius 12), 56 in a sheet header (radius 16).
 struct AssistantLogoTile: View {
@@ -139,23 +145,28 @@ struct AssistantLogoTile: View {
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
     private var side: CGFloat { large ? 56 : rowSide }
 
-    /// Two letters, so Claude and ChatGPT never share a "C": "Cl", "Ch", "Gr".
+    /// Two capitals, so Claude and ChatGPT never share a "C": "CL", "CH", "GR". Capitals, because a
+    /// lower-case l at tile size reads as a capital I ("CI").
     static func initials(_ name: String) -> String {
         let letters = name.filter { $0.isLetter || $0.isNumber }
-        guard let first = letters.first else { return "·" }
-        return String(first).uppercased() + String(letters.dropFirst().prefix(1)).lowercased()
+        guard !letters.isEmpty else { return "·" }
+        return String(letters.prefix(2)).uppercased()
+    }
+
+    private var ink: Color {
+        switch kind.tint {
+        case .blueprint: return colors.action
+        case .slate: return colors.sealInk(.slate)
+        case .harbour: return AppColors.harbour
+        }
     }
 
     var body: some View {
-        let ink = colors.sealInk(kind.tint)
         let shape = RoundedRectangle(cornerRadius: large ? LHMetrics.tileRadius : LHMetrics.innerRadius, style: .continuous)
         // The drafting frame: concentric with the tile (radius 12 inside 16, 6 inside 12).
         let frame = RoundedRectangle(cornerRadius: large ? LHMetrics.innerRadius : 6, style: .continuous)
         Text(verbatim: Self.initials(kind.name))
-            .font(large ? .title2 : .subheadline)
-            .fontWeight(.bold)
-            .fontDesign(.rounded)
-            .tracking(-0.3)
+            .font(LHFont.tileMonogram(side: side))
             .foregroundStyle(colors.onAction)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
@@ -415,9 +426,9 @@ struct AssistantDetailView: View {
     private var connection: ConnectConnection? { account.connections.first { $0.id == connectionID } }
 
     var body: some View {
-        // The same name as its row ("Claude", "Claude Code", "Claude · 2").
-        let name = AssistantEntry.entries(for: account.connections).first { $0.connection?.id == connectionID }?.title
-            ?? connection?.label ?? ""
+        // The same name and tile as its row ("Claude", "Claude Code", "Claude · 2").
+        let entry = AssistantEntry.entries(for: account.connections).first { $0.connection?.id == connectionID }
+        let name = entry?.title ?? connection?.label ?? ""
         ScrollView {
             VStack(alignment: .leading, spacing: LHMetrics.sectionGap) {
                 if let connection {
@@ -453,7 +464,8 @@ struct AssistantDetailView: View {
         }
         .background(colors.background)
         .lhDetailScreen(name, back: LHBackAction(label: CC.t("assistants.title", "AI assistants"),
-                                                 identifier: "assistants.detail.back") { dismiss() })
+                                                 identifier: "assistants.detail.back") { dismiss() },
+                        leading: entry.map { AnyView(AssistantLogoTile(kind: $0.kind, large: true)) })
         .hidesAppTabBar()
         .confirmationDialog(CC.f("assistants.disconnect.title", "Disconnect %@?", name), isPresented: $confirmDisconnect,
                             titleVisibility: .visible) {

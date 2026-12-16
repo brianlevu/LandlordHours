@@ -710,6 +710,13 @@ enum LHFont {
         Font(frauncesUIFont(size: size, weight: 600, opticalSize: 144, tabular: true))
     }
 
+    /// An assistant tile's two capitals (AI assistants, 2026-12-16): SF Pro bold condensed, sized to
+    /// the tile so the capitals stand about 47% of its height (cap height is 0.70 em), the same
+    /// weight as the app's other leading glyphs. Condensed keeps "CH" inside the drafting frame.
+    static func tileMonogram(side: CGFloat) -> Font {
+        Font.system(size: side * 0.67, weight: .bold).width(.condensed)
+    }
+
     /// Screen titles at tab roots and collection roots (§1.14): Fraunces 34/500, scaled with
     /// `.largeTitle`. Display lines (Welcome, the milestone) use the same face.
     static func screenTitle(size: CGFloat = 34) -> Font {

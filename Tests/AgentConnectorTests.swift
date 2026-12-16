@@ -768,7 +768,11 @@ final class AssistantListTests: XCTestCase {
     }
 
     func testTileInitialsTellClaudeAndChatGPTApart() {
-        XCTAssertEqual(AssistantKind.all.map { AssistantLogoTile.initials($0.name) }, ["Cl", "Ch", "Gr"])
+        let marks = AssistantKind.all.map { AssistantLogoTile.initials($0.name) }
+        XCTAssertEqual(marks, ["CL", "CH", "GR"])
+        XCTAssertEqual(Set(marks).count, marks.count, "every tile reads differently")
+        // No letter that reads as another at tile size (l/I/1, O/0): Vision read "Cl" as "CI".
+        XCTAssertFalse(marks.joined().contains { "lI1O0".contains($0) }, marks.joined())
         XCTAssertEqual(Set(AssistantKind.all.map(\.tint)).count, 3, "each listed assistant has its own ink")
     }
 
