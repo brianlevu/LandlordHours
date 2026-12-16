@@ -4,7 +4,8 @@ import Foundation
 // MARK: - DEBUG: the AI assistants page without the network (UI tests and frame captures)
 //
 // `-DCDebugSignedIn google|apple` shows the signed-in page with two connected assistants and an
-// email; without it the page is signed out (unless a real session exists). Compiled out of Release.
+// email; without it the page is signed out (unless a real session exists). `-DCDebugConnections 0|1|2`
+// keeps only the first N of those connections (captures: none, one, two). Compiled out of Release.
 @MainActor
 enum DebugConnectFixtures {
     static func apply(to store: ConnectAccountStore) {
@@ -12,6 +13,8 @@ enum DebugConnectFixtures {
         guard let i = args.firstIndex(of: "-DCDebugSignedIn"), i + 1 < args.count,
               let provider = ConnectProvider(rawValue: args[i + 1]) else { return }
         let now = Date()
+        var keep = 2
+        if let c = args.firstIndex(of: "-DCDebugConnections"), c + 1 < args.count, let n = Int(args[c + 1]) { keep = max(0, n) }
         let email = provider == .apple ? "k7x2mq9p4d@privaterelay.appleid.com" : "pat.landlord@gmail.com"
         store.debugShowSignedIn(
             account: ConnectAccountView(id: "debug", logins: [.init(provider: provider.rawValue, email: email)]),
@@ -20,7 +23,7 @@ enum DebugConnectFixtures {
                                   connectedAt: now.addingTimeInterval(-86_400 * 3), lastUsedAt: now.addingTimeInterval(-7_200)),
                 ConnectConnection(id: "22222222-2222-4222-8222-222222222222", label: "ChatGPT", defaultPerson: "self",
                                   connectedAt: now.addingTimeInterval(-86_400), lastUsedAt: nil),
-            ],
+            ].prefix(keep).map { $0 },
             provider: provider)
     }
 }

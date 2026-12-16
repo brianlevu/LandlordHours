@@ -1,60 +1,60 @@
 import AuthenticationServices
 import SwiftUI
 
-// MARK: - Settings › AI assistants (spec §6.4; Brian's decisions 2026-12-14)
+// MARK: - Settings › AI assistants (spec §6.4; Brian's decisions 2026-12-14; redesign 2026-12-16)
 //
-// One Settings row opens this page. Signed out: what Dormer keeps, the trust line, and two equal
-// sign-in buttons (Apple and Google, each in its own branding). Signed in: the login in use, the
-// connected assistants with when each was last used (tap one to disconnect it), "How to connect"
-// with a copy button for the assistant link, then sign out and delete.
+// One Settings row opens this page. Owner's anchors (2026-12-16): "full of text, no visual design"
+// was the verdict on the old page, so it now copies the apps he picked.
+//   Signed out — hero + headline (Claude, How We Feel, Todoist): the finished house render, one
+//   Fraunces headline, one sub-line, then Continue with Apple and Continue with Google stacked at the
+//   bottom with one line of fine print.
+//   Signed in — logo rows with status (Mesh, Notion, Craft; Amie for "Connected"): a compact account
+//   row, one grouped list of assistants (Claude, ChatGPT, Grok, Muse), each "Connected · used 2h ago"
+//   in the positive tint or a trailing "Connect" capsule, one privacy line, then Sign out and Delete
+//   in their own group. A not-connected row opens the connect sheet (steps and the link live only
+//   there); a connected row opens its detail (last use, Disconnect). Parts: `AIAssistantsParts.swift`.
 //
-// Words the user never sees (§6.3): connector, MCP, server, token. Built like the other Settings
-// pages: `.lhTabScreen` with a back icon, grouped rows with hairlines, the reading column.
+// Words the user never sees (§6.3): MCP, server, token. Built on the scaffold like the other
+// Settings pages: `.lhTabScreen` with a back icon, grouped rows with hairlines, the reading column.
 
 struct AIAssistantsView: View {
     @ObservedObject var account: ConnectAccountStore = .shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var pendingDisconnect: ConnectConnection?
     @State private var confirmSignOut = false
     @State private var confirmDelete = false
-    @State private var copied = false
+    @State private var connectKind: AssistantKind?
+    @State private var detailID: String?
+    /// The visible height of the signed-out page, so the hero and headline sit centred above the
+    /// pinned buttons.
+    @State private var viewport: CGFloat = 0
     /// The sign-in pair's shared height: grows a little with text size so Google's one-line label
     /// fits, and stays equal for both buttons.
     @ScaledMetric(relativeTo: .body) private var scaledSignIn = LHButton.Metrics.primaryHeight
     @State private var googleHeight: CGFloat = 0
     private var signInHeight: CGFloat { min(scaledSignIn, LHButton.Metrics.primaryHeight * 1.4) }
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
+    private var ax: Bool { typeSize.isAccessibilitySize }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: LHMetrics.sectionGap) {
-                if account.isSignedIn {
-                    signedIn
-                } else {
-                    signedOut
-                }
+        Group {
+            if account.isSignedIn {
+                signedIn
+            } else {
+                signedOut
             }
-            .padding(.horizontal, LHMetrics.gutter)
-            .padding(.bottom, 24)
-            .frame(maxWidth: LHMetrics.readingColumn)
-            .frame(maxWidth: .infinity)
         }
         .background(colors.background)
         .lhTabScreen(CC.t("assistants.title", "AI assistants"), back: LHBackAction(identifier: "assistants.back") { dismiss() })
         .hidesAppTabBar()
         .refreshable { await refresh() }
         .task(id: account.isSignedIn) { await refresh() }
-        .confirmationDialog(pendingDisconnect.map { CC.f("assistants.disconnect.title", "Disconnect %@?", $0.label) } ?? "",
-                            isPresented: Binding(get: { pendingDisconnect != nil }, set: { if !$0 { pendingDisconnect = nil } }),
-                            titleVisibility: .visible, presenting: pendingDisconnect) { connection in
-            Button(CC.t("assistants.disconnect.confirm", "Disconnect"), role: .destructive) {
-                Task { _ = await account.disconnect(connection) }
-            }
-            Button(CC.t("common.cancel", "Cancel"), role: .cancel) {}
-        } message: { connection in
-            Text(CC.f("assistants.disconnect.message", "%@ can no longer send activities. Anything it sent that you haven’t confirmed is removed.", connection.label))
+        .sheet(item: $connectKind) { kind in
+            AssistantConnectSheet(kind: kind, link: account.environment.assistantLink)
+        }
+        .navigationDestination(item: $detailID) { id in
+            AssistantDetailView(connectionID: id)
         }
         .confirmationDialog(CC.t("assistants.signOut.title", "Sign out on this iPhone?"), isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button(CC.t("assistants.signOut.confirm", "Sign out"), role: .destructive) { Task { await account.signOut() } }
@@ -78,30 +78,75 @@ struct AIAssistantsView: View {
         await AgentInboxCollector.shared.collect(reason: "settings")
     }
 
-    // MARK: Signed out
+    // MARK: Signed out (hero + headline)
 
-    @ViewBuilder private var signedOut: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(CC.t("assistants.intro", "Tell an AI assistant like Claude what you did. You confirm it here in your Inbox."))
-                .font(.body)
-                .foregroundStyle(colors.textPrimary)
-        }
-        .accessibilityIdentifier("assistants.intro")
-
-        VStack(alignment: .leading, spacing: 8) {
-            LHSectionHeader(CC.t("assistants.keeps.header", "What Dormer keeps"))
-            LHRowGroup {
-                keepsRow("person.crop.circle", CC.t("assistants.keeps.login", "Your sign-in and its email"))
-                LHDivider(leadingInset: LHRow.browseDividerInset)
-                keepsRow("tray", CC.t("assistants.keeps.items", "Activities until you confirm them"))
-                LHDivider(leadingInset: LHRow.browseDividerInset)
-                keepsRow("sum", CC.t("assistants.keeps.totals", "Your hour totals, for assistants to read"))
+    private var signedOut: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                hero
+                VStack(spacing: 8) {
+                    Text(CC.t("assistants.out.headline", "Log hours from a chat"))
+                        .lhDisplayFont(.display)
+                        .foregroundStyle(colors.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("assistants.headline")
+                    Text(CC.t("assistants.out.sub", "Tell your assistant, then confirm in Inbox."))
+                        .font(.body)
+                        .foregroundStyle(colors.textSecondary)
+                        .accessibilityIdentifier("assistants.intro")
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                Spacer(minLength: 24)
+                // At AX the pair is as tall as the copy, so it scrolls with it instead of pinning over it.
+                if ax { signInStack.padding(.top, 8) }
             }
-            trustLine
+            .padding(.horizontal, LHMetrics.gutter)
+            .padding(.bottom, ax ? 24 : 0)
+            .frame(maxWidth: LHMetrics.readingColumn)
+            .frame(maxWidth: .infinity, minHeight: ax ? 0 : max(0, viewport))
         }
+        .scrollBounceBehavior(.basedOnSize)
+        // The height between the header and the pinned buttons (the proxy's size is already inside
+        // both safe-area insets), less the scaffold's top content margin, so the page fills the view
+        // without scrolling.
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height - LHScreenAnatomy.headerToContent
+        } action: { height in
+            viewport = height
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !ax {
+                signInStack
+                    .padding(.horizontal, LHMetrics.gutter)
+                    .padding(.top, 8)
+                    .padding(.bottom, 8)
+                    .frame(maxWidth: LHMetrics.readingColumn)
+                    .frame(maxWidth: .infinity)
+                    .background(colors.background)
+            }
+        }
+    }
 
+    /// The finished house: the brand's one render, shown on the page (never in a card, §H.1).
+    private var hero: some View {
+        let side = ax ? 180 : min(340, max(180, viewport * 0.48))
+        // The frame can be wider than the gutters allow; it is an overlay so it never widens the column.
+        return Color.clear
+            .frame(height: side)
+            .overlay {
+                CraftHouseView(stage: .complete, windowsLit: true, side: side, fillsStage: false)
+                    .frame(width: side, height: side)
+            }
+            // The frame has dead margin under the lot; the headline tucks into it.
+            .padding(.bottom, -side * 0.06)
+            .accessibilityHidden(true)
+    }
+
+    private var signInStack: some View {
         VStack(spacing: 12) {
-            SignInWithAppleButton(.signIn) { _ in } onCompletion: { _ in }
+            SignInWithAppleButton(.continue) { _ in } onCompletion: { _ in }
                 .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
                 .frame(height: max(signInHeight, googleHeight))
                 .frame(maxWidth: .infinity)
@@ -114,20 +159,20 @@ struct AIAssistantsView: View {
                 }
                 .disabled(account.phase != .signedOut)
                 .accessibilityIdentifier("assistants.signIn.apple")
-            // Google's own "G" (from the GoogleSignIn SDK resources) on a capsule that matches the Apple button,
-            // per Google's branding rules for custom sign-in buttons.
+            // Google's own "G" (from the GoogleSignIn SDK resources) on a capsule that matches the Apple
+            // button, per Google's branding rules for custom sign-in buttons.
             Button {
                 Task { await account.signInWithGoogle() }
             } label: {
                 HStack(spacing: 10) {
                     Image("google_g").resizable().scaledToFit().frame(width: 20, height: 20).accessibilityHidden(true)
-                    Text(CC.t("assistants.signIn.google", "Sign in with Google"))
+                    Text(CC.t("assistants.continue.google", "Continue with Google"))
                         .font(.body.weight(.semibold))
                         .foregroundStyle(colors.textPrimary)
                         .multilineTextAlignment(.center)
                 }
                 // The label never truncates: at the largest sizes it wraps, and the Apple button takes
-                // the same height so the two stay a pair (spec §3.5: two equal buttons).
+                // the same height so the two stay a pair.
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: signInHeight)
@@ -143,17 +188,17 @@ struct AIAssistantsView: View {
                 ProgressView().accessibilityIdentifier("assistants.signingIn")
             }
             problemLine
+            Text(trust)
+                .font(.footnote)
+                .foregroundStyle(colors.textSecondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("assistants.trust")
         }
     }
 
-    private func keepsRow(_ symbol: String, _ title: String) -> some View {
-        LHRow.Browse(title: title, systemImage: symbol, tint: .neutral, showsChevron: false, wrapsMeta: true)
-    }
-
-    private var trustLine: some View {
-        LHFootnote(CC.t("assistants.trust", "The AI company sees your chat and the hours Dormer shares."))
-            .accessibilityIdentifier("assistants.trust")
-    }
+    /// The one privacy line (spec D12), short enough for one line at the default size.
+    private var trust: String { CC.t("assistants.trust.short", "The AI company sees your chat and hours.") }
 
     @ViewBuilder private var problemLine: some View {
         if let problem = account.problem {
@@ -165,53 +210,61 @@ struct AIAssistantsView: View {
         }
     }
 
-    // MARK: Signed in
+    // MARK: Signed in (logo rows with status)
 
-    @ViewBuilder private var signedIn: some View {
-        LHRowGroup {
-            LHRow.Browse(title: loginTitle, meta: account.loginSummary?.email.map { Self.breakableLink($0, anywhere: typeSize.isAccessibilitySize) }, systemImage: loginSymbol, tint: .neutral, showsChevron: false)
-                .accessibilityIdentifier("assistants.login")
-        }
+    private var signedIn: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: LHMetrics.sectionGap) {
+                LHRowGroup {
+                    LHRow.Browse(title: loginLine, showsChevron: false) { ProviderTile(provider: account.loginSummary?.provider) }
+                        .accessibilityLabel(Text(loginAccessibility))
+                        .accessibilityIdentifier("assistants.login")
+                }
 
-        VStack(alignment: .leading, spacing: 8) {
-            LHSectionHeader(CC.t("assistants.connected.header", "Connected assistants"))
-            LHRowGroup {
-                if account.connections.isEmpty {
-                    LHRow.Browse(title: account.connectionsLoaded
-                                    ? CC.t("assistants.connected.none", "None yet")
-                                    : CC.t("assistants.connected.loading", "Checking…"),
-                                 meta: account.connectionsLoaded ? CC.t("assistants.connected.noneMeta", "Follow How to connect below.") : nil,
-                                 systemImage: "sparkles", tint: .neutral, showsChevron: false)
-                        .accessibilityIdentifier("assistants.connected.none")
-                } else {
-                    ForEach(Array(account.connections.enumerated()), id: \.element.id) { index, connection in
-                        if index > 0 { LHDivider(leadingInset: LHRow.browseDividerInset) }
-                        LHRow.Browse(title: connection.label, meta: lastUsed(connection), value: CC.t("assistants.disconnect.value", "Disconnect"),
-                                     systemImage: "sparkles", tint: .action, showsChevron: false) {
-                            pendingDisconnect = connection
+                VStack(alignment: .leading, spacing: 8) {
+                    LHSectionHeader(CC.t("assistants.list.header", "Assistants"))
+                    LHRowGroup {
+                        let entries = AssistantEntry.entries(for: account.connections)
+                        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                            if index > 0 { LHDivider(leadingInset: LHRow.browseDividerInset) }
+                            AssistantRow(name: entry.kind.name, status: status(entry)) {
+                                if let connection = entry.connection { detailID = connection.id } else { connectKind = entry.kind }
+                            }
+                            .accessibilityIdentifier("assistants.row.\(entry.kind.id)")
                         }
-                        .accessibilityHint(CC.t("assistants.disconnect.hint", "Disconnects this assistant"))
-                        .accessibilityIdentifier("assistants.connection.\(index)")
+                    }
+                    Label(trust, systemImage: "lock.fill")
+                        .font(.footnote)
+                        .foregroundStyle(colors.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 4)
+                        .accessibilityIdentifier("assistants.trust")
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    problemLine
+                    LHRowGroup {
+                        LHRow.Browse(title: CC.t("assistants.signOut.row", "Sign out"), systemImage: "rectangle.portrait.and.arrow.right",
+                                     tint: .neutral, showsChevron: false) { confirmSignOut = true }
+                            .accessibilityIdentifier("assistants.signOut")
+                        LHDivider(leadingInset: LHRow.browseDividerInset)
+                        LHRow.Browse(title: CC.t("assistants.delete.row", "Delete Dormer account"), systemImage: "trash",
+                                     tint: .destructive, showsChevron: false) { confirmDelete = true }
+                            .accessibilityIdentifier("assistants.delete")
                     }
                 }
             }
-            trustLine
+            .padding(.horizontal, LHMetrics.gutter)
+            .padding(.bottom, 24)
+            .frame(maxWidth: LHMetrics.readingColumn)
+            .frame(maxWidth: .infinity)
         }
+    }
 
-        howToConnect
-
-        VStack(alignment: .leading, spacing: 8) {
-            problemLine
-            LHRowGroup {
-                LHRow.Browse(title: CC.t("assistants.signOut.row", "Sign out"), systemImage: "rectangle.portrait.and.arrow.right",
-                             tint: .neutral, showsChevron: false) { confirmSignOut = true }
-                    .accessibilityIdentifier("assistants.signOut")
-                LHDivider(leadingInset: LHRow.browseDividerInset)
-                LHRow.Browse(title: CC.t("assistants.delete.row", "Delete Dormer account"), systemImage: "trash",
-                             tint: .destructive, showsChevron: false) { confirmDelete = true }
-                    .accessibilityIdentifier("assistants.delete")
-            }
-        }
+    private func status(_ entry: AssistantEntry) -> AssistantRow.Status {
+        if let connection = entry.connection { return .connected(lastUsed: connection.lastUsedAt) }
+        return account.connectionsLoaded ? .notConnected : .checking
     }
 
     /// Also used for the sign-in email. A zero-width space after each "-", "." and "/" so a long link wraps there and never gains a
@@ -226,53 +279,14 @@ struct AIAssistantsView: View {
         return out
     }
 
-    private var howToConnect: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            LHSectionHeader(CC.t("assistants.how.header", "How to connect"))
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
-                    step(1, CC.t("assistants.how.step1", "In your assistant, add a custom connector."))
-                    step(2, CC.t("assistants.how.step2", "Paste the Dormer link."))
-                    step(3, CC.t("assistants.how.step3", "Sign in as you do here."))
-                }
-                // Breaks only after "-", "." and "/" (zero-width spaces), never with an added hyphen,
-                // so the link reads exactly as it must be typed. Copy link sends the plain string.
-                Text(verbatim: Self.breakableLink(account.environment.assistantLink, anywhere: typeSize.isAccessibilitySize))
-                    .font(.subheadline.monospaced())
-                    .foregroundStyle(colors.textSecondary)
-                    .accessibilityLabel(Text(verbatim: account.environment.assistantLink))
-                    .accessibilityIdentifier("assistants.link")
-                Button {
-                    UIPasteboard.general.string = account.environment.assistantLink
-                    Analytics.assistantLinkCopied()
-                    copied = true
-                    UIAccessibility.post(notification: .announcement, argument: CC.t("assistants.how.copied", "Link copied"))
-                    Task { try? await Task.sleep(for: .seconds(2)); copied = false }
-                } label: {
-                    Label(copied ? CC.t("assistants.how.copied", "Link copied") : CC.t("assistants.how.copy", "Copy link"),
-                          systemImage: copied ? "checkmark" : "doc.on.doc")
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .buttonStyle(LHButton.secondary)
-                .accessibilityIdentifier("assistants.copyLink")
-            }
-            .padding(LHMetrics.cardPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(colors.backgroundSecondary, in: RoundedRectangle(cornerRadius: LHMetrics.cardRadius, style: .continuous))
-        }
+    /// The account row: the email alone (the tile names the provider), or the provider when there is none.
+    private var loginLine: String {
+        guard let email = account.loginSummary?.email else { return loginTitle }
+        return Self.breakableLink(email, anywhere: ax)
     }
 
-    private func step(_ n: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(verbatim: "\(n).")
-                .font(.body.monospacedDigit())
-                .foregroundStyle(colors.textSecondary)
-                .accessibilityHidden(true)
-            Text(text)
-                .font(.body)
-                .foregroundStyle(colors.textPrimary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
+    private var loginAccessibility: String {
+        [loginTitle, account.loginSummary?.email].compactMap { $0 }.joined(separator: ", ")
     }
 
     private var loginTitle: String {
@@ -281,14 +295,8 @@ struct AIAssistantsView: View {
         default: return CC.t("assistants.login.google", "Signed in with Google")
         }
     }
-
-    private var loginSymbol: String { account.loginSummary?.provider == .apple ? "apple.logo" : "person.crop.circle" }
-
-    private func lastUsed(_ connection: ConnectConnection) -> String {
-        guard let date = connection.lastUsedAt else { return CC.t("assistants.lastUsed.never", "Not used yet") }
-        return CC.f("assistants.lastUsed", "Last used %@", date.formatted(.relative(presentation: .named)))
-    }
 }
+
 
 // MARK: - Strings (table "Connect", `Sources/Resources/Strings/Connect.xcstrings`)
 

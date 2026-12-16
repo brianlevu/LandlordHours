@@ -60,26 +60,37 @@ final class AIAssistantsUITests: XCTestCase {
         launchSettings(["-LHOpenAssistants"])
         XCTAssertTrue(any("assistants.signIn.apple").waitForExistence(timeout: 5))
         XCTAssertTrue(any("assistants.signIn.google").exists)
-        XCTAssertTrue(app.staticTexts["Tell an AI assistant like Claude what you did. You confirm it here in your Inbox."].exists)
-        XCTAssertFalse(any("assistants.copyLink").exists, "How to connect shows once signed in")
+        XCTAssertTrue(app.staticTexts["Tell your assistant what you did"].exists)
+        XCTAssertFalse(any("assistants.copyLink").exists, "the link shows only in a connect sheet")
     }
 
     func testSignedInListsAssistantsAndCopiesTheLink() {
         launchSettings(["-LHOpenAssistants", "-DCDebugSignedIn", "google"])
         XCTAssertTrue(any("assistants.login").waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Claude"].exists)
-        XCTAssertTrue(app.staticTexts["ChatGPT"].exists)
-        XCTAssertTrue(app.staticTexts["https://dormer-connect.altaiventures.co/mcp"].exists)
+        for id in ["claude", "chatgpt", "grok", "muse"] {
+            XCTAssertTrue(any("assistants.row.\(id)").exists, "a row for \(id)")
+        }
+        let link = "https://dormer-connect.altaiventures.co/mcp"
+        XCTAssertFalse(app.staticTexts[link].exists, "the link never shows on the main page")
 
-        let copy = app.buttons["assistants.copyLink"]
-        for _ in 0..<4 where !copy.isHittable { app.swipeUp() }
-        copy.tap()
+        // A not-connected row opens its sheet: three steps, the link, Copy link.
+        any("assistants.row.grok").tap()
+        XCTAssertTrue(any("assistants.sheet").waitForExistence(timeout: 3))
+        XCTAssertTrue(any("assistants.sheet.step.2").exists)
+        XCTAssertTrue(app.staticTexts[link].exists)
+        app.buttons["assistants.copyLink"].tap()
         XCTAssertTrue(app.buttons["Link copied"].waitForExistence(timeout: 2))
+        app.buttons["sheet.close"].tap()
 
-        for _ in 0..<4 where !any("assistants.connection.0").isHittable { app.swipeDown() }
-        any("assistants.connection.0").tap()
-        let disconnect = app.buttons["Disconnect"]
-        XCTAssertTrue(disconnect.waitForExistence(timeout: 3), "Disconnect asks first")
+        // A connected row opens its detail; Disconnect asks first.
+        let claude = any("assistants.row.claude")
+        XCTAssertTrue(claude.waitForExistence(timeout: 3))
+        claude.tap()
+        let disconnect = any("assistants.detail.disconnect")
+        XCTAssertTrue(disconnect.waitForExistence(timeout: 3))
+        XCTAssertTrue(any("assistants.detail.lastUsed").exists)
+        disconnect.tap()
+        XCTAssertTrue(app.buttons["Disconnect"].waitForExistence(timeout: 3), "Disconnect asks first")
         XCTAssertTrue(app.staticTexts["Disconnect Claude?"].exists)
     }
 

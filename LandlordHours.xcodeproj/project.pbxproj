@@ -355,6 +355,7 @@
 		E737949D84FB21B01C9FE4D5 /* EndOfEventScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC43B41C69DCEC558B83DE87 /* EndOfEventScheduler.swift */; };
 		E7C67889F1F2B1F8138B9B71 /* InboxUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00D256C8A4030CDDD3F2378D /* InboxUITests.swift */; };
 		E7CA013C3EF02B9CC5FA4027 /* note-eval-holdout.json in Resources */ = {isa = PBXBuildFile; fileRef = BA31601C38A6E71EFA952282 /* note-eval-holdout.json */; };
+		E8B67F9EB5816BE7E02E8E2E /* AIAssistantsParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C0D49AF3F93FA92F83DE782 /* AIAssistantsParts.swift */; };
 		E921C9D24124044AB465A7DB /* WidgetSurfaceBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99096EBDE77C1CE1D796608 /* WidgetSurfaceBuilder.swift */; };
 		E93ED1B429CD34F6952A626F /* LandlordHoursWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7493CFECA677F1DAA290CB0D /* LandlordHoursWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		E9CC6ED534B7D4F21DE40660 /* EntrySource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E7BE1FCB22BC25EDC53F05 /* EntrySource.swift */; };
@@ -646,6 +647,7 @@
 		88EB65548BCE9E289909864C /* LHToast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LHToast.swift; sourceTree = "<group>"; };
 		895DED5292E6EFA986E744B1 /* TodayLoadingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayLoadingUITests.swift; sourceTree = "<group>"; };
 		8A54829DDFF26CDE3B4C1D9D /* LogTimeBeamTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogTimeBeamTests.swift; sourceTree = "<group>"; };
+		8C0D49AF3F93FA92F83DE782 /* AIAssistantsParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAssistantsParts.swift; sourceTree = "<group>"; };
 		8ECAFCEE564238A9F072F51B /* PolishGateCaptureUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolishGateCaptureUITests.swift; sourceTree = "<group>"; };
 		8F16B919639EBDE7C821FEC2 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		90A3CBC1F21A4C15B3C86816 /* TimerClockSizeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerClockSizeTests.swift; sourceTree = "<group>"; };
@@ -1050,6 +1052,7 @@
 		748EAC1E8EE160468977505B /* Settings */ = {
 			isa = PBXGroup;
 			children = (
+				8C0D49AF3F93FA92F83DE782 /* AIAssistantsParts.swift */,
 				AAC0BCD64D2B48AA25B1ACC9 /* AIAssistantsView.swift */,
 				012E05E76961257182AD3D43 /* SettingsStrings.swift */,
 			);
@@ -1831,6 +1834,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E8B67F9EB5816BE7E02E8E2E /* AIAssistantsParts.swift in Sources */,
 				4B1D908C8E227203BAC3E522 /* AIAssistantsView.swift in Sources */,
 				A72762E0F4CE4DEFA07D9C28 /* AITimeEntryService.swift in Sources */,
 				46BCAF34FC7F13A3697E58B3 /* AccountChangedSheet.swift in Sources */,
