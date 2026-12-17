@@ -1,0 +1,559 @@
+import SwiftUI
+
+// MARK: - Settings › AI assistants: the parts (redesign 2026-12-16)
+//
+// The owner picked two anchors: "hero + headline" for signed out (Claude, How We Feel, Todoist) and
+// "logo rows with status" for signed in (Mesh, Notion, Craft; Amie for the connected look). This
+// file holds the pieces the page is built from: the assistant list, the logo tile, the row, the
+// connect sheet (steps and the link live only there) and the connected detail.
+//
+// Logos: each company's mark needs its written permission (docs/design/third-party-marks.md), so every
+// tile is Dormer's own drafting tile with the assistant's initials. A brand logo is never drawn in code.
+
+/// One assistant the page offers. The name is a brand name, so it is never translated.
+struct AssistantKind: Identifiable, Hashable {
+    let id: String
+    let name: String
+    /// Lower-cased words that tie a server connection's label to this assistant.
+    let matches: [String]
+    /// The tile's ink: the assistant ramp (AppColors.assistantInk*), each step chosen away from its
+    /// company's own colours (no clay for Claude, no black or green for ChatGPT, no black for Grok).
+    enum Ink: Hashable, CaseIterable { case deep, steel, sky }
+
+    var tint: Ink {
+        switch id {
+        case "claude": return .deep
+        case "chatgpt": return .steel
+        case "grok": return .sky
+        default: return Ink.allCases[abs(id.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }) % Ink.allCases.count]
+        }
+    }
+
+    static let claude = AssistantKind(id: "claude", name: "Claude", matches: ["claude", "anthropic"])
+    static let chatGPT = AssistantKind(id: "chatgpt", name: "ChatGPT", matches: ["chatgpt", "openai"])
+    static let grok = AssistantKind(id: "grok", name: "Grok", matches: ["grok", "xai"])
+
+    /// The rows in page order. Muse has no row (spec §5.6/D10: it uses a personal key from the web
+    /// account page); adding a kind here brings a row back with no other change.
+    static let all: [AssistantKind] = [.claude, .chatGPT, .grok]
+
+    /// A connection whose label names no known assistant still gets a row, under its own label.
+    static func other(_ label: String) -> AssistantKind {
+        AssistantKind(id: "other." + label.lowercased(), name: label, matches: [label.lowercased()])
+    }
+
+    func owns(_ connection: ConnectConnection) -> Bool {
+        let label = connection.label.lowercased()
+        return matches.contains { label.contains($0) }
+    }
+
+    /// The three steps in that assistant's own words.
+    var steps: [String] {
+        let last = CC.t("assistants.step.signIn", "Sign in as you do here.")
+        switch id {
+        case "claude":
+            return [CC.t("assistants.step.claude.1", "In Claude, open Settings › Connectors."),
+                    CC.t("assistants.step.addPaste", "Add a custom connector. Paste the link."), last]
+        case "chatgpt":
+            return [CC.t("assistants.step.chatgpt.1", "On chatgpt.com, open Settings › Apps."),
+                    CC.t("assistants.step.chatgpt.2", "Create an app. Paste the link."), last]
+        case "grok":
+            return [CC.t("assistants.step.grok.1", "In Grok, open Settings › Connectors."),
+                    CC.t("assistants.step.addPaste", "Add a custom connector. Paste the link."), last]
+        default:
+            return [CC.t("assistants.step.other.1", "In your assistant, open its settings."),
+                    CC.t("assistants.step.addPaste", "Add a custom connector. Paste the link."), last]
+        }
+    }
+}
+
+/// A row of the signed-in list: an assistant with no connection (the "Connect" row), or one of its
+/// connections. Every connection gets its own row, so each one can be opened and disconnected.
+struct AssistantEntry: Identifiable, Equatable {
+    let kind: AssistantKind
+    let connection: ConnectConnection?
+    /// The row's name: the assistant's name for its first connection; a later one shows its own
+    /// label ("Claude Code") when that tells it apart, else "Claude · 2".
+    let title: String
+    /// 1 for the assistant's first row, 2 for its second connection, and so on.
+    let ordinal: Int
+
+    /// The connection's own id, so two connections never share a row identity.
+    var id: String { connection?.id ?? "kind." + kind.id }
+    var accessibilityID: String { ordinal > 1 ? "assistants.row.\(kind.id).\(ordinal)" : "assistants.row.\(kind.id)" }
+
+    /// The listed assistants in order (one "Connect" row each when unconnected, else one row per
+    /// connection), then connections none of them owns, grouped by label.
+    static func entries(for connections: [ConnectConnection]) -> [AssistantEntry] {
+        var rows: [AssistantEntry] = []
+        var claimed: Set<String> = []
+        for kind in AssistantKind.all {
+            // Each connection is claimed once, by the first kind that owns it, so a label naming two
+            // assistants never yields two rows with one id.
+            let owned = connections.filter { kind.owns($0) && !claimed.contains($0.id) }
+            claimed.formUnion(owned.map(\.id))
+            if owned.isEmpty {
+                rows.append(AssistantEntry(kind: kind, connection: nil, title: kind.name, ordinal: 1))
+            } else {
+                rows += group(kind, owned)
+            }
+        }
+        var others: [(kind: AssistantKind, connections: [ConnectConnection])] = []
+        for connection in connections where !claimed.contains(connection.id) {
+            let key = connection.label.lowercased()
+            if let index = others.firstIndex(where: { $0.kind.matches == [key] }) {
+                others[index].connections.append(connection)
+            } else {
+                others.append((AssistantKind.other(connection.label), [connection]))
+            }
+        }
+        for other in others { rows += group(other.kind, other.connections) }
+        return rows
+    }
+
+    private static func group(_ kind: AssistantKind, _ owned: [ConnectConnection]) -> [AssistantEntry] {
+        var used: Set<String> = [kind.name.lowercased()]
+        return owned.enumerated().map { index, connection in
+            let label = connection.label.trimmingCharacters(in: .whitespacesAndNewlines)
+            let title: String
+            if index == 0 {
+                title = kind.name
+            } else if !label.isEmpty, !used.contains(label.lowercased()) {
+                title = label
+            } else {
+                title = "\(kind.name) · \(index + 1)"
+            }
+            used.insert(title.lowercased())
+            return AssistantEntry(kind: kind, connection: connection, title: title, ordinal: index + 1)
+        }
+    }
+}
+
+// MARK: - Logo tile
+
+/// Dormer's own drafting tile for an assistant (no company mark: those need written permission).
+/// A solid squircle in the assistant's Dormer ink, a hairline drafting frame inset inside it, and
+/// two capitals in SF Pro bold condensed: the solid ink gives it the app-icon weight of the Craft and
+/// Notion anchors. No drop shadow: on the white card it reads as a smudge and breaks the card edge
+/// the density check measures. 36 in rows (radius 12), 56 in a sheet header (radius 16).
+struct AssistantLogoTile: View {
+    let kind: AssistantKind
+    var large = false
+    /// The detail row's tile grows with Dynamic Type, so the back circle never dwarfs it at AX.
+    var scalesWithText = false
+
+    @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric(relativeTo: .body) private var rowSide: CGFloat = 36
+    @ScaledMetric(relativeTo: .title) private var heroSide: CGFloat = 56
+    private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
+    private var side: CGFloat { large ? (scalesWithText ? heroSide : 56) : rowSide }
+
+    /// Two capitals, so Claude and ChatGPT never share a "C": "CL", "CH", "GR". Capitals, because a
+    /// lower-case l at tile size reads as a capital I ("CI").
+    static func initials(_ name: String) -> String {
+        let letters = name.filter { $0.isLetter || $0.isNumber }
+        guard !letters.isEmpty else { return "·" }
+        return String(letters.prefix(2)).uppercased()
+    }
+
+    private var ink: Color {
+        switch kind.tint {
+        case .deep: return AppColors.assistantInkDeep
+        case .steel: return AppColors.assistantInkSteel
+        case .sky: return AppColors.assistantInkSky
+        }
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: large ? LHMetrics.tileRadius : LHMetrics.innerRadius, style: .continuous)
+        // The drafting frame: concentric with the tile (radius 12 inside 16, 6 inside 12).
+        let frame = RoundedRectangle(cornerRadius: large ? LHMetrics.innerRadius : 6, style: .continuous)
+        Text(verbatim: Self.initials(kind.name))
+            .font(LHFont.tileMonogram(side: side))
+            .foregroundStyle(colors.onAction)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .frame(width: side, height: side)
+            .background(ink, in: shape)
+            .overlay(frame.strokeBorder(colors.onAction.opacity(0.32), lineWidth: LHMetrics.hairline).padding(large ? 4 : 3.5))
+            .accessibilityHidden(true)
+    }
+}
+
+/// The sign-in provider's glyph in the same 36 tile: Apple's symbol, or Google's own "G".
+struct ProviderTile: View {
+    let provider: ConnectProvider?
+
+    @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 36
+    private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
+
+    var body: some View {
+        Group {
+            if provider == .google {
+                Image("google_g").resizable().scaledToFit().frame(width: side * 0.5, height: side * 0.5)
+            } else {
+                Image(systemName: "apple.logo").font(.body).foregroundStyle(colors.textPrimary)
+            }
+        }
+        .frame(width: side, height: side)
+        .background(colors.backgroundTertiary, in: RoundedRectangle(cornerRadius: LHMetrics.innerRadius, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+/// The compact account row: the provider's tile and the email. The email wraps at its break points
+/// (never cut short), so a long relay address stays whole at every text size.
+struct AccountRow: View {
+    let provider: ConnectProvider?
+    let line: String
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
+
+    var body: some View {
+        // At AX the tile is left out so the email has the full row width and the card stays under a
+        // fifth of the screen (D6); VoiceOver still names the provider.
+        HStack(spacing: 12) {
+            if !typeSize.isAccessibilitySize { ProviderTile(provider: provider) }
+            Text(verbatim: line)
+                .font(.body)
+                .foregroundStyle(colors.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(LHRow.insets)
+        .frame(minHeight: LHMetrics.rowMinHeight)
+        .accessibilityElement(children: .ignore)
+    }
+}
+
+// MARK: - Row
+
+/// One assistant in the list: logo tile, name, and either "Connected · used 2h ago" in the positive
+/// tint (Amie) or a trailing "Connect" capsule (Notion, Craft). The whole row is the one target; the
+/// capsule is a label, not a second button (standard: no button inside a row).
+struct AssistantRow: View {
+    enum Status: Equatable {
+        case connected(lastUsed: Date?)
+        case notConnected
+        case checking
+    }
+
+    let kind: AssistantKind
+    let name: String
+    let status: Status
+    let action: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
+    private var ax: Bool { typeSize.isAccessibilitySize }
+
+    var body: some View {
+        Button(action: action) {
+            // At AX the tile sits above the name, so "Connected" never breaks inside the word.
+            let layout = ax ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+            layout {
+                AssistantLogoTile(kind: kind)
+                VStack(alignment: .leading, spacing: ax ? 6 : 2) {
+                    Text(verbatim: name)
+                        .font(.body)
+                        .foregroundStyle(colors.textPrimary)
+                    if case .connected(let date) = status {
+                        Text(Self.connectedLine(date))
+                            .font(.subheadline)
+                            .foregroundStyle(colors.positive)
+                            .lineLimit(ax ? nil : 1)
+                    }
+                    // At AX the capsule drops under the name so the name keeps the width.
+                    if ax, status == .notConnected { capsule }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !ax {
+                    switch status {
+                    case .connected: LHChevron()
+                    case .notConnected: capsule
+                    case .checking: ProgressView().accessibilityHidden(true)
+                    }
+                }
+            }
+            .padding(LHRow.insets)
+            .frame(minHeight: LHMetrics.rowTargetHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LHButton.press)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: name))
+        .accessibilityValue(accessibilityValue)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var capsule: some View {
+        Text(CC.t("assistants.connect.cta", "Connect"))
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(colors.action)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(colors.actionSurface, in: Capsule())
+    }
+
+    private var accessibilityValue: String {
+        switch status {
+        case .connected(let date): return Self.connectedLine(date)
+        // The same word as the visible capsule, so VoiceOver and the screen agree.
+        case .notConnected: return CC.t("assistants.connect.cta", "Connect")
+        case .checking: return CC.t("assistants.connected.loading", "Checking…")
+        }
+    }
+
+    /// "Connected · used 2h ago", or "Connected · not used yet".
+    static func connectedLine(_ lastUsed: Date?, now: Date = .now) -> String {
+        guard let lastUsed else { return CC.t("assistants.status.unused", "Connected · not used yet") }
+        return CC.f("assistants.status.used", "Connected · used %@", ago(lastUsed, now: now))
+    }
+
+    /// "2h ago", "3d ago": the abbreviated relative style, so the status stays on one line.
+    static func ago(_ date: Date, now: Date = .now) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        formatter.dateTimeStyle = .numeric
+        return formatter.localizedString(for: min(date, now), relativeTo: now)
+    }
+}
+
+// MARK: - Connect sheet
+
+/// A not-connected assistant: its three steps and the Copy link button. The long link appears only
+/// here, never on the main page.
+struct AssistantConnectSheet: View {
+    let kind: AssistantKind
+    let link: String
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.dismiss) private var dismiss
+    @State private var copied = false
+    @ScaledMetric(relativeTo: .body) private var numberSide: CGFloat = 36
+    private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: LHMetrics.sectionGap) {
+                LHRowGroup {
+                    ForEach(Array(kind.steps.enumerated()), id: \.offset) { index, step in
+                        if index > 0 { LHDivider(leadingInset: LHRow.browseDividerInset) }
+                        HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
+                            Text(verbatim: "\(index + 1)")
+                                .font(.body.weight(.semibold))
+                                .fontDesign(.rounded)
+                                .monospacedDigit()
+                                .foregroundStyle(colors.action)
+                                .frame(width: numberSide, height: numberSide)
+                                .background(colors.actionSurface, in: Circle())
+                                .accessibilityHidden(true)
+                            Text(step)
+                                .font(.body)
+                                .foregroundStyle(colors.textPrimary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(LHRow.insets)
+                        .frame(minHeight: LHMetrics.rowTargetHeight)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("assistants.sheet.step.\(index)")
+                    }
+                }
+
+                // The link as its own row. It breaks only after "-", "." and "/", never with an added
+                // hyphen, so it reads exactly as it must be typed. Copy link sends the plain string.
+                LHRowGroup {
+                    HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
+                        LHRowGlyph(systemImage: "link", tint: .neutral)
+                        Text(verbatim: AIAssistantsView.breakableLink(link, anywhere: typeSize.isAccessibilitySize))
+                            .font(.footnote.monospaced())
+                            .foregroundStyle(colors.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(LHRow.insets)
+                    .frame(minHeight: LHMetrics.rowTargetHeight)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: link))
+                    .accessibilityIdentifier("assistants.link")
+                }
+            }
+            .padding(.horizontal, LHMetrics.gutter)
+            .padding(.bottom, 16)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .lhSheetScreen(CC.f("assistants.connect.title", "Connect %@", kind.name), style: .detail,
+                       leading: AnyView(AssistantLogoTile(kind: kind, large: true)),
+                       onClose: { dismiss() }, background: colors.background)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button {
+                UIPasteboard.general.string = link
+                Analytics.assistantLinkCopied()
+                copied = true
+                UIAccessibility.post(notification: .announcement, argument: CC.t("assistants.how.copied", "Link copied"))
+                Task { try? await Task.sleep(for: .seconds(2)); copied = false }
+            } label: {
+                Label(copied ? CC.t("assistants.how.copied", "Link copied") : CC.t("assistants.how.copy", "Copy link"),
+                      systemImage: copied ? "checkmark" : "doc.on.doc")
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .buttonStyle(LHButton.primary)
+            .padding(.horizontal, LHMetrics.gutter)
+            .padding(.vertical, 8)
+            // Fill to the bottom edge too, so no step shows through under the button.
+            .background(colors.background.ignoresSafeArea(edges: .bottom))
+            // At AX the steps scroll under the pinned button: a 24pt fade, not a hard edge (§2).
+            .overlay(alignment: .top) {
+                if typeSize.isAccessibilitySize {
+                    LinearGradient(colors: [colors.background.opacity(0), colors.background],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: LHSheet<EmptyView, EmptyView, EmptyView>.footerFadeHeight)
+                        .offset(y: -LHSheet<EmptyView, EmptyView, EmptyView>.footerFadeHeight)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityIdentifier("assistants.copyLink")
+        }
+        .background(colors.background.ignoresSafeArea())
+        // Tall enough for the steps, the link and the button at the default size; full height at AX.
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.fraction(0.62), .large])
+        .presentationDragIndicator(.visible)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("assistants.sheet")
+    }
+}
+
+// MARK: - Connected detail
+
+/// A connected assistant: when it was connected and last used, and Disconnect.
+struct AssistantDetailView: View {
+    let connectionID: String
+    @ObservedObject var account: ConnectAccountStore = .shared
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmDisconnect = false
+    private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
+    private var connection: ConnectConnection? { account.connections.first { $0.id == connectionID } }
+
+    var body: some View {
+        // The same name and tile as its row ("Claude", "Claude Code", "Claude · 2").
+        let entry = AssistantEntry.entries(for: account.connections).first { $0.connection?.id == connectionID }
+        let name = entry?.title ?? connection?.label ?? ""
+        ScrollView {
+            VStack(alignment: .leading, spacing: LHMetrics.sectionGap) {
+                if let connection {
+                    LHRowGroup {
+                        // Amie's connected pattern: the identity row (tile + "Connected"; "Last used" says when; no label, no
+                        // second copy of the name), then the facts as plain value rows on one left edge.
+                        if let entry {
+                            IdentityRow(kind: entry.kind, status: CC.t("assistants.detail.connected", "Connected"))
+                                .accessibilityIdentifier("assistants.detail.identity")
+                        }
+                        LHDivider(leadingInset: LHRow.insets.leading)
+                        DetailRow(label: CC.t("assistants.detail.lastUsed", "Last used")) {
+                            Text(connection.lastUsedAt.map { $0.formatted(.relative(presentation: .named)) }
+                                 ?? CC.t("assistants.lastUsed.never", "Not used yet"))
+                                .foregroundStyle(colors.textSecondary)
+                        }
+                        .accessibilityIdentifier("assistants.detail.lastUsed")
+                        LHDivider(leadingInset: LHRow.insets.leading)
+                        DetailRow(label: CC.t("assistants.detail.since", "Connected on")) {
+                            Text(connection.connectedAt.formatted(.dateTime.month(.abbreviated).day().year()))
+                                .foregroundStyle(colors.textSecondary)
+                        }
+                    }
+                    LHRowGroup {
+                        LHRow.Browse(title: CC.t("assistants.disconnect.confirm", "Disconnect"), systemImage: "xmark",
+                                     tint: .destructive, showsChevron: false) { confirmDisconnect = true }
+                            .accessibilityIdentifier("assistants.detail.disconnect")
+                    }
+                }
+            }
+            .padding(.horizontal, LHMetrics.gutter)
+            .padding(.bottom, 24)
+            .frame(maxWidth: LHMetrics.readingColumn)
+            .frame(maxWidth: .infinity)
+        }
+        .background(colors.background)
+        .lhDetailScreen(name, back: LHBackAction(label: CC.t("assistants.title", "AI assistants"),
+                                                 identifier: "assistants.detail.back") { dismiss() })
+        .hidesAppTabBar()
+        .confirmationDialog(CC.f("assistants.disconnect.title", "Disconnect %@?", name), isPresented: $confirmDisconnect,
+                            titleVisibility: .visible) {
+            Button(CC.t("assistants.disconnect.confirm", "Disconnect"), role: .destructive) {
+                guard let connection else { return }
+                Task { if await account.disconnect(connection) { dismiss() } }
+            }
+            Button(CC.t("common.cancel", "Cancel"), role: .cancel) {}
+        } message: {
+            Text(CC.f("assistants.disconnect.message", "%@ can no longer send activities. Anything it sent that you haven’t confirmed is removed.", name))
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("assistants.detail")
+    }
+}
+
+/// The first row of the detail group: the assistant's tile, then its status line in the positive
+/// colour. 56pt tile + 5pt above and below = 66pt, inside the 44-68pt value-row band. At AX the tile
+/// stacks above the status line and both grow with the text.
+private struct IdentityRow: View {
+    let kind: AssistantKind
+    let status: String
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
+
+    var body: some View {
+        let ax = typeSize.isAccessibilitySize
+        let layout = ax ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                        : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            AssistantLogoTile(kind: kind, large: true, scalesWithText: true)
+            Text(status)
+                .font(.body)
+                .foregroundStyle(colors.positive)
+        }
+        .padding(rowInsets(ax: ax))
+        .frame(maxWidth: .infinity, minHeight: LHMetrics.rowMinHeight, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func rowInsets(ax: Bool) -> EdgeInsets {
+        guard !ax else { return LHRow.insets }
+        var e = LHRow.insets
+        e.top = 5
+        e.bottom = 5
+        return e
+    }
+}
+
+/// A label and its value inside a row group (the value trails; at AX it drops under the label).
+private struct DetailRow<Value: View>: View {
+    let label: String
+    @ViewBuilder var value: Value
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                                  : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            Text(label)
+                .foregroundStyle(colors.textPrimary)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+            value
+        }
+        .font(.body)
+        .padding(LHRow.insets)
+        .frame(maxWidth: .infinity, minHeight: LHMetrics.rowMinHeight, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}

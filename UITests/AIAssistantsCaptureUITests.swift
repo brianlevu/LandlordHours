@@ -36,6 +36,52 @@ final class AIAssistantsCaptureUITests: XCTestCase {
         captureScrolling("assistants-in")
     }
 
+    /// Signed in with no assistant connected yet.
+    func testCaptureSignedInNone() {
+        launch(["-LHMockScenario", "occasional", "-LHInitialTab", "4", "-LHOpenAssistants", "-DCDebugSignedIn", "google",
+                "-DCDebugConnections", "0"])
+        XCTAssertTrue(app.descendants(matching: .any)["assistants.login"].waitForExistence(timeout: 8))
+        captureScrolling("assistants-in0")
+    }
+
+    /// Signed in with one assistant connected (Claude, used 2h ago).
+    func testCaptureSignedInOne() {
+        launch(["-LHMockScenario", "occasional", "-LHInitialTab", "4", "-LHOpenAssistants", "-DCDebugSignedIn", "apple",
+                "-DCDebugConnections", "1"])
+        XCTAssertTrue(app.descendants(matching: .any)["assistants.login"].waitForExistence(timeout: 8))
+        captureScrolling("assistants-in1")
+    }
+
+    /// Two connections of one assistant: "Claude" and "Claude · 2", each its own row.
+    func testCaptureSignedInTwoOfOne() {
+        launch(["-LHMockScenario", "occasional", "-LHInitialTab", "4", "-LHOpenAssistants", "-DCDebugSignedIn", "apple",
+                "-DCDebugConnections", "3"])
+        XCTAssertTrue(app.descendants(matching: .any)["assistants.login"].waitForExistence(timeout: 8))
+        captureScrolling("assistants-in3")
+    }
+
+    /// A not-connected row's sheet: ChatGPT's three steps and Copy link.
+    func testCaptureConnectSheet() {
+        launch(["-LHMockScenario", "occasional", "-LHInitialTab", "4", "-LHOpenAssistants", "-DCDebugSignedIn", "google",
+                "-DCDebugConnections", "1"])
+        let row = app.descendants(matching: .any)["assistants.row.chatgpt"]
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        XCTAssertTrue(app.buttons["assistants.copyLink"].waitForExistence(timeout: 5))
+        captureScrolling("assistants-sheet", maxFrames: 4)
+    }
+
+    /// A connected row's detail: last used and Disconnect.
+    func testCaptureConnectedDetail() {
+        launch(["-LHMockScenario", "occasional", "-LHInitialTab", "4", "-LHOpenAssistants", "-DCDebugSignedIn", "google",
+                "-DCDebugConnections", "1"])
+        let row = app.descendants(matching: .any)["assistants.row.claude"]
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["assistants.detail.disconnect"].waitForExistence(timeout: 5))
+        captureScrolling("assistants-detail", maxFrames: 4)
+    }
+
     func testCaptureGuessedCard() {
         launch(["-LHMockScenario", "emptyMainTabs", "-LHSeedSuggestions", "agent", "-LHInitialTab", "5",
                 "-LHInboxOpenSheet", "0002"])

@@ -23,13 +23,24 @@
         }
       }
     },
-    "assistants.connected.header": {
+    "assistants.connect.cta": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connected assistants"
+            "value": "Connect"
+          }
+        }
+      }
+    },
+    "assistants.connect.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect %@"
           }
         }
       }
@@ -45,24 +56,13 @@
         }
       }
     },
-    "assistants.connected.none": {
+    "assistants.continue.google": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "None yet"
-          }
-        }
-      }
-    },
-    "assistants.connected.noneMeta": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Follow How to connect below."
+            "value": "Continue with Google"
           }
         }
       }
@@ -111,6 +111,39 @@
         }
       }
     },
+    "assistants.detail.connected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected"
+          }
+        }
+      }
+    },
+    "assistants.detail.lastUsed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last used"
+          }
+        }
+      }
+    },
+    "assistants.detail.since": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected on"
+          }
+        }
+      }
+    },
     "assistants.disconnect.confirm": {
       "extractionState": "manual",
       "localizations": {
@@ -118,17 +151,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Disconnect"
-          }
-        }
-      }
-    },
-    "assistants.disconnect.hint": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disconnects this assistant"
           }
         }
       }
@@ -155,17 +177,6 @@
         }
       }
     },
-    "assistants.disconnect.value": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disconnect"
-          }
-        }
-      }
-    },
     "assistants.how.copied": {
       "extractionState": "manual",
       "localizations": {
@@ -188,116 +199,6 @@
         }
       }
     },
-    "assistants.how.header": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "How to connect"
-          }
-        }
-      }
-    },
-    "assistants.how.step1": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In your assistant, add a custom connector."
-          }
-        }
-      }
-    },
-    "assistants.how.step2": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Paste the Dormer link."
-          }
-        }
-      }
-    },
-    "assistants.how.step3": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign in as you do here."
-          }
-        }
-      }
-    },
-    "assistants.intro": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tell an AI assistant like Claude what you did. You confirm it here in your Inbox."
-          }
-        }
-      }
-    },
-    "assistants.keeps.header": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "What Dormer keeps"
-          }
-        }
-      }
-    },
-    "assistants.keeps.items": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Activities until you confirm them"
-          }
-        }
-      }
-    },
-    "assistants.keeps.login": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your sign-in and its email"
-          }
-        }
-      }
-    },
-    "assistants.keeps.totals": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your hour totals, for assistants to read"
-          }
-        }
-      }
-    },
-    "assistants.lastUsed": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last used %@"
-          }
-        }
-      }
-    },
     "assistants.lastUsed.never": {
       "extractionState": "manual",
       "localizations": {
@@ -305,6 +206,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not used yet"
+          }
+        }
+      }
+    },
+    "assistants.list.header": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assistants"
           }
         }
       }
@@ -327,6 +239,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Signed in with Google"
+          }
+        }
+      }
+    },
+    "assistants.out.headline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log hours from a chat"
+          }
+        }
+      }
+    },
+    "assistants.out.sub": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tell your assistant, then confirm in Inbox."
           }
         }
       }
@@ -397,17 +331,6 @@
         }
       }
     },
-    "assistants.signIn.google": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign in with Google"
-          }
-        }
-      }
-    },
     "assistants.signOut.confirm": {
       "extractionState": "manual",
       "localizations": {
@@ -452,6 +375,105 @@
         }
       }
     },
+    "assistants.status.unused": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected · not used yet"
+          }
+        }
+      }
+    },
+    "assistants.status.used": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected · used %@"
+          }
+        }
+      }
+    },
+    "assistants.step.addPaste": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a custom connector. Paste the link."
+          }
+        }
+      }
+    },
+    "assistants.step.chatgpt.1": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On chatgpt.com, open Settings › Apps."
+          }
+        }
+      }
+    },
+    "assistants.step.chatgpt.2": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create an app. Paste the link."
+          }
+        }
+      }
+    },
+    "assistants.step.claude.1": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Claude, open Settings › Connectors."
+          }
+        }
+      }
+    },
+    "assistants.step.grok.1": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Grok, open Settings › Connectors."
+          }
+        }
+      }
+    },
+    "assistants.step.other.1": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In your assistant, open its settings."
+          }
+        }
+      }
+    },
+    "assistants.step.signIn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in as you do here."
+          }
+        }
+      }
+    },
     "assistants.title": {
       "extractionState": "manual",
       "localizations": {
@@ -463,13 +485,13 @@
         }
       }
     },
-    "assistants.trust": {
+    "assistants.trust.short": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The AI company sees your chat and the hours Dormer shares."
+            "value": "The AI company sees your chat and hours."
           }
         }
       }

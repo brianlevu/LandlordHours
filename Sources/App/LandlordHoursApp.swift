@@ -89,6 +89,16 @@ enum AppColors {
     /// Harbour blue: the Leasing ink (#1B6C8C / #7CC6E4).
     static let harbour = Color.lhDynamic(light: CategoryHex.harbour, dark: CategoryHex.darkHarbour)
 
+    /// AI assistant tiles (2026-12-16): their own three-step ramp in the blueprint family, so a tile
+    /// never borrows the action, informational or a category ink. Deep ultramarine, slate indigo and
+    /// cerulean; clear of each company's own colour. Enforced by `AssistantListTests`
+    /// (`testAssistantInksStayClearOfEveryToken`, `testAssistantInksAreDistinctAndReadable`): every ink,
+    /// light and dark, is >= 15 ΔE76 from every hex in BrandPalette.swift and this file; the three are
+    /// >= 20 ΔE76 apart in each theme; the capitals (onAction) are >= 4.5:1 on every step.
+    static let assistantInkDeep = Color.lhDynamic(light: AssistantInkHex.deep.light, dark: AssistantInkHex.deep.dark)    // Claude
+    static let assistantInkSteel = Color.lhDynamic(light: AssistantInkHex.steel.light, dark: AssistantInkHex.steel.dark) // ChatGPT
+    static let assistantInkSky = Color.lhDynamic(light: AssistantInkHex.sky.light, dark: AssistantInkHex.sky.dark)       // Grok
+
     /// The category's ink as (light, dark) hex.
     static func categoryInkHex(_ category: ActivityCategory) -> (light: String, dark: String) {
         switch category {
@@ -710,6 +720,13 @@ enum LHFont {
         Font(frauncesUIFont(size: size, weight: 600, opticalSize: 144, tabular: true))
     }
 
+    /// An assistant tile's two capitals (AI assistants, 2026-12-16): SF Pro bold condensed, sized to
+    /// the tile so the capitals stand about 47% of its height (cap height is 0.70 em), the same
+    /// weight as the app's other leading glyphs. Condensed keeps "CH" inside the drafting frame.
+    static func tileMonogram(side: CGFloat) -> Font {
+        Font.system(size: side * 0.67, weight: .bold).width(.condensed)
+    }
+
     /// Screen titles at tab roots and collection roots (§1.14): Fraunces 34/500, scaled with
     /// `.largeTitle`. Display lines (Welcome, the milestone) use the same face.
     static func screenTitle(size: CGFloat = 34) -> Font {
@@ -1164,4 +1181,12 @@ struct JellyBadge: View {
         }
         .shadow(color: color.opacity(0.35), radius: size * 0.25, y: size * 0.1)
     }
+}
+
+/// The assistant tile ramp as hex, so the ΔE76 test can read it (light, dark).
+enum AssistantInkHex {
+    static let deep = (light: "071479", dark: "6E78FF")
+    static let steel = (light: "6767C2", dark: "8A9CFF")
+    static let sky = (light: "007CB6", dark: "0796C0")
+    static let all = [deep, steel, sky]
 }
