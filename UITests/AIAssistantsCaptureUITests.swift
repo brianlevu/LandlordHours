@@ -90,6 +90,18 @@ final class AIAssistantsCaptureUITests: XCTestCase {
         captureScrolling("assistants-detail", maxFrames: 4)
     }
 
+    /// Grok connected (`-DCDebugConnections grok`): its detail page, so the inset Grok tile is seen large.
+    func testCaptureGrokDetail() {
+        launch(["-LHMockScenario", "occasional", "-LHInitialTab", "4", "-LHOpenAssistants", "-DCDebugSignedIn", "google",
+                "-DCDebugConnections", "grok"])
+        let row = app.descendants(matching: .any)["assistants.row.grok"]
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        if !row.isHittable { app.swipeUp() }
+        row.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["assistants.detail.disconnect"].waitForExistence(timeout: 5))
+        captureScrolling("assistants-detail-grok", maxFrames: 4)
+    }
+
     func testCaptureGuessedCard() {
         launch(["-LHMockScenario", "emptyMainTabs", "-LHSeedSuggestions", "agent", "-LHInitialTab", "5",
                 "-LHInboxOpenSheet", "0002"])

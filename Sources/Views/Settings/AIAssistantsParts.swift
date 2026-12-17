@@ -30,25 +30,33 @@ struct AssistantKind: Identifiable, Hashable {
     struct Logo: Hashable {
         /// How the file meets the tile.
         enum Plate: Hashable {
-            /// The file is a full-bleed icon with its own background (Claude's square icon, Grok's
-            /// app icon); the tile only rounds its corners.
+            /// The file is a full-bleed icon with its own background (Claude's square icon); the tile
+            /// only rounds its corners.
             case own
             /// A one-colour mark with its clear space built in (the OpenAI Blossom): black file on
             /// white in light, white file on black in dark (`AppColors.assistantLogoPlate`).
             case mono
+            /// A close-cropped square file (Grok's grokbot, chosen by the owner 2026-12-16) drawn inset
+            /// on a black plate (`AppColors.assistantLogoInkPlate`) with its own rounded corners, so the
+            /// clip never cuts the picture and its straight edges sit inside the plate. See `inset`.
+            case ink
         }
         /// The image set in `Assets.xcassets`, e.g. "AssistantLogos/claude".
         let asset: String
         let plate: Plate
-        /// A hairline edge where the tile meets a card of nearly its own colour: the Blossom's white
-        /// and black plates, Grok's black square on the dark card, Muse's white square on the light one.
+        /// An edge (`AppColors.assistantLogoEdge`) where the plate meets a card of nearly its own
+        /// colour: the Blossom's white and black plates, Grok's black plate on the dark card.
         let edged: Bool
         /// How much the file is enlarged inside the tile (1 = the whole file). The Blossom file carries
         /// more space than OpenAI's published clear-space box (mark = 65% of the box; 49% of the file),
         /// so it is drawn at 1.3: the mark is 64% of the tile, optically level with Claude's spark (72%, open
-        /// rays) and Grok's full-bleed square, and the box
+        /// rays) and Grok's inset square, and the box
         /// (98% of the tile) still holds nothing but the plate.
         var markScale: CGFloat = 1
+
+        /// An `.ink` file's side as a share of the tile: 0.78 leaves 11% of the tile as black margin on
+        /// every side (4pt in a 36 row tile, 6pt in the 56 sheet tile), so no part of the file is clipped.
+        static let inset: CGFloat = 0.78
     }
 
     /// How the assistant reaches Dormer.
@@ -67,8 +75,8 @@ struct AssistantKind: Identifiable, Hashable {
         switch id {
         case "claude": return Logo(asset: "AssistantLogos/claude", plate: .own, edged: false)
         case "chatgpt": return Logo(asset: "AssistantLogos/chatgpt", plate: .mono, edged: true, markScale: 1.3)
-        case "grok": return Logo(asset: "AssistantLogos/grok", plate: .own, edged: true)
-        case "muse": return Logo(asset: "AssistantLogos/muse", plate: .own, edged: true)
+        case "grok": return Logo(asset: "AssistantLogos/grok", plate: .ink, edged: true)
+        // Muse (parked) ships no file: its art stays in AgentScratch, so it falls back to the monogram.
         default: return nil
         }
     }
@@ -181,26 +189,48 @@ struct AssistantEntry: Identifiable, Equatable {
 
 // MARK: - Logo tile
 
-/// An assistant's tile: 36 in rows (radius 12), 56 in a sheet header and 48 in the detail row (radius 16).
+/// An assistant's tile: 36 in rows (radius 12), 56 in a sheet header and 48 in the detail row (radius 16);
+/// the two large tiles grow with Dynamic Type up to 80pt (`largeCap`).
 /// With an official mark it is the company's file in a rounded tile, as Raycast, Zapier and Notion
-/// list integrations: Claude's square icon or Grok's app icon with its corners rounded, or the Blossom on its
-/// white or black plate with the file's built-in clear space kept whole. Never tinted, stretched or
-/// shadowed. Without one it is Dormer's drafting tile: the assistant ink, a hairline frame inset inside
-/// it, and two capitals in SF Pro bold condensed. No drop shadow on either: on the white card it reads as
-/// a smudge and breaks the card edge the density check measures.
+/// list integrations: Claude's square icon with its corners rounded, the Blossom on its white or black
+/// plate with the file's built-in clear space kept whole, or Grok's square inset on a black plate.
+/// Never tinted, stretched or shadowed. Without one it is Dormer's drafting tile: the assistant ink,
+/// a hairline frame inset inside it, and two capitals in SF Pro bold condensed. No drop shadow on
+/// either: on the white card it reads as a smudge and breaks the card edge the density check measures.
 struct AssistantLogoTile: View {
     let kind: AssistantKind
     var large = false
-    /// The detail row's 48pt tile, which grows with Dynamic Type so the back circle never dwarfs it at AX.
+    /// A large tile (detail row, sheet header) that grows with Dynamic Type, so the text beside it
+    /// never dwarfs it at AX.
     var scalesWithText = false
+    /// The connect sheet's header tile (56 at default size) rather than the detail row's (48).
+    var sheet = false
 
     @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .body) private var rowSide: CGFloat = 36
     /// The detail identity row's tile: 48, so the row (48 + 9 above and below = 66pt) stays a value
     /// row of the group (44-68pt, gate rubric D4) with the tile well clear of the card's top edge.
     @ScaledMetric(relativeTo: .title) private var detailSide: CGFloat = 48
+    /// The connect sheet's header tile.
+    @ScaledMetric(relativeTo: .title) private var sheetSide: CGFloat = 56
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
-    private var side: CGFloat { large ? (scalesWithText ? detailSide : 56) : rowSide }
+
+    /// The largest a large tile grows: 80pt is 240px at 3x, the Grok file's own size, so no file is
+    /// ever drawn past its pixels.
+    static let largeCap: CGFloat = 80
+
+    /// The tile's side for a given place and scaled metrics (a function so the cap is testable).
+    static func side(large: Bool, sheet: Bool, scalesWithText: Bool,
+                     row: CGFloat, detail: CGFloat, sheetHeader: CGFloat) -> CGFloat {
+        guard large else { return row }
+        guard scalesWithText else { return 56 }
+        return min(sheet ? sheetHeader : detail, largeCap)
+    }
+
+    private var side: CGFloat {
+        Self.side(large: large, sheet: sheet, scalesWithText: scalesWithText,
+                  row: rowSide, detail: detailSide, sheetHeader: sheetSide)
+    }
 
     /// Two capitals, so Claude and ChatGPT never share a "C": "CL", "CH", "GR". Capitals, because a
     /// lower-case l at tile size reads as a capital I ("CI").
@@ -218,8 +248,10 @@ struct AssistantLogoTile: View {
         }
     }
 
+    private var cornerRadius: CGFloat { large ? LHMetrics.tileRadius : LHMetrics.innerRadius }
+
     private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: large ? LHMetrics.tileRadius : LHMetrics.innerRadius, style: .continuous)
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
     }
 
     var body: some View {
@@ -234,21 +266,43 @@ struct AssistantLogoTile: View {
     }
 
     private func logoTile(_ logo: AssistantKind.Logo) -> some View {
-        // The file fills the tile at its own aspect (all are square). Only the square icons' corners are
-        // cut, and the Blossom's surplus margin beyond OpenAI's clear-space box (see `markScale`).
-        Image(logo.asset)
+        // `.own` and `.mono` fill the tile at the file's own aspect (all are square): only the square
+        // icon's corners are cut, and the Blossom's surplus margin beyond OpenAI's clear-space box (see
+        // `markScale`). `.ink` draws the file inset with its own concentric corners, so nothing is cut.
+        Group {
+            if logo.plate == .ink {
+                inkTile(logo)
+            } else {
+                Image(logo.asset)
+                    .resizable()
+                    .renderingMode(.original)
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: side, height: side)
+                    .scaleEffect(logo.markScale)
+                    .background(logo.plate == .mono ? AppColors.assistantLogoPlate : Color.clear)
+            }
+        }
+        .clipShape(shape)
+        // A plate on a card of nearly its own colour needs its edge drawn.
+        .overlay {
+            if logo.edged { shape.strokeBorder(AppColors.assistantLogoEdge, lineWidth: LHMetrics.hairline) }
+        }
+    }
+
+    private func inkTile(_ logo: AssistantKind.Logo) -> some View {
+        let inner = side * AssistantKind.Logo.inset
+        let margin = (side - inner) / 2
+        let innerShape = RoundedRectangle(cornerRadius: max(cornerRadius - margin, 4), style: .continuous)
+        return Image(logo.asset)
             .resizable()
             .renderingMode(.original)
             .interpolation(.high)
             .scaledToFit()
+            .frame(width: inner, height: inner)
+            .clipShape(innerShape)
             .frame(width: side, height: side)
-            .scaleEffect(logo.markScale)
-            .background(logo.plate == .mono ? AppColors.assistantLogoPlate : Color.clear)
-            .clipShape(shape)
-            // The white plate on the white card (and black on the dark card) needs its edge drawn.
-            .overlay {
-                if logo.edged { shape.strokeBorder(colors.border, lineWidth: LHMetrics.hairline) }
-            }
+            .background(AppColors.assistantLogoInkPlate)
     }
 
     private var monogramTile: some View {
@@ -477,7 +531,7 @@ struct AssistantConnectSheet: View {
         .lhSheetScreen(CC.f("assistants.connect.title", "Connect %@", kind.name), style: .detail,
                        // 8 above and below the 56 tile: its top clears the grabber by the sheet's 16pt
                        // header inset, and the first card sits a section gap (24) under it.
-                       leading: AnyView(AssistantLogoTile(kind: kind, large: true).padding(.vertical, 8)),
+                       leading: AnyView(AssistantLogoTile(kind: kind, large: true, scalesWithText: true, sheet: true).padding(.vertical, 8)),
                        onClose: { dismiss() }, background: colors.background)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             footerButton

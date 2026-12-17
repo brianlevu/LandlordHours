@@ -789,9 +789,9 @@ final class AssistantListTests: XCTestCase {
 
     func testTileInitialsStayReadableForMonogramTiles() {
         // Connections no listed assistant owns keep the drafting tile's capitals.
-        let marks = (AssistantKind.all + [.other("Perplexity"), .other("Le Chat")]).filter { $0.logo == nil }
+        let marks = (AssistantKind.all + [.muse, .other("Perplexity"), .other("Le Chat")]).filter { $0.logo == nil }
             .map { AssistantLogoTile.initials($0.name) }
-        XCTAssertEqual(marks, ["PE", "LE"])
+        XCTAssertEqual(marks, ["MU", "PE", "LE"])
         // No letter that reads as another at tile size (l/I/1, O/0): Vision read "Cl" as "CI".
         XCTAssertFalse(marks.joined().contains { "lI1O0".contains($0) }, marks.joined())
     }
@@ -802,8 +802,7 @@ final class AssistantListTests: XCTestCase {
     func testEveryListedAssistantShowsItsOfficialMark() {
         XCTAssertEqual(AssistantKind.claude.logo, .init(asset: "AssistantLogos/claude", plate: .own, edged: false))
         XCTAssertEqual(AssistantKind.chatGPT.logo, .init(asset: "AssistantLogos/chatgpt", plate: .mono, edged: true, markScale: 1.3))
-        XCTAssertEqual(AssistantKind.grok.logo, .init(asset: "AssistantLogos/grok", plate: .own, edged: true))
-        XCTAssertEqual(AssistantKind.muse.logo, .init(asset: "AssistantLogos/muse", plate: .own, edged: true))
+        XCTAssertEqual(AssistantKind.grok.logo, .init(asset: "AssistantLogos/grok", plate: .ink, edged: true))
         XCTAssertTrue(AssistantKind.all.allSatisfy { $0.logo != nil }, "a listed assistant has no mark")
         XCTAssertEqual(AssistantKind.all.compactMap { $0.logo?.edged }, [false, true, true])
         XCTAssertNil(AssistantKind.other("Perplexity").logo)
@@ -812,8 +811,8 @@ final class AssistantListTests: XCTestCase {
     /// Every declared mark loads from the app's asset catalog, in light and in dark, as a square.
     /// Fails if an image set is renamed, deleted or left out of the build.
     func testEveryOfficialMarkLoadsInBothAppearances() {
-        let kinds = AssistantKind.all + [.muse]  // the parked Muse set is checked too
-        XCTAssertEqual(kinds.compactMap(\.logo).count, 4)
+        let kinds = AssistantKind.all
+        XCTAssertEqual(kinds.compactMap(\.logo).count, 3)
         for kind in kinds {
             guard let asset = kind.logo?.asset else { XCTFail("\(kind.name) has no mark"); continue }
             for style in [UIUserInterfaceStyle.light, .dark] {
@@ -838,6 +837,37 @@ final class AssistantListTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(mark, 0.62, "the Blossom reads smaller than the other marks")
         XCTAssertEqual(AssistantKind.claude.logo?.markScale, 1)
         XCTAssertEqual(AssistantKind.grok.logo?.markScale, 1)
+    }
+
+    /// Parked Muse ships no file (its art stays in AgentScratch): no mark, so its tile is the monogram,
+    /// and no "AssistantLogos/muse" set is left in the binary.
+    func testParkedMuseFallsBackToTheMonogram() {
+        XCTAssertNil(AssistantKind.muse.logo)
+        XCTAssertNil(UIImage(named: "AssistantLogos/muse", in: .main, compatibleWith: nil))
+    }
+
+    /// Grok's close-cropped file is drawn inset on its black plate: the margin on each side is at least
+    /// 3pt in the 36 row tile, so the clip never touches the picture.
+    func testGrokIsInsetClearOfTheClip() throws {
+        let logo = try XCTUnwrap(AssistantKind.grok.logo)
+        XCTAssertEqual(logo.plate, .ink)
+        let inset = AssistantKind.Logo.inset
+        XCTAssertGreaterThanOrEqual(inset, 0.75)
+        XCTAssertLessThanOrEqual(inset, 0.8)
+        XCTAssertGreaterThanOrEqual(36 * (1 - inset) / 2, 3)
+    }
+
+    /// The large tiles grow with Dynamic Type but stop at 80pt: 240px at 3x, the Grok file's own size.
+    func testLargeTilesScaleButNeverPassTheFilesPixels() throws {
+        let side = AssistantLogoTile.side
+        XCTAssertEqual(side(false, false, false, 36, 48, 56), 36)
+        XCTAssertEqual(side(true, true, true, 36, 48, 56), 56, "sheet header at default size")
+        XCTAssertEqual(side(true, false, true, 36, 48, 56), 48, "detail row at default size")
+        XCTAssertEqual(side(true, true, true, 36, 110, 130), AssistantLogoTile.largeCap, "capped at AX5")
+        XCTAssertEqual(AssistantLogoTile.largeCap * 3, 240)
+        let grok = try XCTUnwrap(UIImage(named: "AssistantLogos/grok", in: .main, compatibleWith: nil))
+        XCTAssertGreaterThanOrEqual(grok.size.width * grok.scale, AssistantLogoTile.largeCap * 3,
+                                    "the capped tile must not ask for more pixels than the file holds")
     }
 
     /// The loader the test above relies on does fail for a missing set, so the test cannot pass vacuously.
