@@ -243,6 +243,17 @@
         }
       }
     },
+    "assistants.openAccount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open account page"
+          }
+        }
+      }
+    },
     "assistants.out.headline": {
       "extractionState": "manual",
       "localizations": {
@@ -448,6 +459,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "In Grok, open Settings › Connectors."
+          }
+        }
+      }
+    },
+    "assistants.step.muse.1": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open your Dormer account page."
+          }
+        }
+      }
+    },
+    "assistants.step.muse.2": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in. Make a personal key."
+          }
+        }
+      }
+    },
+    "assistants.step.muse.3": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste the key into Muse."
           }
         }
       }

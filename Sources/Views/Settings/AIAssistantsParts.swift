@@ -40,16 +40,29 @@ struct AssistantKind: Identifiable, Hashable {
         /// The image set in `Assets.xcassets`, e.g. "AssistantLogos/claude".
         let asset: String
         let plate: Plate
-        /// A hairline edge where the tile meets a card of nearly its own colour: the white Blossom
-        /// plate on the light card, the black plates (Blossom in dark, Grok) on the dark card.
-        var edged: Bool { plate == .mono || asset == "AssistantLogos/grok" }
+        /// A hairline edge where the tile meets a card of nearly its own colour: the Blossom's white
+        /// and black plates, Grok's black square on the dark card, Muse's white square on the light one.
+        let edged: Bool
     }
+
+    /// How the assistant reaches Dormer.
+    enum Method: Hashable {
+        /// An MCP connector: the sheet's steps end in pasting the link, and Copy link sends it.
+        case link
+        /// A personal key made on the Dormer web account page (Muse, spec 5.6): the sheet's button
+        /// opens that page. The server's connections list does not report keys yet, so this row
+        /// shows only its Connect state.
+        case accountKey
+    }
+
+    var method: Method { id == "muse" ? .accountKey : .link }
 
     var logo: Logo? {
         switch id {
-        case "claude": return Logo(asset: "AssistantLogos/claude", plate: .own)
-        case "chatgpt": return Logo(asset: "AssistantLogos/chatgpt", plate: .mono)
-        case "grok": return Logo(asset: "AssistantLogos/grok", plate: .own)
+        case "claude": return Logo(asset: "AssistantLogos/claude", plate: .own, edged: false)
+        case "chatgpt": return Logo(asset: "AssistantLogos/chatgpt", plate: .mono, edged: true)
+        case "grok": return Logo(asset: "AssistantLogos/grok", plate: .own, edged: true)
+        case "muse": return Logo(asset: "AssistantLogos/muse", plate: .own, edged: true)
         default: return nil
         }
     }
@@ -57,10 +70,11 @@ struct AssistantKind: Identifiable, Hashable {
     static let claude = AssistantKind(id: "claude", name: "Claude", matches: ["claude", "anthropic"])
     static let chatGPT = AssistantKind(id: "chatgpt", name: "ChatGPT", matches: ["chatgpt", "openai"])
     static let grok = AssistantKind(id: "grok", name: "Grok", matches: ["grok", "xai"])
+    static let muse = AssistantKind(id: "muse", name: "Muse", matches: ["muse"])
 
-    /// The rows in page order. Muse has no row (spec §5.6/D10: it uses a personal key from the web
-    /// account page); adding a kind here brings a row back with no other change.
-    static let all: [AssistantKind] = [.claude, .chatGPT, .grok]
+    /// The rows in page order. Muse joined on 2026-12-16 (Brian: "Add a Muse row in app"); it connects
+    /// with a personal key from the web account page (spec 5.6), not the link.
+    static let all: [AssistantKind] = [.claude, .chatGPT, .grok, .muse]
 
     /// A connection whose label names no known assistant still gets a row, under its own label.
     static func other(_ label: String) -> AssistantKind {
@@ -85,6 +99,10 @@ struct AssistantKind: Identifiable, Hashable {
         case "grok":
             return [CC.t("assistants.step.grok.1", "In Grok, open Settings › Connectors."),
                     CC.t("assistants.step.addPaste", "Add a custom connector. Paste the link."), last]
+        case "muse":
+            return [CC.t("assistants.step.muse.1", "Open your Dormer account page."),
+                    CC.t("assistants.step.muse.2", "Sign in. Make a personal key."),
+                    CC.t("assistants.step.muse.3", "Paste the key into Muse.")]
         default:
             return [CC.t("assistants.step.other.1", "In your assistant, open its settings."),
                     CC.t("assistants.step.addPaste", "Add a custom connector. Paste the link."), last]
@@ -386,10 +404,13 @@ struct AssistantRow: View {
 struct AssistantConnectSheet: View {
     let kind: AssistantKind
     let link: String
+    /// The Dormer web account page, where a personal-key assistant (Muse) gets its key.
+    var accountPage: URL? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var copied = false
     @ScaledMetric(relativeTo: .body) private var numberSide: CGFloat = 36
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
@@ -423,7 +444,8 @@ struct AssistantConnectSheet: View {
 
                 // The link as its own row. It breaks only after "-", "." and "/", never with an added
                 // hyphen, so it reads exactly as it must be typed. Copy link sends the plain string.
-                LHRowGroup {
+                // A personal-key assistant has no link to paste, so it has no link row.
+                if kind.method == .link { LHRowGroup {
                     HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
                         LHRowGlyph(systemImage: "link", tint: .neutral)
                         Text(verbatim: AIAssistantsView.breakableLink(link, anywhere: typeSize.isAccessibilitySize))
@@ -436,7 +458,7 @@ struct AssistantConnectSheet: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: link))
                     .accessibilityIdentifier("assistants.link")
-                }
+                } }
             }
             .padding(.horizontal, LHMetrics.gutter)
             .padding(.bottom, 16)
@@ -448,18 +470,7 @@ struct AssistantConnectSheet: View {
                        leading: AnyView(AssistantLogoTile(kind: kind, large: true).padding(.vertical, 8)),
                        onClose: { dismiss() }, background: colors.background)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button {
-                UIPasteboard.general.string = link
-                Analytics.assistantLinkCopied()
-                copied = true
-                UIAccessibility.post(notification: .announcement, argument: CC.t("assistants.how.copied", "Link copied"))
-                Task { try? await Task.sleep(for: .seconds(2)); copied = false }
-            } label: {
-                Label(copied ? CC.t("assistants.how.copied", "Link copied") : CC.t("assistants.how.copy", "Copy link"),
-                      systemImage: copied ? "checkmark" : "doc.on.doc")
-                    .contentTransition(.symbolEffect(.replace))
-            }
-            .buttonStyle(LHButton.primary)
+            footerButton
             .padding(.horizontal, LHMetrics.gutter)
             .padding(.vertical, 8)
             // Fill to the bottom edge too, so no step shows through under the button.
@@ -475,7 +486,6 @@ struct AssistantConnectSheet: View {
                         .accessibilityHidden(true)
                 }
             }
-            .accessibilityIdentifier("assistants.copyLink")
         }
         .background(colors.background.ignoresSafeArea())
         // Tall enough for the steps, the link and the button at the default size; full height at AX.
@@ -483,6 +493,33 @@ struct AssistantConnectSheet: View {
         .presentationDragIndicator(.visible)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("assistants.sheet")
+    }
+
+    /// Copy link (an MCP assistant), or Open account page (a personal-key assistant).
+    @ViewBuilder private var footerButton: some View {
+        if kind.method == .accountKey, let accountPage {
+            Button {
+                openURL(accountPage)
+            } label: {
+                Label(CC.t("assistants.openAccount", "Open account page"), systemImage: "safari")
+            }
+            .buttonStyle(LHButton.primary)
+            .accessibilityIdentifier("assistants.openAccount")
+        } else {
+            Button {
+                UIPasteboard.general.string = link
+                Analytics.assistantLinkCopied()
+                copied = true
+                UIAccessibility.post(notification: .announcement, argument: CC.t("assistants.how.copied", "Link copied"))
+                Task { try? await Task.sleep(for: .seconds(2)); copied = false }
+            } label: {
+                Label(copied ? CC.t("assistants.how.copied", "Link copied") : CC.t("assistants.how.copy", "Copy link"),
+                      systemImage: copied ? "checkmark" : "doc.on.doc")
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .buttonStyle(LHButton.primary)
+            .accessibilityIdentifier("assistants.copyLink")
+        }
     }
 }
 

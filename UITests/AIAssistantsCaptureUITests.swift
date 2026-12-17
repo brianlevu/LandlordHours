@@ -67,6 +67,7 @@ final class AIAssistantsCaptureUITests: XCTestCase {
     func testCaptureConnectSheetClaude() { captureSheet("claude", connections: "0", name: "assistants-sheet-claude") }
     func testCaptureConnectSheetChatGPT() { captureSheet("chatgpt", connections: "0", name: "assistants-sheet-chatgpt") }
     func testCaptureConnectSheetGrok() { captureSheet("grok", connections: "0", name: "assistants-sheet-grok") }
+    func testCaptureConnectSheetMuse() { captureSheet("muse", connections: "0", name: "assistants-sheet-muse") }
 
     private func captureSheet(_ id: String, connections: String, name: String) {
         launch(["-LHMockScenario", "occasional", "-LHInitialTab", "4", "-LHOpenAssistants", "-DCDebugSignedIn", "google",
@@ -75,7 +76,7 @@ final class AIAssistantsCaptureUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 8))
         if !row.isHittable { app.swipeUp() }
         row.tap()
-        XCTAssertTrue(app.buttons["assistants.copyLink"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons[id == "muse" ? "assistants.openAccount" : "assistants.copyLink"].waitForExistence(timeout: 5))
         captureScrolling(name, maxFrames: 4)
     }
 

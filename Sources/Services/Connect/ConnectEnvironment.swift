@@ -25,6 +25,8 @@ enum ConnectEnvironment: String, CaseIterable, Codable {
 
     /// The address a person pastes into their AI assistant ("How to connect").
     var assistantLink: String { baseURL.appendingPathComponent("mcp").absoluteString }
+    /// The web account page (sign in with Google, make or revoke the personal key Muse uses).
+    var accountPage: URL { baseURL.appendingPathComponent("account") }
 
     /// Google's iOS OAuth client for this environment (its reversed form is a URL scheme in
     /// Info.plist). Not a secret.
