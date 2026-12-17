@@ -5,7 +5,7 @@ each assistant. This file records, per mark, where the file came from, what the 
 the app shows.
 
 **Decision, 2026-12-16 (Brian, in chat: "Swap all three now").** The tiles show each company's official mark in
-place of Dormer's "CL / CH / GR" monograms. Brian accepted the App Review 5.2.1 (intellectual property) risk and
+place of Dormer's "CL / CH / GR" monograms. Brian added Muse as a fourth row the same day, with the file he chose. Brian accepted the App Review 5.2.1 (intellectual property) risk and
 the trademark risk below: none of the three companies has given written permission for this use.
 
 Downloaded 2026-12-16. Re-check before each release: each company says it can change its terms or withdraw
@@ -15,6 +15,7 @@ permission at any time. Raw downloads: `~/AgentScratch/dormer/2026-12-16/logos-r
 |---|---|---|---|---|
 | Claude (Anthropic) | `Assets.xcassets/AssistantLogos/claude.imageset/ClaudeIcon-Square.svg` (vector, unmodified) | https://www.anthropic.com/press-kit, which redirects to the kit https://assets.claude.com/ae59ca4ca194dac9c9dc3bc78c5829468cb0e8af.zip; file `Anthropic media resources/Anthropic logos/Claude logos/4 Claude icon/SVG/ClaudeIcon-Square.svg` | zip 26,465,941 bytes; SVG 3,048 bytes | https://www.anthropic.com/legal/trademark-guidelines |
 | ChatGPT (OpenAI) | `Assets.xcassets/AssistantLogos/chatgpt.imageset/OAI_OpenAI-Blossom_Black.svg` (light) and `OAI_OpenAI-Blossom_White.svg` (dark), vector, unmodified | https://openai.com/brand/, "OpenAI logos" download https://assets.ctfassets.net/kftzwdyauwt9/1HZOG40P2AQ264b9J2jklX/c16adce3ceff2f2c98669a1c5e100dd9/OpenAI-logos.zip; files `OpenAI-logos/SVGs/OAI_OpenAI-Blossom_Black.svg` and `_White.svg` | zip 71,352 bytes; each SVG 2,415 bytes | https://openai.com/brand/ |
+| Muse | `Assets.xcassets/AssistantLogos/muse.imageset/muse-logo.png` (raster, 240 × 240 px, no alpha, converted from WebP to PNG with `sips` and otherwise unmodified, set as @3x = 80pt) | https://play-lh.googleusercontent.com/qDQUfohqN-eZh_a_YuWYlTsBPwjgrayoh2-Nf9o49kzN5Yjwk4yTyNUIFRI3o3PYks5lVAgEPrEPvFRYqxLP=w240-h480-rw (its Google Play icon), **chosen by owner 2026-12-16** ("Muse logo from facbeook") | WebP 9,208 bytes; PNG 17,728 bytes | None found; not looked for beyond the owner's link |
 | Grok (xAI) | `Assets.xcassets/AssistantLogos/grok.imageset/grok-bot-logo.png` (raster, 240 × 240 px RGBA, unmodified, set as @3x = 80pt) | https://composio.dev/toolkits/grok/grok-bot-logo.png, **chosen by owner 2026-12-16** ("this is the grokbot logo") | 36,007 bytes | https://x.ai/legal/brand-guidelines (returned 403 to every fetcher; not read) |
 
 Also downloaded and not used: the ChatGPT lockups (`ChatGPT-logos.zip`, 76,797 bytes, Blossom plus "ChatGPT"
@@ -34,6 +35,8 @@ wordmark only, too wide for a tile) and grok.com's own icons (https://grok.com/i
   rounded, with the same hairline edge on the dark card. 240 px covers a 56pt tile at 3x (168 px) and a 60pt tile
   (180 px). The detail page's tile grows with Dynamic Type; above 80pt (AX sizes) the PNG is drawn larger than its
   pixels.
+- **Muse:** the Play icon (white square, blue "m" stroke) fills the tile, corners rounded, with a hairline edge on
+  the light card. 240 px, the same limits as Grok.
 - No mark is recoloured, stretched (all files are square and drawn at their own aspect), cropped (except the
   square icons' corners), shadowed or animated. A connection none of the three owns keeps Dormer's monogram tile.
 
@@ -57,6 +60,9 @@ wordmark only, too wide for a tile) and grok.com's own icons (https://grok.com/i
 - Never show the logo more prominently than your own brand. Met: a 36pt tile in a settings list.
 - The ChatGPT product logo is the Blossom + "ChatGPT" lockup; the app shows the Blossom alone for space.
   **At risk: the brand page lets the Blossom stand alone for OpenAI, not explicitly for ChatGPT.**
+
+**Muse:** no published brand rules were read. **At risk: the file is a store icon at 240 px, used without
+permission; Brian chose it.**
 
 **xAI** (brand page not readable: 403 to curl, WebFetch and the built-in browser):
 - From search results only (not verified): refer to xAI and Grok accurately; never imply endorsement; contact
