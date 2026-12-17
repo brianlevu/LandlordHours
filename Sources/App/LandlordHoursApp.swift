@@ -89,15 +89,24 @@ enum AppColors {
     /// Harbour blue: the Leasing ink (#1B6C8C / #7CC6E4).
     static let harbour = Color.lhDynamic(light: CategoryHex.harbour, dark: CategoryHex.darkHarbour)
 
-    /// AI assistant tiles (2026-12-16): their own three-step ramp in the blueprint family, so a tile
+    /// AI assistant monogram tiles (2026-12-16; since the official-marks swap, only connections no
+    /// listed assistant owns use them): their own three-step ramp in the blueprint family, so a tile
     /// never borrows the action, informational or a category ink. Deep ultramarine, slate indigo and
     /// cerulean; clear of each company's own colour. Enforced by `AssistantListTests`
     /// (`testAssistantInksStayClearOfEveryToken`, `testAssistantInksAreDistinctAndReadable`): every ink,
     /// light and dark, is >= 15 ΔE76 from every hex in BrandPalette.swift and this file; the three are
     /// >= 20 ΔE76 apart in each theme; the capitals (onAction) are >= 4.5:1 on every step.
-    static let assistantInkDeep = Color.lhDynamic(light: AssistantInkHex.deep.light, dark: AssistantInkHex.deep.dark)    // Claude
-    static let assistantInkSteel = Color.lhDynamic(light: AssistantInkHex.steel.light, dark: AssistantInkHex.steel.dark) // ChatGPT
-    static let assistantInkSky = Color.lhDynamic(light: AssistantInkHex.sky.light, dark: AssistantInkHex.sky.dark)       // Grok
+    static let assistantInkDeep = Color.lhDynamic(light: AssistantInkHex.deep.light, dark: AssistantInkHex.deep.dark)    // other connections
+    static let assistantInkSteel = Color.lhDynamic(light: AssistantInkHex.steel.light, dark: AssistantInkHex.steel.dark) // other connections
+    static let assistantInkSky = Color.lhDynamic(light: AssistantInkHex.sky.light, dark: AssistantInkHex.sky.dark)       // other connections
+    /// The plate behind a one-colour official mark (the OpenAI Blossom): white with the black file in
+    /// light, black with the white file in dark. These are the only two pairings OpenAI ships, so
+    /// the mark is never tinted.
+    static let assistantLogoPlate = Color.lhDynamic(light: "FFFFFF", dark: "000000")
+    /// The edge of a logo plate that sits on a card of nearly its own colour. Dark: 3.1:1 on the card
+    /// (#141C3F), 4.0:1 on the black Blossom plate and 3.2:1 on Grok's #1D1D1D band, so the tile's edge reads (the 0.5pt `border` was 1.4:1).
+    /// Light: 1.8:1 on the white card and plate, a quiet line rather than a frame.
+    static let assistantLogoEdge = Color.lhDynamic(light: "B8C0D6", dark: "5E6A96")
 
     /// The category's ink as (light, dark) hex.
     static func categoryInkHex(_ category: ActivityCategory) -> (light: String, dark: String) {

@@ -734,6 +734,26 @@ final class AssistantListTests: XCTestCase {
         XCTAssertEqual(rows[3].connection?.label, "Perplexity")
     }
 
+    /// Muse is parked ("Drop Muse for now", 2026-12-16): the page lists exactly the three MCP
+    /// assistants, and a grant labelled "Muse" is an unknown connection like any other.
+    func testMuseIsParkedOutOfTheList() {
+        XCTAssertEqual(AssistantKind.all.map(\.id), ["claude", "chatgpt", "grok"])
+        XCTAssertFalse(AssistantKind.all.contains(.muse))
+        XCTAssertTrue(AssistantKind.all.allSatisfy { $0.method == .link })
+        XCTAssertEqual(AssistantKind.muse.method, .accountKey, "the parked code keeps its key flow")
+        let rows = AssistantEntry.entries(for: [connection("Muse")])
+        XCTAssertEqual(rows.map(\.title), ["Claude", "ChatGPT", "Grok", "Muse"])
+        XCTAssertEqual(rows[3].kind.id, "other.muse")
+        XCTAssertFalse(rows.contains { $0.accessibilityID == "assistants.row.muse" })
+    }
+
+    func testMuseStepsUseTheAccountPage() {
+        let steps = AssistantKind.muse.steps
+        XCTAssertEqual(steps.count, 3)
+        XCTAssertFalse(steps.joined().localizedCaseInsensitiveContains("link"), "Muse pastes a key, not the link")
+        XCTAssertTrue(steps[2].contains("Muse"))
+    }
+
     func testConnectedLine() {
         let now = Date(timeIntervalSince1970: 1_000_000)
         XCTAssertEqual(AssistantRow.connectedLine(nil, now: now), "Connected · not used yet")
@@ -767,13 +787,125 @@ final class AssistantListTests: XCTestCase {
         XCTAssertEqual(Set(rows.map(\.id)).count, rows.count)
     }
 
-    func testTileInitialsTellClaudeAndChatGPTApart() {
-        let marks = AssistantKind.all.map { AssistantLogoTile.initials($0.name) }
-        XCTAssertEqual(marks, ["CL", "CH", "GR"])
-        XCTAssertEqual(Set(marks).count, marks.count, "every tile reads differently")
+    func testTileInitialsStayReadableForMonogramTiles() {
+        // Connections no listed assistant owns keep the drafting tile's capitals.
+        let marks = (AssistantKind.all + [.muse, .other("Perplexity"), .other("Le Chat")]).filter { $0.logo == nil }
+            .map { AssistantLogoTile.initials($0.name) }
+        XCTAssertEqual(marks, ["MU", "PE", "LE"])
         // No letter that reads as another at tile size (l/I/1, O/0): Vision read "Cl" as "CI".
         XCTAssertFalse(marks.joined().contains { "lI1O0".contains($0) }, marks.joined())
-        XCTAssertEqual(Set(AssistantKind.all.map(\.tint)).count, 3, "each listed assistant has its own ink")
+    }
+
+    // MARK: - Official marks (owner decision 2026-12-16)
+
+    /// Every listed assistant carries its official mark (docs/design/third-party-marks.md).
+    func testEveryListedAssistantShowsItsOfficialMark() {
+        XCTAssertEqual(AssistantKind.claude.logo, .init(asset: "AssistantLogos/claude", plate: .own, edged: false))
+        XCTAssertEqual(AssistantKind.chatGPT.logo, .init(asset: "AssistantLogos/chatgpt", plate: .mono, edged: true, markScale: 1.3))
+        XCTAssertEqual(AssistantKind.grok.logo, .init(asset: "AssistantLogos/grok", plate: .own, edged: true))
+        XCTAssertTrue(AssistantKind.all.allSatisfy { $0.logo != nil }, "a listed assistant has no mark")
+        XCTAssertEqual(AssistantKind.all.compactMap { $0.logo?.edged }, [false, true, true])
+        XCTAssertNil(AssistantKind.other("Perplexity").logo)
+    }
+
+    /// Every declared mark loads from the app's asset catalog, in light and in dark, as a square.
+    /// Fails if an image set is renamed, deleted or left out of the build.
+    func testEveryOfficialMarkLoadsInBothAppearances() {
+        let kinds = AssistantKind.all
+        XCTAssertEqual(kinds.compactMap(\.logo).count, 3)
+        for kind in kinds {
+            guard let asset = kind.logo?.asset else { XCTFail("\(kind.name) has no mark"); continue }
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                let traits = UITraitCollection(userInterfaceStyle: style)
+                guard let image = UIImage(named: asset, in: .main, compatibleWith: traits) else {
+                    XCTFail("\(asset) is missing from Assets.xcassets (\(style == .dark ? "dark" : "light"))")
+                    continue
+                }
+                XCTAssertEqual(image.size.width, image.size.height, accuracy: 0.5, "\(asset) should be square")
+                XCTAssertGreaterThan(image.size.width, 0)
+            }
+        }
+    }
+
+    /// The Blossom is enlarged only as far as OpenAI's published clear-space box allows: the mark is
+    /// 49.3% of the file and 65.3% of the box (OAI_Public_Guidelines_020), so the box must still fit
+    /// inside the tile, and the mark must end up within 10 points of Claude's 72% spark.
+    func testBlossomScaleKeepsOpenAIsClearSpace() throws {
+        let scale = try XCTUnwrap(AssistantKind.chatGPT.logo?.markScale)
+        let mark = 0.493 * scale, box = mark / 0.653
+        XCTAssertLessThanOrEqual(box, 1.0, "the clear-space box would be cut by the tile")
+        XCTAssertGreaterThanOrEqual(mark, 0.62, "the Blossom reads smaller than the other marks")
+        XCTAssertEqual(AssistantKind.claude.logo?.markScale, 1)
+        XCTAssertEqual(AssistantKind.grok.logo?.markScale, 1)
+    }
+
+    /// Parked Muse ships no file (its art stays in AgentScratch): no mark, so its tile is the monogram,
+    /// and no "AssistantLogos/muse" set is left in the binary.
+    func testParkedMuseFallsBackToTheMonogram() {
+        XCTAssertNil(AssistantKind.muse.logo)
+        XCTAssertNil(UIImage(named: "AssistantLogos/muse", in: .main, compatibleWith: nil))
+    }
+
+    /// Grok is its app icon drawn full-bleed (the sphere running off the edges is the icon's design),
+    /// from the owner's hi-res file: at least 240px, so the 80pt cap at 3x never upsamples it.
+    func testGrokIsAFullBleedIconWithEnoughPixels() throws {
+        let logo = try XCTUnwrap(AssistantKind.grok.logo)
+        XCTAssertEqual(logo.plate, .own)
+        XCTAssertEqual(logo.markScale, 1)
+        let image = try XCTUnwrap(UIImage(named: logo.asset, in: .main, compatibleWith: nil))
+        XCTAssertGreaterThanOrEqual(image.size.width * image.scale, 240)
+        XCTAssertGreaterThanOrEqual(image.size.width * image.scale, AssistantLogoTile.largeCap * 3)
+    }
+
+    /// The large tiles grow with Dynamic Type but stop at 80pt: 240px at 3x, the Grok file's own size.
+    func testLargeTilesScaleButNeverPassTheFilesPixels() throws {
+        let side = AssistantLogoTile.side
+        XCTAssertEqual(side(false, false, false, 36, 48, 56), 36)
+        XCTAssertEqual(side(true, true, true, 36, 48, 56), 56, "sheet header at default size")
+        XCTAssertEqual(side(true, false, true, 36, 48, 56), 48, "detail row at default size")
+        XCTAssertEqual(side(true, true, true, 36, 110, 130), AssistantLogoTile.largeCap, "capped at AX5")
+        XCTAssertEqual(AssistantLogoTile.largeCap * 3, 240)
+        let grok = try XCTUnwrap(UIImage(named: "AssistantLogos/grok", in: .main, compatibleWith: nil))
+        XCTAssertGreaterThanOrEqual(grok.size.width * grok.scale, AssistantLogoTile.largeCap * 3,
+                                    "the capped tile must not ask for more pixels than the file holds")
+    }
+
+    /// The loader the test above relies on does fail for a missing set, so the test cannot pass vacuously.
+    func testAMissingMarkIsReported() {
+        XCTAssertNil(UIImage(named: "AssistantLogos/not-a-real-mark", in: .main, compatibleWith: nil))
+    }
+
+    /// The Blossom ships black-on-white and white-on-black only: the dark appearance must resolve to
+    /// a different (white) file, never a tinted copy of the black one.
+    func testChatGPTMarkHasADarkVariant() throws {
+        let asset = try XCTUnwrap(AssistantKind.chatGPT.logo?.asset)
+        let light = try XCTUnwrap(UIImage(named: asset, in: .main, compatibleWith: UITraitCollection(userInterfaceStyle: .light)))
+        let dark = try XCTUnwrap(UIImage(named: asset, in: .main, compatibleWith: UITraitCollection(userInterfaceStyle: .dark)))
+        XCTAssertGreaterThan(inkLuminance(of: dark), inkLuminance(of: light) + 0.5,
+                             "dark mode should draw the white Blossom")
+    }
+
+    /// The mean luminance of the image's opaque pixels (the Blossom's strokes; its plate is transparent).
+    private func inkLuminance(of image: UIImage) -> Double {
+        let side = 64
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let rendered = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+            image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        guard let cg = rendered.cgImage, let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return 0 }
+        let row = cg.bytesPerRow, bpp = cg.bitsPerPixel / 8
+        var total = 0.0, count = 0
+        for y in 0..<side {
+            for x in 0..<side {
+                let p = bytes + y * row + x * bpp
+                let alpha = Double(p[3]) / 255
+                guard alpha > 0.5 else { continue }
+                total += (Double(p[0]) + Double(p[1]) + Double(p[2])) / (3 * 255 * alpha)
+                count += 1
+            }
+        }
+        return count == 0 ? 0 : total / Double(count)
     }
 
     func testEveryAssistantHasThreeSteps() {

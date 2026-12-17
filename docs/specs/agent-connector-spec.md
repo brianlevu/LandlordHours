@@ -715,7 +715,7 @@ A new Settings page built on `.lhDetailScreen` with grouped `LHRow`s:
 4. **Sign out on this iPhone.** Keeps records and Inbox items.
 5. **Delete Dormer account.** See 6.5.
 
-The personal key (5.6) has no row in the app. It lives on the `/account` web page.
+The personal key (5.6) has no row in the app. It lives on the `/account` web page. (A Muse row was built and parked 2026-12-16, needs personal keys for all accounts + server connection reporting.)
 
 The page needs a look-and-feel prototype and a visual gate before build, per the project rules.
 

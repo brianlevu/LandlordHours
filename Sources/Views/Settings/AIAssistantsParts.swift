@@ -7,8 +7,10 @@ import SwiftUI
 // file holds the pieces the page is built from: the assistant list, the logo tile, the row, the
 // connect sheet (steps and the link live only there) and the connected detail.
 //
-// Logos: each company's mark needs its written permission (docs/design/third-party-marks.md), so every
-// tile is Dormer's own drafting tile with the assistant's initials. A brand logo is never drawn in code.
+// Logos (owner decision 2026-12-16): each assistant shows its company's official mark, the
+// unmodified file from its own press kit, brand page or product site, in `Assets.xcassets/AssistantLogos`
+// (sources and rules: docs/design/third-party-marks.md). A connection no listed assistant owns keeps
+// Dormer's drafting tile with its initials. A brand logo is never drawn, recoloured or cropped in code.
 
 /// One assistant the page offers. The name is a brand name, so it is never translated.
 struct AssistantKind: Identifiable, Hashable {
@@ -16,25 +18,69 @@ struct AssistantKind: Identifiable, Hashable {
     let name: String
     /// Lower-cased words that tie a server connection's label to this assistant.
     let matches: [String]
-    /// The tile's ink: the assistant ramp (AppColors.assistantInk*), each step chosen away from its
-    /// company's own colours (no clay for Claude, no black or green for ChatGPT, no black for Grok).
+    /// A monogram tile's ink (a connection no listed assistant owns): the assistant ramp
+    /// (AppColors.assistantInk*), each step chosen away from the companies' own colours.
     enum Ink: Hashable, CaseIterable { case deep, steel, sky }
 
     var tint: Ink {
+        Ink.allCases[abs(id.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }) % Ink.allCases.count]
+    }
+
+    /// The company's official mark, when the app carries one.
+    struct Logo: Hashable {
+        /// How the file meets the tile.
+        enum Plate: Hashable {
+            /// The file is a full-bleed icon with its own background (Claude's square icon, Grok's app
+            /// icon, whose sphere running off the edges is its own design); the tile only rounds its corners.
+            case own
+            /// A one-colour mark with its clear space built in (the OpenAI Blossom): black file on
+            /// white in light, white file on black in dark (`AppColors.assistantLogoPlate`).
+            case mono
+        }
+        /// The image set in `Assets.xcassets`, e.g. "AssistantLogos/claude".
+        let asset: String
+        let plate: Plate
+        /// An edge (`AppColors.assistantLogoEdge`) where the plate meets a card of nearly its own
+        /// colour: the Blossom's white and black plates, Grok's dark icon on the dark card.
+        let edged: Bool
+        /// How much the file is enlarged inside the tile (1 = the whole file). The Blossom file carries
+        /// more space than OpenAI's published clear-space box (mark = 65% of the box; 49% of the file),
+        /// so it is drawn at 1.3: the mark is 64% of the tile, optically level with Claude's spark (72%, open
+        /// rays) and Grok's full-bleed icon, and the box
+        /// (98% of the tile) still holds nothing but the plate.
+        var markScale: CGFloat = 1
+    }
+
+    /// How the assistant reaches Dormer.
+    enum Method: Hashable {
+        /// An MCP connector: the sheet's steps end in pasting the link, and Copy link sends it.
+        case link
+        /// A personal key made on the Dormer web account page (Muse, spec 5.6): the sheet's button
+        /// opens that page. The server's connections list does not report keys yet, so this row
+        /// shows only its Connect state.
+        case accountKey
+    }
+
+    var method: Method { id == "muse" ? .accountKey : .link }
+
+    var logo: Logo? {
         switch id {
-        case "claude": return .deep
-        case "chatgpt": return .steel
-        case "grok": return .sky
-        default: return Ink.allCases[abs(id.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }) % Ink.allCases.count]
+        case "claude": return Logo(asset: "AssistantLogos/claude", plate: .own, edged: false)
+        case "chatgpt": return Logo(asset: "AssistantLogos/chatgpt", plate: .mono, edged: true, markScale: 1.3)
+        case "grok": return Logo(asset: "AssistantLogos/grok", plate: .own, edged: true)
+        // Muse (parked) ships no file: its art stays in AgentScratch, so it falls back to the monogram.
+        default: return nil
         }
     }
 
     static let claude = AssistantKind(id: "claude", name: "Claude", matches: ["claude", "anthropic"])
     static let chatGPT = AssistantKind(id: "chatgpt", name: "ChatGPT", matches: ["chatgpt", "openai"])
     static let grok = AssistantKind(id: "grok", name: "Grok", matches: ["grok", "xai"])
+    /// Parked: built 2026-12-16, then left out of `all` ("Drop Muse for now", Brian, 2026-12-16).
+    static let muse = AssistantKind(id: "muse", name: "Muse", matches: ["muse"])
 
-    /// The rows in page order. Muse has no row (spec §5.6/D10: it uses a personal key from the web
-    /// account page); adding a kind here brings a row back with no other change.
+    /// The rows in page order. Muse is parked (above) until every account can make a personal key and
+    /// the server reports key connections; adding `.muse` here brings its row and sheet back.
     static let all: [AssistantKind] = [.claude, .chatGPT, .grok]
 
     /// A connection whose label names no known assistant still gets a row, under its own label.
@@ -60,6 +106,10 @@ struct AssistantKind: Identifiable, Hashable {
         case "grok":
             return [CC.t("assistants.step.grok.1", "In Grok, open Settings › Connectors."),
                     CC.t("assistants.step.addPaste", "Add a custom connector. Paste the link."), last]
+        case "muse":
+            return [CC.t("assistants.step.muse.1", "Open your Dormer account page."),
+                    CC.t("assistants.step.muse.2", "Sign in. Make a personal key."),
+                    CC.t("assistants.step.muse.3", "Paste the key into Muse.")]
         default:
             return [CC.t("assistants.step.other.1", "In your assistant, open its settings."),
                     CC.t("assistants.step.addPaste", "Add a custom connector. Paste the link."), last]
@@ -131,22 +181,48 @@ struct AssistantEntry: Identifiable, Equatable {
 
 // MARK: - Logo tile
 
-/// Dormer's own drafting tile for an assistant (no company mark: those need written permission).
-/// A solid squircle in the assistant's Dormer ink, a hairline drafting frame inset inside it, and
-/// two capitals in SF Pro bold condensed: the solid ink gives it the app-icon weight of the Craft and
-/// Notion anchors. No drop shadow: on the white card it reads as a smudge and breaks the card edge
-/// the density check measures. 36 in rows (radius 12), 56 in a sheet header (radius 16).
+/// An assistant's tile: 36 in rows (radius 12), 56 in a sheet header and 48 in the detail row (radius 16);
+/// the two large tiles grow with Dynamic Type up to 80pt (`largeCap`).
+/// With an official mark it is the company's file in a rounded tile, as Raycast, Zapier and Notion
+/// list integrations: Claude's square icon with its corners rounded, the Blossom on its white or black
+/// plate with the file's built-in clear space kept whole, or Grok's app icon full-bleed.
+/// Never tinted, stretched or shadowed. Without one it is Dormer's drafting tile: the assistant ink,
+/// a hairline frame inset inside it, and two capitals in SF Pro bold condensed. No drop shadow on
+/// either: on the white card it reads as a smudge and breaks the card edge the density check measures.
 struct AssistantLogoTile: View {
     let kind: AssistantKind
     var large = false
-    /// The detail row's tile grows with Dynamic Type, so the back circle never dwarfs it at AX.
+    /// A large tile (detail row, sheet header) that grows with Dynamic Type, so the text beside it
+    /// never dwarfs it at AX.
     var scalesWithText = false
+    /// The connect sheet's header tile (56 at default size) rather than the detail row's (48).
+    var sheet = false
 
     @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .body) private var rowSide: CGFloat = 36
-    @ScaledMetric(relativeTo: .title) private var heroSide: CGFloat = 56
+    /// The detail identity row's tile: 48, so the row (48 + 9 above and below = 66pt) stays a value
+    /// row of the group (44-68pt, gate rubric D4) with the tile well clear of the card's top edge.
+    @ScaledMetric(relativeTo: .title) private var detailSide: CGFloat = 48
+    /// The connect sheet's header tile.
+    @ScaledMetric(relativeTo: .title) private var sheetSide: CGFloat = 56
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
-    private var side: CGFloat { large ? (scalesWithText ? heroSide : 56) : rowSide }
+
+    /// The largest a large tile grows: 80pt is 240px at 3x, so the raster Grok icon (720px) is never
+    /// drawn past its pixels.
+    static let largeCap: CGFloat = 80
+
+    /// The tile's side for a given place and scaled metrics (a function so the cap is testable).
+    static func side(large: Bool, sheet: Bool, scalesWithText: Bool,
+                     row: CGFloat, detail: CGFloat, sheetHeader: CGFloat) -> CGFloat {
+        guard large else { return row }
+        guard scalesWithText else { return 56 }
+        return min(sheet ? sheetHeader : detail, largeCap)
+    }
+
+    private var side: CGFloat {
+        Self.side(large: large, sheet: sheet, scalesWithText: scalesWithText,
+                  row: rowSide, detail: detailSide, sheetHeader: sheetSide)
+    }
 
     /// Two capitals, so Claude and ChatGPT never share a "C": "CL", "CH", "GR". Capitals, because a
     /// lower-case l at tile size reads as a capital I ("CI").
@@ -164,11 +240,45 @@ struct AssistantLogoTile: View {
         }
     }
 
+    private var cornerRadius: CGFloat { large ? LHMetrics.tileRadius : LHMetrics.innerRadius }
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+    }
+
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: large ? LHMetrics.tileRadius : LHMetrics.innerRadius, style: .continuous)
+        Group {
+            if let logo = kind.logo {
+                logoTile(logo)
+            } else {
+                monogramTile
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func logoTile(_ logo: AssistantKind.Logo) -> some View {
+        // The file fills the tile at its own aspect (all are square). Only the square icons' corners are
+        // cut, and the Blossom's surplus margin beyond OpenAI's clear-space box (see `markScale`).
+        Image(logo.asset)
+            .resizable()
+            .renderingMode(.original)
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: side, height: side)
+            .scaleEffect(logo.markScale)
+            .background(logo.plate == .mono ? AppColors.assistantLogoPlate : Color.clear)
+            .clipShape(shape)
+            // A tile on a card of nearly its own colour needs its edge drawn.
+            .overlay {
+                if logo.edged { shape.strokeBorder(AppColors.assistantLogoEdge, lineWidth: LHMetrics.hairline) }
+            }
+    }
+
+    private var monogramTile: some View {
         // The drafting frame: concentric with the tile (radius 12 inside 16, 6 inside 12).
         let frame = RoundedRectangle(cornerRadius: large ? LHMetrics.innerRadius : 6, style: .continuous)
-        Text(verbatim: Self.initials(kind.name))
+        return Text(verbatim: Self.initials(kind.name))
             .font(LHFont.tileMonogram(side: side))
             .foregroundStyle(colors.onAction)
             .lineLimit(1)
@@ -176,7 +286,6 @@ struct AssistantLogoTile: View {
             .frame(width: side, height: side)
             .background(ink, in: shape)
             .overlay(frame.strokeBorder(colors.onAction.opacity(0.32), lineWidth: LHMetrics.hairline).padding(large ? 4 : 3.5))
-            .accessibilityHidden(true)
     }
 }
 
@@ -329,10 +438,13 @@ struct AssistantRow: View {
 struct AssistantConnectSheet: View {
     let kind: AssistantKind
     let link: String
+    /// The Dormer web account page, where a personal-key assistant (Muse) gets its key.
+    var accountPage: URL? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var copied = false
     @ScaledMetric(relativeTo: .body) private var numberSide: CGFloat = 36
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
@@ -366,7 +478,8 @@ struct AssistantConnectSheet: View {
 
                 // The link as its own row. It breaks only after "-", "." and "/", never with an added
                 // hyphen, so it reads exactly as it must be typed. Copy link sends the plain string.
-                LHRowGroup {
+                // A personal-key assistant has no link to paste, so it has no link row.
+                if kind.method == .link { LHRowGroup {
                     HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
                         LHRowGlyph(systemImage: "link", tint: .neutral)
                         Text(verbatim: AIAssistantsView.breakableLink(link, anywhere: typeSize.isAccessibilitySize))
@@ -379,28 +492,19 @@ struct AssistantConnectSheet: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: link))
                     .accessibilityIdentifier("assistants.link")
-                }
+                } }
             }
             .padding(.horizontal, LHMetrics.gutter)
             .padding(.bottom, 16)
         }
         .scrollBounceBehavior(.basedOnSize)
         .lhSheetScreen(CC.f("assistants.connect.title", "Connect %@", kind.name), style: .detail,
-                       leading: AnyView(AssistantLogoTile(kind: kind, large: true)),
+                       // 8 above and below the 56 tile: its top clears the grabber by the sheet's 16pt
+                       // header inset, and the first card sits a section gap (24) under it.
+                       leading: AnyView(AssistantLogoTile(kind: kind, large: true, scalesWithText: true, sheet: true).padding(.vertical, 8)),
                        onClose: { dismiss() }, background: colors.background)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button {
-                UIPasteboard.general.string = link
-                Analytics.assistantLinkCopied()
-                copied = true
-                UIAccessibility.post(notification: .announcement, argument: CC.t("assistants.how.copied", "Link copied"))
-                Task { try? await Task.sleep(for: .seconds(2)); copied = false }
-            } label: {
-                Label(copied ? CC.t("assistants.how.copied", "Link copied") : CC.t("assistants.how.copy", "Copy link"),
-                      systemImage: copied ? "checkmark" : "doc.on.doc")
-                    .contentTransition(.symbolEffect(.replace))
-            }
-            .buttonStyle(LHButton.primary)
+            footerButton
             .padding(.horizontal, LHMetrics.gutter)
             .padding(.vertical, 8)
             // Fill to the bottom edge too, so no step shows through under the button.
@@ -416,7 +520,6 @@ struct AssistantConnectSheet: View {
                         .accessibilityHidden(true)
                 }
             }
-            .accessibilityIdentifier("assistants.copyLink")
         }
         .background(colors.background.ignoresSafeArea())
         // Tall enough for the steps, the link and the button at the default size; full height at AX.
@@ -424,6 +527,33 @@ struct AssistantConnectSheet: View {
         .presentationDragIndicator(.visible)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("assistants.sheet")
+    }
+
+    /// Copy link (an MCP assistant), or Open account page (a personal-key assistant).
+    @ViewBuilder private var footerButton: some View {
+        if kind.method == .accountKey, let accountPage {
+            Button {
+                openURL(accountPage)
+            } label: {
+                Label(CC.t("assistants.openAccount", "Open account page"), systemImage: "safari")
+            }
+            .buttonStyle(LHButton.primary)
+            .accessibilityIdentifier("assistants.openAccount")
+        } else {
+            Button {
+                UIPasteboard.general.string = link
+                Analytics.assistantLinkCopied()
+                copied = true
+                UIAccessibility.post(notification: .announcement, argument: CC.t("assistants.how.copied", "Link copied"))
+                Task { try? await Task.sleep(for: .seconds(2)); copied = false }
+            } label: {
+                Label(copied ? CC.t("assistants.how.copied", "Link copied") : CC.t("assistants.how.copy", "Copy link"),
+                      systemImage: copied ? "checkmark" : "doc.on.doc")
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .buttonStyle(LHButton.primary)
+            .accessibilityIdentifier("assistants.copyLink")
+        }
     }
 }
 
@@ -499,8 +629,10 @@ struct AssistantDetailView: View {
 }
 
 /// The first row of the detail group: the assistant's tile, then its status line in the positive
-/// colour. 56pt tile + 5pt above and below = 66pt, inside the 44-68pt value-row band. At AX the tile
-/// stacks above the status line and both grow with the text.
+/// colour. A 48pt tile with 9pt above and below = 66pt, so the group's rows stay in the 44-68pt
+/// value-row band (gate rubric D4; a 56pt tile in 16pt card padding made an 88pt row that broke it).
+/// At AX the tile stacks above the status line, both grow with the text, and the row takes the card
+/// padding.
 private struct IdentityRow: View {
     let kind: AssistantKind
     let status: String
@@ -525,11 +657,9 @@ private struct IdentityRow: View {
     }
 
     private func rowInsets(ax: Bool) -> EdgeInsets {
-        guard !ax else { return LHRow.insets }
-        var e = LHRow.insets
-        e.top = 5
-        e.bottom = 5
-        return e
+        let side = LHMetrics.cardPadding
+        let vertical: CGFloat = ax ? LHMetrics.cardPadding : 9
+        return EdgeInsets(top: vertical, leading: side, bottom: vertical, trailing: side)
     }
 }
 

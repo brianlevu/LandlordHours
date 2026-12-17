@@ -51,7 +51,8 @@ struct AIAssistantsView: View {
         .refreshable { await refresh() }
         .task(id: account.isSignedIn) { await refresh() }
         .sheet(item: $connectKind) { kind in
-            AssistantConnectSheet(kind: kind, link: account.environment.assistantLink)
+            AssistantConnectSheet(kind: kind, link: account.environment.assistantLink,
+                                  accountPage: account.environment.accountPage)
         }
         .navigationDestination(item: $detailID) { id in
             AssistantDetailView(connectionID: id)

@@ -12,7 +12,7 @@ struct ContactSupportView: View {
     @State private var message: String = ""
     @State private var showingMailComposer = false
 
-    let supportEmail = "brian.landlordhours@gmail.com"
+    let supportEmail = "brian@altaiventures.co"
 
     private var canSend: Bool {
         !subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
