@@ -321,13 +321,14 @@ extension LogTimeSheet {
             if choices.count > shown.count {
                 Menu {
                     ForEach(choices.dropFirst(shown.count)) { property in
-                        Button(property.name) { pick(property: property.id) }
+                        rentalMenuButton(property)
                     }
                 } label: {
                     menuLabel(lt("Another rental"))
                 }
                 .accessibilityIdentifier("log.pick.property.more")
             }
+            freeRentalNote(for: choices)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { questionWidth = $0 }
@@ -338,12 +339,49 @@ extension LogTimeSheet {
     /// The rental tiles' label lines: 2 below AX (where three sit in a row), 4 at AX (two in a row).
     var tileLines: Int { isAX ? 4 : 2 }
 
+    /// 2.3 view-only rentals (free plan): a tap opens the paywall, and after a purchase the rental is
+    /// picked. A rental the plan can log at is picked at once.
+    func choose(property id: UUID) {
+        if viewModel.canLog(at: id) { pick(property: id); return }
+        paywall = ProPaywallRequest(context: ProGate.context(for: .logPicker), entry: .logPicker,
+                                    onUnlocked: { pick(property: id) })
+    }
+
+    /// The 2.3 picker's line under a view-only rental: which rental the free plan logs at.
+    @ViewBuilder func freeRentalNote(for shown: [RentalProperty]) -> some View {
+        if let free = viewModel.freeRentalName, shown.contains(where: { !viewModel.canLog(at: $0.id) }) {
+            Text(String(localized: "picker.locked.meta", defaultValue: "Free plan logs at \(free)", table: "Pricing"))
+                .font(.footnote)
+                .foregroundStyle(colors.textSecondary)
+                .accessibilityIdentifier("log.pick.freeRentalNote")
+        }
+    }
+
+    /// A rental in a Beam menu: view-only ones carry the lock and open the paywall.
+    @ViewBuilder func rentalMenuButton(_ property: RentalProperty) -> some View {
+        if viewModel.canLog(at: property.id) {
+            Button(property.name) { pick(property: property.id) }
+        } else {
+            Button { choose(property: property.id) } label: { Label(property.name, systemImage: "lock") }
+                .accessibilityValue(String(localized: "picker.locked.value", defaultValue: "View only", table: "Pricing"))
+        }
+    }
+
     func rentalTile(_ property: RentalProperty, index: Int) -> some View {
-        Button { pick(property: property.id) } label: {
+        let locked = !viewModel.canLog(at: property.id)
+        return Button { choose(property: property.id) } label: {
             VStack(spacing: 4) {
                 RentalTileHouse(stage: houseStage(property.id), lit: false)
                     .frame(width: 64)
                     .accessibilityHidden(true)
+                    .overlay(alignment: .topTrailing) {
+                        if locked {
+                            Image(systemName: "lock.fill")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(colors.textSecondary)
+                                .accessibilityHidden(true)
+                        }
+                    }
                 // Every tile reserves the same label block (2 lines, 4 at AX), so the row's tiles are
                 // one height whatever the names; a long name shrinks to fit before it truncates.
                 Text(property.name)
@@ -362,6 +400,7 @@ extension LogTimeSheet {
         }
         .buttonStyle(LHButton.press)
         .accessibilityLabel(property.name)
+        .accessibilityValue(locked ? String(localized: "picker.locked.value", defaultValue: "View only", table: "Pricing") : "")
         .accessibilityIdentifier("log.pick.property.\(index)")
     }
 
@@ -485,7 +524,7 @@ extension LogTimeSheet {
                 if !rentalNeeded, let property = selectedProperty {
                     Menu {
                         ForEach(propertiesByRecency) { item in
-                            Button(item.name) { pick(property: item.id) }
+                            rentalMenuButton(item)
                         }
                         if viewModel.canAddProperty() {
                             Button {

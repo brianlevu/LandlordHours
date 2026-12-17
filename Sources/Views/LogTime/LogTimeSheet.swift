@@ -1032,7 +1032,8 @@ struct LogTimeSheet: View {
         noteFocused = false   // manual entry is the rows, not the note: the keyboard would cover their editors
         if usesBeam {
             manual = true
-            form.rememberLastRental(entries: viewModel.timeEntries, properties: properties)
+            // 2.3: never start on a rental that is view-only on the free plan.
+            form.rememberLastRental(entries: viewModel.timeEntries, properties: properties.filter { viewModel.canLog(at: $0.id) })
             isReading = false
             noneFound = false
             showCard()

@@ -42,10 +42,10 @@ final class PricingJourneyUITests: XCTestCase {
         tap(app.buttons["tab.logTime"].firstMatch)
         let enter = app.buttons["log.enterDetails"]
         if enter.waitForExistence(timeout: 6) { tap(enter) }
-        tap(app.buttons["log.property"])
+        openRentalPicker()
         let locked = lockedChip()
         XCTAssertTrue(locked.waitForExistence(timeout: 6), "Oak Street Duplex shows locked in the picker")
-        XCTAssertTrue(app.staticTexts["log.pick.freeRentalNote"].exists, "It names the free rental")
+        assertFreeRentalNoteWhereShown()
         tap(locked)
         purchase(entryPoint: "Log time > Rental picker > locked rental")
         XCTAssertTrue(app.buttons["log.property"].waitForExistence(timeout: 8))
@@ -106,7 +106,7 @@ final class PricingJourneyUITests: XCTestCase {
         tap(app.buttons["tab.logTime"].firstMatch)
         let enter = app.buttons["log.enterDetails"]
         if enter.waitForExistence(timeout: 6) { enter.tap() }
-        app.buttons["log.property"].tap()
+        openRentalPicker()
         let locked = lockedChip()
         XCTAssertTrue(locked.waitForExistence(timeout: 6))
         locked.tap()
@@ -173,8 +173,27 @@ final class PricingJourneyUITests: XCTestCase {
             .matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "properties.tile.", name)).firstMatch
     }
 
+    /// The view-only rental in Log time: a rental tile (`log.pick.property.N`) on Beam's rental
+    /// question, or the locked item of Beam's rental menu (its lock symbol names the item `lock`).
     private func lockedChip() -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "log.pick.property.", "Oak Street Duplex")).firstMatch
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND (identifier BEGINSWITH %@ OR identifier == %@)",
+                                         "Oak Street Duplex", "log.pick.property.", "lock")).firstMatch
+    }
+
+    /// The free rental's name under the rental question (2.3 picker line). Beam's rental menu has
+    /// no room for it; there the lock says it (and VoiceOver reads View only).
+    private func assertFreeRentalNoteWhereShown(file: StaticString = #filePath, line: UInt = #line) {
+        if app.descendants(matching: .any)["log.rentalQuestion"].exists {
+            XCTAssertTrue(app.staticTexts["log.pick.freeRentalNote"].exists, "It names the free rental", file: file, line: line)
+        } else {
+            XCTAssertEqual(lockedChip().identifier, "lock", "The menu item carries the lock", file: file, line: line)
+        }
+    }
+
+    /// Beam's rental control: the menu when a rental is picked, else the question's tiles are on screen.
+    private func openRentalPicker() {
+        let menu = app.buttons["log.property"]
+        if menu.waitForExistence(timeout: 4) { tap(menu) }
     }
 
     private func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
