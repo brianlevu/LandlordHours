@@ -448,10 +448,10 @@ struct AssistantDetailView: View {
             VStack(alignment: .leading, spacing: LHMetrics.sectionGap) {
                 if let connection {
                     LHRowGroup {
-                        // Amie's connected pattern: the identity row (tile + status line, no label and no
+                        // Amie's connected pattern: the identity row (tile + "Connected"; "Last used" says when; no label, no
                         // second copy of the name), then the facts as plain value rows on one left edge.
                         if let entry {
-                            IdentityRow(kind: entry.kind, status: AssistantRow.connectedLine(connection.lastUsedAt))
+                            IdentityRow(kind: entry.kind, status: CC.t("assistants.detail.connected", "Connected"))
                                 .accessibilityIdentifier("assistants.detail.identity")
                         }
                         LHDivider(leadingInset: LHRow.insets.leading)
