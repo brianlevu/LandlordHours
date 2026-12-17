@@ -337,10 +337,12 @@ final class CarePlanTests: XCTestCase {
         XCTAssertNotEqual(LogTimeFormat.buttonTitle(form: form, properties: [pine], now: oct31), CareText.setHowLong)
     }
 
-    func testAPlainLogStillStartsAtOneHourAndSaysAddHowLong() {
+    /// Log time v2 (Beam, D1, 78852fee) assumes no hours on a plain log; the 2.3 test pinned the old
+    /// 1h start. What care must not change: a plain log never reads the care hours line.
+    func testAPlainLogAssumesNoHoursAndNeverSaysTheCareLine() {
         let form = LogForm.starting(properties: [pine], entries: [])
         XCTAssertNil(form.careTaskID)
-        XCTAssertEqual(form.hours, 1)
+        XCTAssertEqual(form.hours, 0, "no hours are assumed (Beam D1)")
         var empty = form
         empty.setHours(0)
         XCTAssertNotEqual(LogTimeFormat.buttonTitle(form: empty, properties: [pine]), CareText.setHowLong)
