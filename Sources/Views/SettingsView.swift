@@ -28,6 +28,9 @@ struct SettingsView: View {
     @State private var showExport = false
     @State private var restoreStatusMessage: String?
     @State private var route: SettingsRoute?
+    /// 2.3: the plan and the free-rental pick.
+    @ObservedObject private var entitlements = EntitlementStore.shared
+    @State private var showManageSubscriptions = false
     /// Backs the "Share anonymous usage stats" toggle. Stores whether the user opted OUT (default
     /// `false`, i.e. shared/opted-in by default) directly against `Analytics.optOutKey` so this
     /// view and `Analytics` always read the same UserDefaults value.
@@ -59,6 +62,7 @@ struct SettingsView: View {
                 profileSection
                 planSection
                 AutoCaptureSettingsSection(onOpenMuted: { route = .muted }, onOpenAssistants: { route = .assistants })
+                SettingsRemindersSection()   // 2.3 seam: package D
                 taxSection
                 recordsSection
                 appSection
@@ -109,8 +113,10 @@ struct SettingsView: View {
                 case .icloud: ICloudRecordsView()
                 case .earlierRecords: EarlierRecordsView()
                 case .assistants: AIAssistantsView()
+                case .freeRental: FreeRentalSettingsView()
                 }
             }
+            .manageSubscriptionsSheet(isPresented: $showManageSubscriptions)
             .sheet(isPresented: $showingProfileEdit) {
                 YourNameSheet().environmentObject(viewModel)
             }
@@ -143,6 +149,9 @@ struct SettingsView: View {
                     } else if args.contains("-LHOpenAssistants") {
                         Self.didApplyDebugRoute = true
                         route = .assistants
+                    } else if args.contains("-LHOpenFreeRental") {
+                        Self.didApplyDebugRoute = true
+                        route = .freeRental
                     }
                 }
                 #endif
@@ -198,16 +207,17 @@ struct SettingsView: View {
     }
 
     private var planBadge: some View {
-        let isPro = subscriptionManager.isPro
-        return LHTag(isPro ? HS.t("settings.plan.pro", "Pro · Paid once") : HS.t("settings.plan.free", "Free plan"),
-                     tone: isPro ? .positive : .neutral)
+        let plan = entitlements.plan
+        return LHTag(PlanCopy.tag(plan), tone: plan.hasProAccess ? .positive : .neutral)
+            .accessibilityIdentifier("settings.planTag")
     }
 
     // MARK: Plan
 
     @ViewBuilder
     private var planSection: some View {
-        if ProGate.isLocked(.settingsPro, isPro: subscriptionManager.isPro) {
+        let plan = entitlements.plan
+        if ProGate.isLocked(.settingsPro, plan: plan) {
             Section {
                 proCard
                     .listRowInsets(EdgeInsets())
@@ -216,7 +226,7 @@ struct SettingsView: View {
             }
         }
         Section {
-            if ProGate.isLocked(.settingsPro, isPro: subscriptionManager.isPro) {
+            if ProGate.isLocked(.settingsExport, plan: plan) {
                 LockedPreview(
                     size: .row,
                     entry: .settingsExport,
@@ -233,11 +243,33 @@ struct SettingsView: View {
                 }
                 .longTailRow()
             } else {
-                LHRow.Browse(title: HS.t("settings.pro.active.title", "Pro is active"),
-                             meta: HS.t("settings.pro.active.meta", "Paid once. Everything is unlocked."),
-                             systemImage: "checkmark.seal", tint: .positive, showsChevron: false)
+                LHRow.Browse(title: PlanCopy.title(plan),
+                             meta: PlanCopy.body(plan, price: subscriptionManager.proDisplayPrice),
+                             systemImage: plan.isFounding ? "checkmark.seal" : "star", tint: .positive, showsChevron: false,
+                             wrapsMeta: true)
                     .longTailRow()
                     .accessibilityIdentifier("settings.proActive")
+            }
+
+            // 2.3: the free plan's one rental, switchable once a month.
+            if !plan.hasProAccess && viewModel.properties.count > 1 {
+                LHRow.Browse(title: String(localized: "settings.freeRental.title", defaultValue: "Free rental", table: "Pricing"),
+                             meta: viewModel.freeRentalName ?? "",
+                             systemImage: "house", tint: .neutral,
+                             action: { route = .freeRental })
+                    .longTailRow()
+                    .accessibilityIdentifier("settings.freeRental")
+            }
+
+            // Trial and yearly: Apple's Manage subscriptions (cancel, see the renewal). Founding
+            // buyers who also subscribed get one line saying they needn't.
+            if PlanCopy.showsManage(plan) {
+                LHRow.Browse(title: String(localized: "plan.manage", defaultValue: "Manage subscriptions", table: "Pricing"),
+                             meta: PlanCopy.alsoSubscribedLine(plan),
+                             systemImage: "creditcard", tint: .neutral, wrapsMeta: true,
+                             action: { showManageSubscriptions = true })
+                    .longTailRow()
+                    .accessibilityIdentifier("settings.manageSubscriptions")
             }
 
             LHRow.Browse(
@@ -249,11 +281,11 @@ struct SettingsView: View {
                 action: {
                     Task {
                         restoreStatusMessage = nil
-                        await subscriptionManager.restorePurchases()
+                        let found = await subscriptionManager.restorePurchases()
                         // The result shows inline under the row (not a system alert, whose message
                         // text iOS draws below AA); the row stays tappable to try again.
-                        restoreStatusMessage = subscriptionManager.hasPurchased
-                            ? HS.t("settings.restore.done", "Your Pro purchase is back.")
+                        restoreStatusMessage = found
+                            ? String(localized: "settings.restore.found", defaultValue: "Your Pro is back.", table: "Pricing")
                             : (subscriptionManager.restoreFailureMessage ?? subscriptionManager.purchaseError
                                 ?? HS.t("settings.restore.none", "No earlier purchase found."))
                     }
@@ -266,6 +298,17 @@ struct SettingsView: View {
         } header: {
             header(HS.t("settings.section.plan", "Plan"))
         }
+    }
+
+    /// "<price> a year · 14 days free" (StoreKit's price and trial); "Every rental, the PDF…" before it loads.
+    private var proCardLine: String {
+        guard let price = subscriptionManager.proDisplayPrice else {
+            return String(localized: "settings.proCard.noPrice", defaultValue: "Every rental, the PDF, care plans", table: "Pricing")
+        }
+        if let days = subscriptionManager.introTrialDays {
+            return String(localized: "settings.proCard.trial", defaultValue: "\(price) a year · \(days) days free", table: "Pricing")
+        }
+        return String(localized: "settings.proCard.price", defaultValue: "\(price) a year", table: "Pricing")
     }
 
     /// Not a lock: a plain card above the plan rows (redesign-specs §1b). Radius 20, one
@@ -283,10 +326,10 @@ struct SettingsView: View {
                     .foregroundStyle(colors.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                Text(subscriptionManager.proDisplayPrice.map { HS.f("settings.proCard.price", "Pay once, %@", $0) }
-                     ?? HS.t("settings.proCard.payOnce", "Pay once"))
+                Text(proCardLine)
                     .font(.subheadline)
                     .foregroundStyle(colors.textSecondary)
+                    .accessibilityIdentifier("settings.proCard.line")
             }
             .fixedSize(horizontal: false, vertical: true)
             if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 8) }
@@ -332,7 +375,7 @@ struct SettingsView: View {
     private var recordsSection: some View {
         Section {
             // Free users get Export as the `.row` lock under the Pro card (WP-P): one route each.
-            if !ProGate.isExportLocked(isPro: subscriptionManager.isPro) {
+            if !ProGate.isLocked(.settingsExport, plan: entitlements.plan) {
                 LHRow.Browse(title: HS.t("settings.export.title", "Export the record"),
                              meta: HS.t("settings.export.meta", "PDF and CSV for your CPA"),
                              systemImage: "square.and.arrow.up", tint: .neutral,
@@ -344,7 +387,7 @@ struct SettingsView: View {
         } header: {
             header(HS.t("settings.section.records", "Records"))
         } footer: {
-            Text(HS.t("settings.photos.footer", "Photos attached to records stay on this iPhone. They aren’t included in iCloud sync."))
+            Text(HS.t("settings.photos.footer", "Photos attached to records stay on this device. They aren’t included in iCloud sync."))
                 .font(.footnote)
                 .foregroundStyle(colors.textSecondary)
                 .accessibilityIdentifier("settings.photoStorageDisclosure")
@@ -548,6 +591,8 @@ struct ProfileAvatar: View {
 /// each row is a plain button for VoiceOver and UI tests, with its own chevron.
 enum SettingsRoute: Hashable {
     case taxProfile, learningCenter, contactSupport, muted, deleteData, icloud, earlierRecords, assistants
+    /// 2.3: Settings › Free rental (switch once a month).
+    case freeRental
 }
 
 private struct AutoCaptureSettingsSection: View {
@@ -587,19 +632,21 @@ private struct AutoCaptureSettingsSection: View {
     static let aiDisclosureWithPCC = String(localized: "settings.capture.aiDisclosure.pcc", defaultValue: "Apple\u{2019}s on-device model reads your calendar suggestions and Log time notes. If it can\u{2019}t, Private Cloud Compute may read a note instead (turn that off above). Apple keeps nothing, and we never see it.", table: "Foundations")
 
     static var aiDisclosureOnDevice: String {
-        HS.t("settings.capture.disclosure.device", "Calendar suggestions and the notes you type or say in Log time are read by Apple’s on-device model, on your iPhone, to fill in the form. Nothing goes to us or anyone else, and nothing is saved until you tap Log.")
+        HS.t("settings.capture.disclosure.device", "Calendar suggestions and the notes you type or say in Log time are read by Apple’s on-device model, on this device, to fill in the form. Nothing goes to us or anyone else, and nothing is saved until you tap Log.")
     }
 
-    static let pccSubtitle = String(localized: "settings.capture.pcc.subtitle", defaultValue: "Used only if your iPhone can\u{2019}t read a note. Apple keeps nothing, and we never see it.", table: "Foundations")
+    static let pccSubtitle = String(localized: "settings.capture.pcc.subtitle", defaultValue: "Used only if this device can\u{2019}t read a note. Apple keeps nothing, and we never see it.", table: "Foundations")
 
     var body: some View {
         Section {
             LHRow.Toggle(HS.t("settings.capture.calendar.title", "Calendar"),
-                         subtitle: HS.t("settings.capture.calendar.subtitle", "Spot work in your events. Titles are read on your iPhone."),
+                         subtitle: HS.t("settings.capture.calendar.subtitle", "Spot work in your events. Titles are read on this device."),
                          isOn: Binding(get: { calendarOn }, set: { setCalendar($0) }))
                 .disabled(isAsking)
                 .longTailRow(separatorInset: LHRow.insets.leading, toggle: true)
                 .accessibilityIdentifier("settings.capture.calendar")
+
+            InboxQuietCalendarsRow()   // seam: package F
 
             LHRow.Toggle(HS.t("settings.capture.prompts.title", "Ask when an event ends"),
                          subtitle: calendarOn
@@ -823,7 +870,7 @@ private struct AppearancePreferenceRow: View {
                 Text(HS.t("settings.appearance.title", "Appearance"))
                     .font(.body)
                     .foregroundStyle(colors.textPrimary)
-                Text(HS.t("settings.appearance.subtitle", "Follow your iPhone or pick a theme"))
+                Text(HS.t("settings.appearance.subtitle", "Follow this device or pick a theme"))
                     .font(.subheadline)
                     .foregroundStyle(colors.textSecondary)
             }

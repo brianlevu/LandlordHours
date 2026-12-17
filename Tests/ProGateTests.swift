@@ -32,6 +32,29 @@ final class ProGateRuleTests: XCTestCase {
         XCTAssertTrue(ProGate.isLocked(.inboxLimit, isPro: false, propertyCount: 1))
     }
 
+    /// 2.3: every lock reads the plan; a trial and founding open everything, free locks each feature.
+    func testEveryLockReadsThePlan() {
+        let trial = Plan.trial(.init(startedAt: Date(), expiresAt: Date().addingTimeInterval(86_400), willAutoRenew: true,
+                                     inGracePeriod: false, originalTransactionID: 1))
+        for plan in [trial, .founding(alsoSubscribed: false), .founding(alsoSubscribed: true)] {
+            for entry in LockEntry.allCases {
+                XCTAssertFalse(ProGate.isLocked(entry, plan: plan, propertyCount: 5, confirmedHours: 500), "\(entry) is open for \(plan.kind)")
+            }
+        }
+        for entry in LockEntry.allCases where ![.propertiesLimit, .inboxLimit, .todayRecord].contains(entry) {
+            XCTAssertTrue(ProGate.isLocked(entry, plan: .free), "\(entry) is locked on free")
+        }
+        XCTAssertFalse(ProGate.isLocked(.propertiesLimit, plan: .free, propertyCount: 0), "The first rental is free")
+        XCTAssertTrue(ProGate.isLocked(.propertiesLimit, plan: .free, propertyCount: 1))
+        XCTAssertFalse(ProGate.isLocked(.todayRecord, plan: .free, confirmedHours: 9))
+        XCTAssertTrue(ProGate.isLocked(.todayRecord, plan: .free, confirmedHours: 10))
+        XCTAssertEqual(ProGate.feature(for: .carePlan), .carePlan)
+        XCTAssertEqual(ProGate.feature(for: .learning), .learning)
+        XCTAssertEqual(ProGate.context(for: .carePlan), .carePlan)
+        XCTAssertEqual(ProGate.context(for: .learning), .learning)
+        XCTAssertEqual(ProGate.context(for: .viewOnlyRental), .secondProperty)
+    }
+
     func testTodayRecordLockNeedsTenHours() {
         XCTAssertFalse(ProGate.showsTodayRecordLock(isPro: false, confirmedHours: 9.99))
         XCTAssertTrue(ProGate.showsTodayRecordLock(isPro: false, confirmedHours: 10))
@@ -94,7 +117,10 @@ final class PaywallCopyTests: XCTestCase {
     }
 
     func testUnlockProIsSpelledTheSameEverywhere() {
-        XCTAssertEqual(PriceDisplay(billed: "$29.99", intro: nil).buttonTitle(large: true), "Unlock")
+        // 2.3: the paywall's primary names the offer, never a price; the locks still say Unlock Pro.
+        XCTAssertEqual(PriceDisplay(billed: "$49.99", trialDays: 14).buttonTitle, "Start free trial")
+        XCTAssertEqual(PriceDisplay(billed: "$49.99", trialDays: nil).buttonTitle, "Subscribe")
+        XCTAssertEqual(PriceDisplay(billed: "$49.99", trialDays: 0).buttonTitle, "Subscribe", "a 0-day offer is no trial")
         XCTAssertEqual(UnlockProButton(entry: .exportPage, action: {}).title, "Unlock Pro")
     }
 
@@ -117,28 +143,36 @@ final class PaywallCopyTests: XCTestCase {
 }
 
 final class PriceDisplayTests: XCTestCase {
+    /// App Review 3.1.2: the billed amount is first and strictly the largest price text, with or
+    /// without the trial, in any locale's price string.
     func testBilledAmountIsFirstAndLargest() {
-        for large in [false, true] {
-            let display = PriceDisplay(billed: "$29.99", intro: "Includes a free week")
-            let elements = display.elements(large: large)
-            XCTAssertEqual(elements.first?.role, .billed)
-            XCTAssertTrue(display.billedIsMostProminent(large: large))
-            let introIndex = elements.firstIndex { $0.role == .intro }!
-            XCTAssertGreaterThan(introIndex, 0, "Intro copy sits below the billed amount")
-            XCTAssertLessThan(elements[introIndex].pointSize, PriceDisplay.billedSize)
+        for days: Int? in [14, nil] {
+            for price in ["$49.99", "€54,99", "¥7,000"] {
+                let display = PriceDisplay(billed: price, trialDays: days)
+                let elements = display.elements()
+                XCTAssertEqual(elements.first?.role, .billed)
+                XCTAssertEqual(elements.first?.text, price, "StoreKit's string, never a literal")
+                XCTAssertTrue(display.billedIsMostProminent(), "\(price) \(String(describing: days))")
+                for element in elements.dropFirst() {
+                    XCTAssertLessThan(element.pointSize, PriceDisplay.billedSize, "\(element.role) must be smaller")
+                }
+            }
         }
     }
 
-    func testButtonCarriesTheBilledPriceAtDefaultSizes() {
-        let display = PriceDisplay(billed: "€34,99", intro: nil)
-        XCTAssertEqual(display.buttonTitle(large: false), "Unlock for €34,99", "The localized App Store string, never a literal")
-        XCTAssertEqual(display.buttonTitle(large: true), "Unlock")
-        XCTAssertLessThan(PriceDisplay.buttonSize, PriceDisplay.billedSize)
-        XCTAssertLessThan(PriceDisplay.captionSize, PriceDisplay.billedSize)
+    func testTheTrialIsWordedBelowThePriceAndNamesTheRenewal() {
+        let trial = PriceDisplay(billed: "$49.99", trialDays: 14)
+        XCTAssertEqual(trial.planLine, "Free for 14 days, then $49.99 a year. Renews each year until you cancel.")
+        XCTAssertTrue(trial.elements().contains { $0.role == .timeline }, "the timeline's renewal line is a price mention")
+        let plain = PriceDisplay(billed: "$49.99", trialDays: nil)
+        XCTAssertEqual(plain.planLine, "$49.99 a year. Renews each year until you cancel.")
+        XCTAssertFalse(plain.elements().contains { $0.role == .tag || $0.role == .timeline }, "no trial words without a trial")
+        XCTAssertEqual(PriceDisplay.billedSize, 34, ".largeTitle")
+        XCTAssertLessThan(PriceDisplay.periodSize, PriceDisplay.billedSize)
     }
 
-    func testAccessibilityReadsAOneTimePurchase() {
-        XCTAssertEqual(PriceDisplay(billed: "$29.99", intro: nil).accessibilityLabel, "$29.99, one-time purchase")
+    func testAccessibilityReadsAYearlyPrice() {
+        XCTAssertEqual(PriceDisplay(billed: "$49.99", trialDays: 14).accessibilityLabel, "$49.99 a year")
     }
 }
 
@@ -182,9 +216,10 @@ final class PaywallFlowTests: XCTestCase {
 
 @MainActor
 private final class FakeStore: ProPurchasing {
-    var isPro = false
+    var plan: Plan = .free
+    var isPro: Bool { plan.hasProAccess }
     var proDisplayPrice: String?
-    var proIsFamilyShareable = false
+    var introTrialDays: Int? = 14
     var priceAfterLoad: String? = "$29.99"
     var purchaseOutcome: SubscriptionManager.PurchaseOutcome = .purchased
     var restoreFinds = false
@@ -196,18 +231,23 @@ private final class FakeStore: ProPurchasing {
     func loadProducts() async { proDisplayPrice = priceAfterLoad }
     func purchasePro(lateOutcome: @escaping @MainActor (SubscriptionManager.PurchaseOutcome) -> Void) async -> SubscriptionManager.PurchaseOutcome {
         purchases += 1
-        if purchaseOutcome == .purchased { isPro = true }
+        if purchaseOutcome == .purchased { plan = FakeStore.trial(); introTrialDays = nil }
         if purchaseOutcome == .timedOut { isPurchaseInFlight = true; late = lateOutcome }
         return purchaseOutcome
     }
     @MainActor func finishLate(_ outcome: SubscriptionManager.PurchaseOutcome) {
         isPurchaseInFlight = false
-        if outcome == .purchased { isPro = true }
+        if outcome == .purchased { plan = FakeStore.trial(); introTrialDays = nil }
         late?(outcome)
     }
     func restorePurchases() async -> Bool {
-        if restoreFinds { isPro = true }
+        if restoreFinds { plan = .founding(alsoSubscribed: false) }
         return restoreFinds
+    }
+
+    static func trial(now: Date = Date()) -> Plan {
+        .trial(Plan.Subscription(startedAt: now, expiresAt: now.addingTimeInterval(14 * 86_400), willAutoRenew: true,
+                                 inGracePeriod: false, originalTransactionID: 7))
     }
 }
 
@@ -471,15 +511,47 @@ final class InboxAtLimitViewModelTests: CaptureTestCase {
 /// otherwise, on a freshly created simulator, the host app's launch-time calls bound it to the
 /// Sandbox store, `buyProduct` came back as transaction 0 that never reached the app, and
 /// `AppStore.sync()` waited on a sign-in forever.
+///
+/// Never call `resetToDefaultState()` on it between tests. A purchase made right after a reset
+/// can be lost: storekitd holds the transaction (`allTransactions()`), but the app never sees it
+/// (not in `Transaction.all`, `latest` or `unfinished`, 10 s later), so the founding purchase in
+/// SubscriptionStoreKitTests stayed free. Probes lost 9 of 360 purchases made after a reset and
+/// 1 of 1,600 without one. The few settings tests change are set back by name here and in each
+/// class's tearDown instead.
 enum SharedStoreKitTestSession {
     nonisolated(unsafe) private static var shared: SKTestSession?
     @MainActor
     static func session() throws -> SKTestSession {
         if let shared { return shared }
         let made = try SKTestSession(configurationFileNamed: "LandlordHours")
+        // A crashed earlier run on this simulator can leave these on.
+        made.disableDialogs = true
+        made.askToBuyEnabled = false
+        made.failTransactionsEnabled = false
+        made.timeRate = .realTime
+        made.clearTransactions()
         shared = made
         SubscriptionManager.shared.attachStoreKit()
         return made
+    }
+
+    /// Buys through the session, then waits until the app sees the purchase. `buyProduct` returns
+    /// 10–30 ms before the transaction reaches `Transaction.latest`. Rarely the harness never hands
+    /// it over at all (storekitd holds it, the app never sees it, about 1 in 1,600 purchases): that
+    /// fails here, named, instead of as a wrong plan later. No retry.
+    @MainActor
+    static func buyAndWaitForApp(_ session: SKTestSession, _ id: String,
+                                 file: StaticString = #filePath, line: UInt = #line) async throws -> Transaction {
+        let bought = try await session.buyProduct(identifier: id)
+        let deadline = Date().addingTimeInterval(5)
+        while true {
+            if case .verified(let seen)? = await Transaction.latest(for: id), seen.id == bought.id { return bought }
+            guard Date() < deadline else {
+                XCTFail("purchase \(bought.id) of \(id) never reached the app (StoreKit test harness)", file: file, line: line)
+                return bought
+            }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
     }
 }
 
@@ -494,7 +566,6 @@ final class ProPurchaseStoreKitTests: XCTestCase {
         // one, detaches the StoreKit test environment, so later purchases come back empty
         // (transaction id 0) and the suite turned order-dependent.
         session = try SharedStoreKitTestSession.session()
-        session.resetToDefaultState()
         session.disableDialogs = true
         session.clearTransactions()
         resetScoped()
@@ -553,8 +624,29 @@ final class ProPurchaseStoreKitTests: XCTestCase {
         let manager = SubscriptionManager.shared
         await manager.loadProducts()
         let product = try XCTUnwrap(manager.proProduct)
+        XCTAssertEqual(product.id, ProductIDs.yearly, "2.3 sells the yearly plan")
         XCTAssertEqual(manager.proDisplayPrice, product.displayPrice)
-        XCTAssertEqual(manager.proIsFamilyShareable, product.isFamilyShareable)
+        XCTAssertEqual(manager.introTrialDays, 14, "a fresh account gets Apple's 14-day trial")
+    }
+
+    func testBuyingTheYearlyPlanStartsTheTrialNotTheFoundingFlag() async throws {
+        let manager = SubscriptionManager.shared
+        await manager.loadProducts()
+        _ = try await session.buyProduct(identifier: ProductIDs.yearly)
+        await waitForPro(manager)
+        let dump = await entitlementsDump()
+        XCTAssertTrue(manager.isPro, dump)
+        XCTAssertFalse(manager.plan.isFounding, "a subscription never sets the lifetime flag")
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: UserScope.key("isProUser")))
+        if case .trial(let sub) = manager.plan {
+            XCTAssertEqual(TrialSchedule.current(manager.plan).map { $0.renewal }, sub.expiresAt)
+        } else if case .pro = manager.plan {
+            // The test session may bill without the intro offer; Pro either way.
+        } else {
+            XCTFail("expected a trial or Pro, got \(manager.plan)")
+        }
+        // Intro-offer eligibility after a purchase isn't reliable inside SKTestSession (it still
+        // says eligible); the "Subscribe" offer is covered against a fake in PaywallTrialFlowTests.
     }
 
     // A unit-test host has no window to confirm `Product.purchase()` in, so these drive the
@@ -567,7 +659,7 @@ final class ProPurchaseStoreKitTests: XCTestCase {
         let model = PaywallModel(context: .export, entry: .exportPage, store: manager)
         await model.start()
         XCTAssertEqual(model.phase, .ready)
-        let bought = try await session.buyProduct(identifier: "com.openclaw.landlordhours.pro")
+        let bought = try await SharedStoreKitTestSession.buyAndWaitForApp(session, "com.openclaw.landlordhours.pro")
         await waitForPro(manager)
         let dump = await entitlementsDump()
         XCTAssertTrue(manager.isPro, "bought \(bought.id) revoked=\(String(describing: bought.revocationDate)) upgraded=\(bought.isUpgraded); \(dump)")
@@ -583,7 +675,7 @@ final class ProPurchaseStoreKitTests: XCTestCase {
     func testRestoreFindsAnEarlierPurchase() async throws {
         let manager = SubscriptionManager.shared
         await manager.loadProducts()
-        _ = try await session.buyProduct(identifier: "com.openclaw.landlordhours.pro")
+        _ = try await SharedStoreKitTestSession.buyAndWaitForApp(session, "com.openclaw.landlordhours.pro")
         // Let the purchase land in the test session's entitlements before signing "out".
         await waitForPro(manager)
         resetScoped()
@@ -611,7 +703,7 @@ final class ProPurchaseStoreKitTests: XCTestCase {
     func testTheTestSessionReachesTheApp() async throws {
         // Guards the root cause: a purchase in the test session must be a real transaction the
         // app sees, not the id-0 placeholder a Sandbox-bound process gets.
-        let bought = try await session.buyProduct(identifier: "com.openclaw.landlordhours.pro")
+        let bought = try await SharedStoreKitTestSession.buyAndWaitForApp(session, "com.openclaw.landlordhours.pro")
         XCTAssertNotEqual(bought.id, 0)
         XCTAssertTrue(SubscriptionManager.shared.isStoreKitAttached)
     }
@@ -644,7 +736,7 @@ final class ProPurchaseStoreKitTests: XCTestCase {
     func testRestoreFindsAPurchaseOnThisDeviceWithoutAskingTheAppStore() async throws {
         let manager = SubscriptionManager.shared
         await manager.loadProducts()
-        _ = try await session.buyProduct(identifier: "com.openclaw.landlordhours.pro")
+        _ = try await SharedStoreKitTestSession.buyAndWaitForApp(session, "com.openclaw.landlordhours.pro")
         // buyProduct returns before the purchase reaches currentEntitlements (under load it was
         // still empty in 32 of 150 runs, so restore saw nothing and fell back to AppStore.sync()).
         // Wait for it to land, as testRestoreFindsAnEarlierPurchase does, before "signing out".

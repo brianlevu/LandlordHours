@@ -102,10 +102,12 @@ final class TodayConfirmUITests: XCTestCase {
         launch(limit: nil)
         XCTAssertTrue(hero.waitForExistence(timeout: 20))
         bringIntoView(count)
-        XCTAssertEqual(count.label, "To confirm · 8")
-        XCTAssertEqual(badgeCount(), 8, "One number: Today's count is the Inbox badge (\(inboxTab.value ?? "nil"))")
-        XCTAssertTrue(app.buttons["today.confirm.seeAll"].exists, "More than the rows hold: See all 8")
-        XCTAssertEqual(app.buttons["today.confirm.seeAll"].label, "See all 8")
+        // The inbox seed has 8 items; 2.3 F keeps the 2 "Not sure" ones (call-sam 0.42, hoa 0.66,
+        // under the Likely line 0.70) out of every count, as InboxQuietUITests and InboxUITests assert.
+        XCTAssertEqual(count.label, "To confirm · 6")
+        XCTAssertEqual(badgeCount(), 6, "One number: Today's count is the Inbox badge (\(inboxTab.value ?? "nil"))")
+        XCTAssertTrue(app.buttons["today.confirm.seeAll"].exists, "More than the rows hold: See all 6")
+        XCTAssertEqual(app.buttons["today.confirm.seeAll"].label, "See all 6")
     }
 
     func testConfirmFromTodayLogsBuildsTheHouseAndDropsTheBadge() {
@@ -162,7 +164,7 @@ final class TodayConfirmUITests: XCTestCase {
         XCTAssertFalse(row("inspection").exists)
         XCTAssertEqual(heroHours(), before, "Not rental work never counts: \(number.label)")
         // The badge needs the tab bar, which may have tucked away; Undo must still land inside the
-        // toast's 5 s, so read the badge last and undo straight after.
+        // toast's 8 s (§1.19), so read the badge last and undo straight after.
         XCTAssertEqual(badgeCount(), 2)
         undo.tap()
         XCTAssertTrue(waitFor(count, label: "label == 'To confirm · 3'"))
@@ -234,5 +236,100 @@ final class TodayConfirmUITests: XCTestCase {
         turnOn.tap()
         XCTAssertTrue(app.descendants(matching: .any)["capture.toggle.calendar"].waitForExistence(timeout: 5),
                       "Turn on opens the suggestions setup")
+    }
+
+    // MARK: Show the result where it happened (DESIGN-STANDARD §E.1)
+
+    private var chip: XCUIElement { app.descendants(matching: .any)["today.chip"].firstMatch }
+    private var revealProbe: XCUIElement { app.descendants(matching: .any)["today.revealProbe"].firstMatch }
+
+    private func launchTwoRentals(extra: [String] = []) {
+        app.terminate()
+        app.launchArguments = extra + [
+            UITestIsolation.resetProfilesArgument,
+            "-LHMockScenario", "emptyMainTabs",
+            "-LHSeedSuggestions", "inbox",
+            // The Showing confirmed here is at Oak Street Duplex, the second rental. On the 2.3 free
+            // plan that rental is view-only and logging there is refused at save (plan §1 A.2,
+            // PricingJourneyUITests), so this arrival journey runs as a Pro (founding) owner.
+            "-LHPlanFounding",
+            "-LHNoSwipePeek",
+            "-LHRevealProbe",
+            "-LHFixedNow", Self.todayAt3pm,
+            "-LHInitialTab", "0",
+            "-AppleLanguages", "(en)",
+            "-AppleLocale", "en_US"
+        ]
+        app.launch()
+    }
+
+    /// Confirms the "Showing" suggestion (Oak Street Duplex) in the Inbox, the way a person does.
+    private func confirmShowingInInbox() {
+        inboxTab.tap()
+        let showing = app.descendants(matching: .any)["inbox.row.cal:debug-showing"]
+        XCTAssertTrue(showing.waitForExistence(timeout: 10))
+        showing.tap()
+        let log = app.buttons["confirm.log"]
+        XCTAssertTrue(log.waitForExistence(timeout: 8))
+        log.tap()
+        XCTAssertTrue(log.waitForNonExistence(timeout: 8), "the confirm sheet closes")
+    }
+
+    func testTodayOpensOnTheRentalTheUserJustConfirmedThenRespectsAManualPick() throws {
+        // Like the rest of this class it drives the phone's tab bar; iPad's sidebar tabs are IPadColumnUITests' ground.
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "phone tab bar journey")
+        launchTwoRentals()
+        XCTAssertTrue(hero.waitForExistence(timeout: 20))
+        XCTAssertTrue(chip.waitForExistence(timeout: 10))
+        let before = chip.label
+        XCTAssertNotEqual(before, "Rental: Oak Street Duplex", "Today starts somewhere else")
+
+        confirmShowingInInbox()
+        app.tabBars.firstMatch.buttons["Today"].tap()
+
+        XCTAssertTrue(waitFor(chip, label: "label == 'Rental: Oak Street Duplex'", timeout: 10),
+                      "Today opens on the rental that gained hours (was \(before), now \(chip.label))")
+        XCTAssertTrue(revealProbe.label.contains("arrive:confirmed"), "the switch came from the user's own confirm: \(revealProbe.label)")
+        XCTAssertEqual(revealProbe.label.components(separatedBy: "arrive:").count - 1, 1, "once")
+
+        // A manual pick sticks: leave and come back with nothing new changed.
+        chip.tap()
+        let other = app.buttons.matching(NSPredicate(format: "label == 'Pine Cabin'")).firstMatch
+        XCTAssertTrue(other.waitForExistence(timeout: 5), "the chip menu lists the other rental")
+        other.tap()
+        XCTAssertTrue(waitFor(chip, label: "label == 'Rental: Pine Cabin'", timeout: 8))
+        inboxTab.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["inbox.screen"].waitForExistence(timeout: 5))
+        app.tabBars.firstMatch.buttons["Today"].tap()
+        XCTAssertTrue(hero.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertEqual(chip.label, "Rental: Pine Cabin", "switch once, then respect the pick")
+        XCTAssertEqual(revealProbe.label.components(separatedBy: "arrive:").count - 1, 1, "no second switch")
+    }
+
+    /// Frames for the gate: Today right after the switch, light and dark, default and XXL.
+    /// Runs only with `TEST_RUNNER_LH_CAPTURE_DIR` set (the PNGs are written there too).
+    func testCaptureArrivalFrames() throws {
+        let dir = ProcessInfo.processInfo.environment["LH_CAPTURE_DIR"] ?? ""
+        try XCTSkipIf(dir.isEmpty, "capture-only: set TEST_RUNNER_LH_CAPTURE_DIR")
+        for scheme in ["light", "dark"] {
+            for size in ["default", "xxl"] {
+                let sizeArgs = size == "xxl" ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL"] : []
+                launchTwoRentals(extra: ["-LHColorScheme", scheme] + sizeArgs)
+                XCTAssertTrue(hero.waitForExistence(timeout: 20))
+                let beforeShot = app.screenshot()
+                try? beforeShot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("today-before-\(scheme)-\(size).png"))
+                confirmShowingInInbox()
+                app.tabBars.firstMatch.buttons["Today"].tap()
+                XCTAssertTrue(waitFor(chip, label: "label == 'Rental: Oak Street Duplex'", timeout: 10))
+                Thread.sleep(forTimeInterval: 4.0)   // the catch-up has played
+                let shot = app.screenshot()
+                try? shot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("today-arrive-\(scheme)-\(size).png"))
+                let attachment = XCTAttachment(screenshot: shot)
+                attachment.name = "today-arrive-\(scheme)-\(size)"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
+        }
     }
 }
