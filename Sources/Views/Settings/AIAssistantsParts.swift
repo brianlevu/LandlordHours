@@ -174,7 +174,7 @@ struct AssistantEntry: Identifiable, Equatable {
 
 // MARK: - Logo tile
 
-/// An assistant's tile: 36 in rows (radius 12), 56 in a sheet header and the detail row (radius 16).
+/// An assistant's tile: 36 in rows (radius 12), 56 in a sheet header and 48 in the detail row (radius 16).
 /// With an official mark it is the company's file in a rounded tile, as Raycast, Zapier and Notion
 /// list integrations: Claude's square icon or Grok's app icon with its corners rounded, or the Blossom on its
 /// white or black plate with the file's built-in clear space kept whole. Never tinted, stretched or
@@ -184,14 +184,16 @@ struct AssistantEntry: Identifiable, Equatable {
 struct AssistantLogoTile: View {
     let kind: AssistantKind
     var large = false
-    /// The detail row's tile grows with Dynamic Type, so the back circle never dwarfs it at AX.
+    /// The detail row's 48pt tile, which grows with Dynamic Type so the back circle never dwarfs it at AX.
     var scalesWithText = false
 
     @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .body) private var rowSide: CGFloat = 36
-    @ScaledMetric(relativeTo: .title) private var heroSide: CGFloat = 56
+    /// The detail identity row's tile: 48, so the row (48 + 9 above and below = 66pt) stays a value
+    /// row of the group (44-68pt, gate rubric D4) with the tile well clear of the card's top edge.
+    @ScaledMetric(relativeTo: .title) private var detailSide: CGFloat = 48
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
-    private var side: CGFloat { large ? (scalesWithText ? heroSide : 56) : rowSide }
+    private var side: CGFloat { large ? (scalesWithText ? detailSide : 56) : rowSide }
 
     /// Two capitals, so Claude and ChatGPT never share a "C": "CL", "CH", "GR". Capitals, because a
     /// lower-case l at tile size reads as a capital I ("CI").
@@ -595,9 +597,10 @@ struct AssistantDetailView: View {
 }
 
 /// The first row of the detail group: the assistant's tile, then its status line in the positive
-/// colour. The 56pt tile sits in the card padding (16 above and below = 88pt, the top of the 56-88pt
-/// row band), so it never touches the card's top edge. At AX the tile stacks above the status line and
-/// both grow with the text.
+/// colour. A 48pt tile with 9pt above and below = 66pt, so the group's rows stay in the 44-68pt
+/// value-row band (gate rubric D4; a 56pt tile in 16pt card padding made an 88pt row that broke it).
+/// At AX the tile stacks above the status line, both grow with the text, and the row takes the card
+/// padding.
 private struct IdentityRow: View {
     let kind: AssistantKind
     let status: String
@@ -616,9 +619,15 @@ private struct IdentityRow: View {
                 .font(.body)
                 .foregroundStyle(colors.positive)
         }
-        .padding(LHMetrics.cardPadding)
+        .padding(rowInsets(ax: ax))
         .frame(maxWidth: .infinity, minHeight: LHMetrics.rowMinHeight, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+
+    private func rowInsets(ax: Bool) -> EdgeInsets {
+        let side = LHMetrics.cardPadding
+        let vertical: CGFloat = ax ? LHMetrics.cardPadding : 9
+        return EdgeInsets(top: vertical, leading: side, bottom: vertical, trailing: side)
     }
 }
 
