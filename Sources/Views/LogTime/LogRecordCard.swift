@@ -26,8 +26,15 @@ import SwiftUI
 // log with no rentals keeps its name field and rows too.
 
 extension LogTimeSheet {
-    /// Log time's own entry (not the timer review, not the first rental).
-    var usesBeam: Bool { mode == .log && !isFirstRun }
+    /// Log time's own entry (not the timer review, not the first rental, not a care row).
+    ///
+    /// A care row (2.3 care plan, shipped) keeps the rows it shipped with: How long starts empty and
+    /// the person's own-history chips sit under it (`LogDetailRows.careChips`). Beam has no place for
+    /// the chips yet, so the care route stays on the rows until that design lands (2.4 merge).
+    var usesBeam: Bool {
+        if case .care = route { return false }
+        return mode == .log && !isFirstRun
+    }
 
     var rentalNeeded: Bool {
         guard !properties.isEmpty else { return false }
