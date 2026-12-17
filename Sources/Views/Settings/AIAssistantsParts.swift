@@ -7,8 +7,10 @@ import SwiftUI
 // file holds the pieces the page is built from: the assistant list, the logo tile, the row, the
 // connect sheet (steps and the link live only there) and the connected detail.
 //
-// Logos: each company's mark needs its written permission (docs/design/third-party-marks.md), so every
-// tile is Dormer's own drafting tile with the assistant's initials. A brand logo is never drawn in code.
+// Logos (owner decision 2026-12-16): each assistant shows its company's official mark, the
+// unmodified file from its own press kit, brand page or product site, in `Assets.xcassets/AssistantLogos`
+// (sources and rules: docs/design/third-party-marks.md). A connection no listed assistant owns keeps
+// Dormer's drafting tile with its initials. A brand logo is never drawn, recoloured or cropped in code.
 
 /// One assistant the page offers. The name is a brand name, so it is never translated.
 struct AssistantKind: Identifiable, Hashable {
@@ -16,16 +18,39 @@ struct AssistantKind: Identifiable, Hashable {
     let name: String
     /// Lower-cased words that tie a server connection's label to this assistant.
     let matches: [String]
-    /// The tile's ink: the assistant ramp (AppColors.assistantInk*), each step chosen away from its
-    /// company's own colours (no clay for Claude, no black or green for ChatGPT, no black for Grok).
+    /// A monogram tile's ink (a connection no listed assistant owns): the assistant ramp
+    /// (AppColors.assistantInk*), each step chosen away from the companies' own colours.
     enum Ink: Hashable, CaseIterable { case deep, steel, sky }
 
     var tint: Ink {
+        Ink.allCases[abs(id.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }) % Ink.allCases.count]
+    }
+
+    /// The company's official mark, when the app carries one.
+    struct Logo: Hashable {
+        /// How the file meets the tile.
+        enum Plate: Hashable {
+            /// The file is a full-bleed icon with its own background (Claude's square icon, Grok's
+            /// app icon); the tile only rounds its corners.
+            case own
+            /// A one-colour mark with its clear space built in (the OpenAI Blossom): black file on
+            /// white in light, white file on black in dark (`AppColors.assistantLogoPlate`).
+            case mono
+        }
+        /// The image set in `Assets.xcassets`, e.g. "AssistantLogos/claude".
+        let asset: String
+        let plate: Plate
+        /// A hairline edge where the tile meets a card of nearly its own colour: the white Blossom
+        /// plate on the light card, the black plates (Blossom in dark, Grok) on the dark card.
+        var edged: Bool { plate == .mono || asset == "AssistantLogos/grok" }
+    }
+
+    var logo: Logo? {
         switch id {
-        case "claude": return .deep
-        case "chatgpt": return .steel
-        case "grok": return .sky
-        default: return Ink.allCases[abs(id.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }) % Ink.allCases.count]
+        case "claude": return Logo(asset: "AssistantLogos/claude", plate: .own)
+        case "chatgpt": return Logo(asset: "AssistantLogos/chatgpt", plate: .mono)
+        case "grok": return Logo(asset: "AssistantLogos/grok", plate: .own)
+        default: return nil
         }
     }
 
@@ -131,11 +156,13 @@ struct AssistantEntry: Identifiable, Equatable {
 
 // MARK: - Logo tile
 
-/// Dormer's own drafting tile for an assistant (no company mark: those need written permission).
-/// A solid squircle in the assistant's Dormer ink, a hairline drafting frame inset inside it, and
-/// two capitals in SF Pro bold condensed: the solid ink gives it the app-icon weight of the Craft and
-/// Notion anchors. No drop shadow: on the white card it reads as a smudge and breaks the card edge
-/// the density check measures. 36 in rows (radius 12), 56 in a sheet header (radius 16).
+/// An assistant's tile: 36 in rows (radius 12), 56 in a sheet header and the detail row (radius 16).
+/// With an official mark it is the company's file in a rounded tile, as Raycast, Zapier and Notion
+/// list integrations: Claude's square icon or Grok's app icon with its corners rounded, or the Blossom on its
+/// white or black plate with the file's built-in clear space kept whole. Never tinted, stretched or
+/// shadowed. Without one it is Dormer's drafting tile: the assistant ink, a hairline frame inset inside
+/// it, and two capitals in SF Pro bold condensed. No drop shadow on either: on the white card it reads as
+/// a smudge and breaks the card edge the density check measures.
 struct AssistantLogoTile: View {
     let kind: AssistantKind
     var large = false
@@ -164,11 +191,42 @@ struct AssistantLogoTile: View {
         }
     }
 
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: large ? LHMetrics.tileRadius : LHMetrics.innerRadius, style: .continuous)
+    }
+
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: large ? LHMetrics.tileRadius : LHMetrics.innerRadius, style: .continuous)
+        Group {
+            if let logo = kind.logo {
+                logoTile(logo)
+            } else {
+                monogramTile
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func logoTile(_ logo: AssistantKind.Logo) -> some View {
+        // The whole file fills the tile at its own aspect (both files are square), so nothing is cropped
+        // but the square icon's corners, and the Blossom keeps its full clear space.
+        Image(logo.asset)
+            .resizable()
+            .renderingMode(.original)
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: side, height: side)
+            .background(logo.plate == .mono ? AppColors.assistantLogoPlate : Color.clear)
+            .clipShape(shape)
+            // The white plate on the white card (and black on the dark card) needs its edge drawn.
+            .overlay {
+                if logo.edged { shape.strokeBorder(colors.border, lineWidth: LHMetrics.hairline) }
+            }
+    }
+
+    private var monogramTile: some View {
         // The drafting frame: concentric with the tile (radius 12 inside 16, 6 inside 12).
         let frame = RoundedRectangle(cornerRadius: large ? LHMetrics.innerRadius : 6, style: .continuous)
-        Text(verbatim: Self.initials(kind.name))
+        return Text(verbatim: Self.initials(kind.name))
             .font(LHFont.tileMonogram(side: side))
             .foregroundStyle(colors.onAction)
             .lineLimit(1)
@@ -176,7 +234,6 @@ struct AssistantLogoTile: View {
             .frame(width: side, height: side)
             .background(ink, in: shape)
             .overlay(frame.strokeBorder(colors.onAction.opacity(0.32), lineWidth: LHMetrics.hairline).padding(large ? 4 : 3.5))
-            .accessibilityHidden(true)
     }
 }
 
@@ -386,7 +443,9 @@ struct AssistantConnectSheet: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .lhSheetScreen(CC.f("assistants.connect.title", "Connect %@", kind.name), style: .detail,
-                       leading: AnyView(AssistantLogoTile(kind: kind, large: true)),
+                       // 8 above and below the 56 tile: its top clears the grabber by the sheet's 16pt
+                       // header inset, and the first card sits a section gap (24) under it.
+                       leading: AnyView(AssistantLogoTile(kind: kind, large: true).padding(.vertical, 8)),
                        onClose: { dismiss() }, background: colors.background)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button {
@@ -499,8 +558,9 @@ struct AssistantDetailView: View {
 }
 
 /// The first row of the detail group: the assistant's tile, then its status line in the positive
-/// colour. 56pt tile + 5pt above and below = 66pt, inside the 44-68pt value-row band. At AX the tile
-/// stacks above the status line and both grow with the text.
+/// colour. The 56pt tile sits in the card padding (16 above and below = 88pt, the top of the 56-88pt
+/// row band), so it never touches the card's top edge. At AX the tile stacks above the status line and
+/// both grow with the text.
 private struct IdentityRow: View {
     let kind: AssistantKind
     let status: String
@@ -519,17 +579,9 @@ private struct IdentityRow: View {
                 .font(.body)
                 .foregroundStyle(colors.positive)
         }
-        .padding(rowInsets(ax: ax))
+        .padding(LHMetrics.cardPadding)
         .frame(maxWidth: .infinity, minHeight: LHMetrics.rowMinHeight, alignment: .leading)
         .accessibilityElement(children: .combine)
-    }
-
-    private func rowInsets(ax: Bool) -> EdgeInsets {
-        guard !ax else { return LHRow.insets }
-        var e = LHRow.insets
-        e.top = 5
-        e.bottom = 5
-        return e
     }
 }
 

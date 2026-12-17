@@ -61,14 +61,22 @@ final class AIAssistantsCaptureUITests: XCTestCase {
     }
 
     /// A not-connected row's sheet: ChatGPT's three steps and Copy link.
-    func testCaptureConnectSheet() {
+    func testCaptureConnectSheet() { captureSheet("chatgpt", connections: "1", name: "assistants-sheet") }
+
+    /// Each assistant's sheet with nothing connected, so every header tile (logo or monogram) is seen.
+    func testCaptureConnectSheetClaude() { captureSheet("claude", connections: "0", name: "assistants-sheet-claude") }
+    func testCaptureConnectSheetChatGPT() { captureSheet("chatgpt", connections: "0", name: "assistants-sheet-chatgpt") }
+    func testCaptureConnectSheetGrok() { captureSheet("grok", connections: "0", name: "assistants-sheet-grok") }
+
+    private func captureSheet(_ id: String, connections: String, name: String) {
         launch(["-LHMockScenario", "occasional", "-LHInitialTab", "4", "-LHOpenAssistants", "-DCDebugSignedIn", "google",
-                "-DCDebugConnections", "1"])
-        let row = app.descendants(matching: .any)["assistants.row.chatgpt"]
+                "-DCDebugConnections", connections])
+        let row = app.descendants(matching: .any)["assistants.row.\(id)"]
         XCTAssertTrue(row.waitForExistence(timeout: 8))
+        if !row.isHittable { app.swipeUp() }
         row.tap()
         XCTAssertTrue(app.buttons["assistants.copyLink"].waitForExistence(timeout: 5))
-        captureScrolling("assistants-sheet", maxFrames: 4)
+        captureScrolling(name, maxFrames: 4)
     }
 
     /// A connected row's detail: last used and Disconnect.

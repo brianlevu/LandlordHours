@@ -1,27 +1,74 @@
 # Third-party marks in the app
 
 The AI assistants page (`Sources/Views/Settings/AIAssistantsParts.swift`, `AssistantLogoTile`) shows a tile for
-each assistant. This file records, per mark, where an official asset comes from, what the owner's guidelines allow,
-and what the app shows today.
+each assistant. This file records, per mark, where the file came from, what the owner's guidelines say, and what
+the app shows.
 
-Checked 2026-12-16. Re-check before adding any mark: each company says it can change its terms or withdraw
-permission at any time.
+**Decision, 2026-12-16 (Brian, in chat: "Swap all three now").** The tiles show each company's official mark in
+place of Dormer's "CL / CH / GR" monograms. Brian accepted the App Review 5.2.1 (intellectual property) risk and
+the trademark risk below: none of the three companies has given written permission for this use.
 
-| Assistant | Official asset | Guidelines | Use in a "connect to" row | App shows |
+Downloaded 2026-12-16. Re-check before each release: each company says it can change its terms or withdraw
+permission at any time. Raw downloads: `~/AgentScratch/dormer/2026-12-16/logos-raw/`.
+
+| Assistant | File in the app | Source URL | Download size | Guidelines |
 |---|---|---|---|---|
-| Claude (Anthropic) | No public logo kit. Anthropic supplies images on request. | https://www.anthropic.com/legal/trademark-guidelines (PDF: https://assets.claude.com/f7874b435aabdaee5f836e888b4439b9b56a934b.pdf) | Needs prior approval: marks only "as specifically permitted by us and only in materials we approve beforehand". Contact: marketing@anthropic.com | Monogram "CL" |
-| ChatGPT (OpenAI) | No download kit. The brand page only shows example images. | https://openai.com/brand/ | For integrations, OpenAI says "Use words rather than OpenAI logos or brand assets". Logos need separate permission. Contact: partnercomms@openai.com | Monogram "CH" |
-| Grok (xAI) | No public logo kit found. | https://x.ai/legal/brand-guidelines (returned 403 to the fetcher. These terms come from search results, not from reading the page) | Marks only to refer to xAI accurately. Contact legal@x.ai before use in materials | Monogram "GR" |
+| Claude (Anthropic) | `Assets.xcassets/AssistantLogos/claude.imageset/ClaudeIcon-Square.svg` (vector, unmodified) | https://www.anthropic.com/press-kit, which redirects to the kit https://assets.claude.com/ae59ca4ca194dac9c9dc3bc78c5829468cb0e8af.zip; file `Anthropic media resources/Anthropic logos/Claude logos/4 Claude icon/SVG/ClaudeIcon-Square.svg` | zip 26,465,941 bytes; SVG 3,048 bytes | https://www.anthropic.com/legal/trademark-guidelines |
+| ChatGPT (OpenAI) | `Assets.xcassets/AssistantLogos/chatgpt.imageset/OAI_OpenAI-Blossom_Black.svg` (light) and `OAI_OpenAI-Blossom_White.svg` (dark), vector, unmodified | https://openai.com/brand/, "OpenAI logos" download https://assets.ctfassets.net/kftzwdyauwt9/1HZOG40P2AQ264b9J2jklX/c16adce3ceff2f2c98669a1c5e100dd9/OpenAI-logos.zip; files `OpenAI-logos/SVGs/OAI_OpenAI-Blossom_Black.svg` and `_White.svg` | zip 71,352 bytes; each SVG 2,415 bytes | https://openai.com/brand/ |
+| Grok (xAI) | `Assets.xcassets/AssistantLogos/grok.imageset/grok-bot-logo.png` (raster, 240 × 240 px RGBA, unmodified, set as @3x = 80pt) | https://composio.dev/toolkits/grok/grok-bot-logo.png, **chosen by owner 2026-12-16** ("this is the grokbot logo") | 36,007 bytes | https://x.ai/legal/brand-guidelines (returned 403 to every fetcher; not read) |
 
-## Rules that apply once a company grants permission
+Also downloaded and not used: the ChatGPT lockups (`ChatGPT-logos.zip`, 76,797 bytes, Blossom plus "ChatGPT"
+wordmark only, too wide for a tile) and grok.com's own icons (https://grok.com/images/android-chrome-512x512.png,
+8,332 bytes; https://grok.com/images/favicon.svg, 9,758 bytes). Brian chose the composio file over them.
 
-- **Anthropic:** no changes to colour, font or proportion. Keep "a reasonable space" around the mark. Never place it on a background that hurts readability. Use the sizes and spacing that come with the supplied files.
-- **OpenAI:** clear space is built into each logo file, so never crop it. Never recolour it or add effects. Never show the logo more prominently than Dormer's own brand. Never combine the Blossom and the wordmark. Never use the old Blossom.
-- **xAI:** refer to xAI and Grok accurately. Never imply an endorsement.
+## How each mark is shown
 
-## How to add a mark later
+- **Claude:** Anthropic's square Claude icon (clay gradient, ivory spark) fills the tile. The tile only rounds its
+  corners (radius 12 at 36pt, 16 at 56pt), as iOS does to an app icon. Same file in light and dark: it carries its
+  own background, so it reads on both cards.
+- **ChatGPT:** the whole Blossom file (its built-in clear space kept, so the mark is about half the tile) on a
+  plate of its own colour pair: black file on white in light, white file on black in dark
+  (`AppColors.assistantLogoPlate`). Those are the two variants OpenAI ships; the mark is never tinted. A hairline
+  edge separates the plate from a card of nearly the same colour.
+- **Grok:** the composio file fills the tile (it is a full-bleed square with its own dark background), corners
+  rounded, with the same hairline edge on the dark card. 240 px covers a 56pt tile at 3x (168 px) and a 60pt tile
+  (180 px). The detail page's tile grows with Dynamic Type; above 80pt (AX sizes) the PNG is drawn larger than its
+  pixels.
+- No mark is recoloured, stretched (all files are square and drawn at their own aspect), cropped (except the
+  square icons' corners), shadowed or animated. A connection none of the three owns keeps Dormer's monogram tile.
 
-1. Get written permission and the supplied files from the company.
-2. Put the vector (or PNG ≥ 512 px) in `Assets.xcassets` as `assistant_<id>`, with a dark variant if the guidelines give one.
-3. Make `AssistantLogoTile` show the image in place of the monogram, keeping the clear space.
-4. Record the permission, source URL and date in the table above.
+## Rules each company publishes, and where the app stands
+
+**Anthropic** (trademark guidelines):
+- Marks may be used only "as specifically permitted" and in materials Anthropic approves beforehand.
+  **At risk: no approval was asked for or given.** Contact: marketing@anthropic.com.
+- No changes to colour, font or proportion; keep a reasonable space around the mark; never on a background that
+  hurts readability. Met: the file is unmodified, and the icon carries its own background.
+- Never imply endorsement or partnership. Met: the page only says how to connect.
+
+**OpenAI** (brand page):
+- "You need separate permission from OpenAI to use OpenAI or ChatGPT logos" (plugins section), and "Use words rather
+  than OpenAI logos or brand assets" to say a plugin works in ChatGPT. **At risk: the app uses the Blossom without
+  that permission.** Contact: partnercomms@openai.com.
+- Use the logo "only when it directly relates to OpenAI services". Met: the row connects to ChatGPT.
+- The clear space is built into the file: never crop it. Met: the whole file fills the tile.
+- No unapproved colours, textures or effects; no old Blossom; never the Blossom and wordmark together. Met: current
+  Blossom file, black or white only, no wordmark.
+- Never show the logo more prominently than your own brand. Met: a 36pt tile in a settings list.
+- The ChatGPT product logo is the Blossom + "ChatGPT" lockup; the app shows the Blossom alone for space.
+  **At risk: the brand page lets the Blossom stand alone for OpenAI, not explicitly for ChatGPT.**
+
+**xAI** (brand page not readable: 403 to curl, WebFetch and the built-in browser):
+- From search results only (not verified): refer to xAI and Grok accurately; never imply endorsement; contact
+  legal@x.ai before using marks in materials. **At risk: no permission asked for, and the file comes from a third
+  party (composio.dev), not from xAI.** Brian chose it knowing that.
+
+## Changing a mark
+
+1. Download the file from the company's own brand page when one can be read, into a new dated folder under
+   `~/AgentScratch/dormer/<date>/logos-raw/`.
+2. Replace the file in its image set under `Assets.xcassets/AssistantLogos/` (vector with "Preserve Vector Data"
+   where offered; a raster must be at least 180 px square).
+3. `AssistantKind.logo` in `AIAssistantsParts.swift` names the set and its plate. `AssistantListTests` fails if a
+   listed assistant has no mark or a set does not load.
+4. Update the table above with the URL, size and date.

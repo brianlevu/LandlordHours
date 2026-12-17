@@ -767,13 +767,82 @@ final class AssistantListTests: XCTestCase {
         XCTAssertEqual(Set(rows.map(\.id)).count, rows.count)
     }
 
-    func testTileInitialsTellClaudeAndChatGPTApart() {
-        let marks = AssistantKind.all.map { AssistantLogoTile.initials($0.name) }
-        XCTAssertEqual(marks, ["CL", "CH", "GR"])
-        XCTAssertEqual(Set(marks).count, marks.count, "every tile reads differently")
+    func testTileInitialsStayReadableForMonogramTiles() {
+        // Connections no listed assistant owns keep the drafting tile's capitals.
+        let marks = (AssistantKind.all + [.other("Perplexity"), .other("Le Chat")]).filter { $0.logo == nil }
+            .map { AssistantLogoTile.initials($0.name) }
+        XCTAssertEqual(marks, ["PE", "LE"])
         // No letter that reads as another at tile size (l/I/1, O/0): Vision read "Cl" as "CI".
         XCTAssertFalse(marks.joined().contains { "lI1O0".contains($0) }, marks.joined())
-        XCTAssertEqual(Set(AssistantKind.all.map(\.tint)).count, 3, "each listed assistant has its own ink")
+    }
+
+    // MARK: - Official marks (owner decision 2026-12-16)
+
+    /// Every listed assistant carries its official mark (docs/design/third-party-marks.md).
+    func testEveryListedAssistantShowsItsOfficialMark() {
+        XCTAssertEqual(AssistantKind.claude.logo, .init(asset: "AssistantLogos/claude", plate: .own))
+        XCTAssertEqual(AssistantKind.chatGPT.logo, .init(asset: "AssistantLogos/chatgpt", plate: .mono))
+        XCTAssertEqual(AssistantKind.grok.logo, .init(asset: "AssistantLogos/grok", plate: .own))
+        XCTAssertTrue(AssistantKind.all.allSatisfy { $0.logo != nil }, "a listed assistant has no mark")
+        XCTAssertEqual(AssistantKind.all.compactMap { $0.logo?.edged }, [false, true, true])
+        XCTAssertNil(AssistantKind.other("Perplexity").logo)
+    }
+
+    /// Every declared mark loads from the app's asset catalog, in light and in dark, as a square.
+    /// Fails if an image set is renamed, deleted or left out of the build.
+    func testEveryOfficialMarkLoadsInBothAppearances() {
+        let kinds = AssistantKind.all
+        XCTAssertEqual(kinds.compactMap(\.logo).count, 3)
+        for kind in kinds {
+            guard let asset = kind.logo?.asset else { XCTFail("\(kind.name) has no mark"); continue }
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                let traits = UITraitCollection(userInterfaceStyle: style)
+                guard let image = UIImage(named: asset, in: .main, compatibleWith: traits) else {
+                    XCTFail("\(asset) is missing from Assets.xcassets (\(style == .dark ? "dark" : "light"))")
+                    continue
+                }
+                XCTAssertEqual(image.size.width, image.size.height, accuracy: 0.5, "\(asset) should be square")
+                XCTAssertGreaterThan(image.size.width, 0)
+            }
+        }
+    }
+
+    /// The loader the test above relies on does fail for a missing set, so the test cannot pass vacuously.
+    func testAMissingMarkIsReported() {
+        XCTAssertNil(UIImage(named: "AssistantLogos/not-a-real-mark", in: .main, compatibleWith: nil))
+    }
+
+    /// The Blossom ships black-on-white and white-on-black only: the dark appearance must resolve to
+    /// a different (white) file, never a tinted copy of the black one.
+    func testChatGPTMarkHasADarkVariant() throws {
+        let asset = try XCTUnwrap(AssistantKind.chatGPT.logo?.asset)
+        let light = try XCTUnwrap(UIImage(named: asset, in: .main, compatibleWith: UITraitCollection(userInterfaceStyle: .light)))
+        let dark = try XCTUnwrap(UIImage(named: asset, in: .main, compatibleWith: UITraitCollection(userInterfaceStyle: .dark)))
+        XCTAssertGreaterThan(inkLuminance(of: dark), inkLuminance(of: light) + 0.5,
+                             "dark mode should draw the white Blossom")
+    }
+
+    /// The mean luminance of the image's opaque pixels (the Blossom's strokes; its plate is transparent).
+    private func inkLuminance(of image: UIImage) -> Double {
+        let side = 64
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let rendered = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+            image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        guard let cg = rendered.cgImage, let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return 0 }
+        let row = cg.bytesPerRow, bpp = cg.bitsPerPixel / 8
+        var total = 0.0, count = 0
+        for y in 0..<side {
+            for x in 0..<side {
+                let p = bytes + y * row + x * bpp
+                let alpha = Double(p[3]) / 255
+                guard alpha > 0.5 else { continue }
+                total += (Double(p[0]) + Double(p[1]) + Double(p[2])) / (3 * 255 * alpha)
+                count += 1
+            }
+        }
+        return count == 0 ? 0 : total / Double(count)
     }
 
     func testEveryAssistantHasThreeSteps() {
