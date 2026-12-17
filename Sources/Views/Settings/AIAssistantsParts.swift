@@ -30,33 +30,25 @@ struct AssistantKind: Identifiable, Hashable {
     struct Logo: Hashable {
         /// How the file meets the tile.
         enum Plate: Hashable {
-            /// The file is a full-bleed icon with its own background (Claude's square icon); the tile
-            /// only rounds its corners.
+            /// The file is a full-bleed icon with its own background (Claude's square icon, Grok's app
+            /// icon, whose sphere running off the edges is its own design); the tile only rounds its corners.
             case own
             /// A one-colour mark with its clear space built in (the OpenAI Blossom): black file on
             /// white in light, white file on black in dark (`AppColors.assistantLogoPlate`).
             case mono
-            /// A close-cropped square file (Grok's grokbot, chosen by the owner 2026-12-16) drawn inset
-            /// on a black plate (`AppColors.assistantLogoInkPlate`) with its own rounded corners, so the
-            /// clip never cuts the picture and its straight edges sit inside the plate. See `inset`.
-            case ink
         }
         /// The image set in `Assets.xcassets`, e.g. "AssistantLogos/claude".
         let asset: String
         let plate: Plate
         /// An edge (`AppColors.assistantLogoEdge`) where the plate meets a card of nearly its own
-        /// colour: the Blossom's white and black plates, Grok's black plate on the dark card.
+        /// colour: the Blossom's white and black plates, Grok's dark icon on the dark card.
         let edged: Bool
         /// How much the file is enlarged inside the tile (1 = the whole file). The Blossom file carries
         /// more space than OpenAI's published clear-space box (mark = 65% of the box; 49% of the file),
         /// so it is drawn at 1.3: the mark is 64% of the tile, optically level with Claude's spark (72%, open
-        /// rays) and Grok's inset square, and the box
+        /// rays) and Grok's full-bleed icon, and the box
         /// (98% of the tile) still holds nothing but the plate.
         var markScale: CGFloat = 1
-
-        /// An `.ink` file's side as a share of the tile: 0.78 leaves 11% of the tile as black margin on
-        /// every side (4pt in a 36 row tile, 6pt in the 56 sheet tile), so no part of the file is clipped.
-        static let inset: CGFloat = 0.78
     }
 
     /// How the assistant reaches Dormer.
@@ -75,7 +67,7 @@ struct AssistantKind: Identifiable, Hashable {
         switch id {
         case "claude": return Logo(asset: "AssistantLogos/claude", plate: .own, edged: false)
         case "chatgpt": return Logo(asset: "AssistantLogos/chatgpt", plate: .mono, edged: true, markScale: 1.3)
-        case "grok": return Logo(asset: "AssistantLogos/grok", plate: .ink, edged: true)
+        case "grok": return Logo(asset: "AssistantLogos/grok", plate: .own, edged: true)
         // Muse (parked) ships no file: its art stays in AgentScratch, so it falls back to the monogram.
         default: return nil
         }
@@ -193,7 +185,7 @@ struct AssistantEntry: Identifiable, Equatable {
 /// the two large tiles grow with Dynamic Type up to 80pt (`largeCap`).
 /// With an official mark it is the company's file in a rounded tile, as Raycast, Zapier and Notion
 /// list integrations: Claude's square icon with its corners rounded, the Blossom on its white or black
-/// plate with the file's built-in clear space kept whole, or Grok's square inset on a black plate.
+/// plate with the file's built-in clear space kept whole, or Grok's app icon full-bleed.
 /// Never tinted, stretched or shadowed. Without one it is Dormer's drafting tile: the assistant ink,
 /// a hairline frame inset inside it, and two capitals in SF Pro bold condensed. No drop shadow on
 /// either: on the white card it reads as a smudge and breaks the card edge the density check measures.
@@ -215,8 +207,8 @@ struct AssistantLogoTile: View {
     @ScaledMetric(relativeTo: .title) private var sheetSide: CGFloat = 56
     private var colors: AdaptiveColors { AdaptiveColors(colorScheme: colorScheme) }
 
-    /// The largest a large tile grows: 80pt is 240px at 3x, the Grok file's own size, so no file is
-    /// ever drawn past its pixels.
+    /// The largest a large tile grows: 80pt is 240px at 3x, so the raster Grok icon (720px) is never
+    /// drawn past its pixels.
     static let largeCap: CGFloat = 80
 
     /// The tile's side for a given place and scaled metrics (a function so the cap is testable).
@@ -266,43 +258,21 @@ struct AssistantLogoTile: View {
     }
 
     private func logoTile(_ logo: AssistantKind.Logo) -> some View {
-        // `.own` and `.mono` fill the tile at the file's own aspect (all are square): only the square
-        // icon's corners are cut, and the Blossom's surplus margin beyond OpenAI's clear-space box (see
-        // `markScale`). `.ink` draws the file inset with its own concentric corners, so nothing is cut.
-        Group {
-            if logo.plate == .ink {
-                inkTile(logo)
-            } else {
-                Image(logo.asset)
-                    .resizable()
-                    .renderingMode(.original)
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: side, height: side)
-                    .scaleEffect(logo.markScale)
-                    .background(logo.plate == .mono ? AppColors.assistantLogoPlate : Color.clear)
-            }
-        }
-        .clipShape(shape)
-        // A plate on a card of nearly its own colour needs its edge drawn.
-        .overlay {
-            if logo.edged { shape.strokeBorder(AppColors.assistantLogoEdge, lineWidth: LHMetrics.hairline) }
-        }
-    }
-
-    private func inkTile(_ logo: AssistantKind.Logo) -> some View {
-        let inner = side * AssistantKind.Logo.inset
-        let margin = (side - inner) / 2
-        let innerShape = RoundedRectangle(cornerRadius: max(cornerRadius - margin, 4), style: .continuous)
-        return Image(logo.asset)
+        // The file fills the tile at its own aspect (all are square). Only the square icons' corners are
+        // cut, and the Blossom's surplus margin beyond OpenAI's clear-space box (see `markScale`).
+        Image(logo.asset)
             .resizable()
             .renderingMode(.original)
             .interpolation(.high)
             .scaledToFit()
-            .frame(width: inner, height: inner)
-            .clipShape(innerShape)
             .frame(width: side, height: side)
-            .background(AppColors.assistantLogoInkPlate)
+            .scaleEffect(logo.markScale)
+            .background(logo.plate == .mono ? AppColors.assistantLogoPlate : Color.clear)
+            .clipShape(shape)
+            // A tile on a card of nearly its own colour needs its edge drawn.
+            .overlay {
+                if logo.edged { shape.strokeBorder(AppColors.assistantLogoEdge, lineWidth: LHMetrics.hairline) }
+            }
     }
 
     private var monogramTile: some View {

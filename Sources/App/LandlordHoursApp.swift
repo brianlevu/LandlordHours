@@ -103,11 +103,8 @@ enum AppColors {
     /// light, black with the white file in dark. These are the only two pairings OpenAI ships, so
     /// the mark is never tinted.
     static let assistantLogoPlate = Color.lhDynamic(light: "FFFFFF", dark: "000000")
-    /// The black plate behind an inset full-colour file (Grok's square, drawn at 0.78 so no part of it
-    /// meets the tile's clip). Black in both themes: the file's own ground is near-black.
-    static let assistantLogoInkPlate = Color(hex: "000000")
     /// The edge of a logo plate that sits on a card of nearly its own colour. Dark: 3.1:1 on the card
-    /// (#141C3F) and 4.0:1 on the black plate, so the plate's edge reads (the 0.5pt `border` was 1.4:1).
+    /// (#141C3F), 4.0:1 on the black Blossom plate and 3.2:1 on Grok's #1D1D1D band, so the tile's edge reads (the 0.5pt `border` was 1.4:1).
     /// Light: 1.8:1 on the white card and plate, a quiet line rather than a frame.
     static let assistantLogoEdge = Color.lhDynamic(light: "B8C0D6", dark: "5E6A96")
 

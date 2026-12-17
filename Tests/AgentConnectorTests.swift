@@ -802,7 +802,7 @@ final class AssistantListTests: XCTestCase {
     func testEveryListedAssistantShowsItsOfficialMark() {
         XCTAssertEqual(AssistantKind.claude.logo, .init(asset: "AssistantLogos/claude", plate: .own, edged: false))
         XCTAssertEqual(AssistantKind.chatGPT.logo, .init(asset: "AssistantLogos/chatgpt", plate: .mono, edged: true, markScale: 1.3))
-        XCTAssertEqual(AssistantKind.grok.logo, .init(asset: "AssistantLogos/grok", plate: .ink, edged: true))
+        XCTAssertEqual(AssistantKind.grok.logo, .init(asset: "AssistantLogos/grok", plate: .own, edged: true))
         XCTAssertTrue(AssistantKind.all.allSatisfy { $0.logo != nil }, "a listed assistant has no mark")
         XCTAssertEqual(AssistantKind.all.compactMap { $0.logo?.edged }, [false, true, true])
         XCTAssertNil(AssistantKind.other("Perplexity").logo)
@@ -846,15 +846,15 @@ final class AssistantListTests: XCTestCase {
         XCTAssertNil(UIImage(named: "AssistantLogos/muse", in: .main, compatibleWith: nil))
     }
 
-    /// Grok's close-cropped file is drawn inset on its black plate: the margin on each side is at least
-    /// 3pt in the 36 row tile, so the clip never touches the picture.
-    func testGrokIsInsetClearOfTheClip() throws {
+    /// Grok is its app icon drawn full-bleed (the sphere running off the edges is the icon's design),
+    /// from the owner's hi-res file: at least 240px, so the 80pt cap at 3x never upsamples it.
+    func testGrokIsAFullBleedIconWithEnoughPixels() throws {
         let logo = try XCTUnwrap(AssistantKind.grok.logo)
-        XCTAssertEqual(logo.plate, .ink)
-        let inset = AssistantKind.Logo.inset
-        XCTAssertGreaterThanOrEqual(inset, 0.75)
-        XCTAssertLessThanOrEqual(inset, 0.8)
-        XCTAssertGreaterThanOrEqual(36 * (1 - inset) / 2, 3)
+        XCTAssertEqual(logo.plate, .own)
+        XCTAssertEqual(logo.markScale, 1)
+        let image = try XCTUnwrap(UIImage(named: logo.asset, in: .main, compatibleWith: nil))
+        XCTAssertGreaterThanOrEqual(image.size.width * image.scale, 240)
+        XCTAssertGreaterThanOrEqual(image.size.width * image.scale, AssistantLogoTile.largeCap * 3)
     }
 
     /// The large tiles grow with Dynamic Type but stop at 80pt: 240px at 3x, the Grok file's own size.
