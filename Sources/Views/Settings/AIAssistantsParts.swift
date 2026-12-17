@@ -43,6 +43,12 @@ struct AssistantKind: Identifiable, Hashable {
         /// A hairline edge where the tile meets a card of nearly its own colour: the Blossom's white
         /// and black plates, Grok's black square on the dark card, Muse's white square on the light one.
         let edged: Bool
+        /// How much the file is enlarged inside the tile (1 = the whole file). The Blossom file carries
+        /// more space than OpenAI's published clear-space box (mark = 65% of the box; 49% of the file),
+        /// so it is drawn at 1.3: the mark is 64% of the tile, optically level with Claude's spark (72%, open
+        /// rays) and Grok's full-bleed square, and the box
+        /// (98% of the tile) still holds nothing but the plate.
+        var markScale: CGFloat = 1
     }
 
     /// How the assistant reaches Dormer.
@@ -60,7 +66,7 @@ struct AssistantKind: Identifiable, Hashable {
     var logo: Logo? {
         switch id {
         case "claude": return Logo(asset: "AssistantLogos/claude", plate: .own, edged: false)
-        case "chatgpt": return Logo(asset: "AssistantLogos/chatgpt", plate: .mono, edged: true)
+        case "chatgpt": return Logo(asset: "AssistantLogos/chatgpt", plate: .mono, edged: true, markScale: 1.3)
         case "grok": return Logo(asset: "AssistantLogos/grok", plate: .own, edged: true)
         case "muse": return Logo(asset: "AssistantLogos/muse", plate: .own, edged: true)
         default: return nil
@@ -70,11 +76,12 @@ struct AssistantKind: Identifiable, Hashable {
     static let claude = AssistantKind(id: "claude", name: "Claude", matches: ["claude", "anthropic"])
     static let chatGPT = AssistantKind(id: "chatgpt", name: "ChatGPT", matches: ["chatgpt", "openai"])
     static let grok = AssistantKind(id: "grok", name: "Grok", matches: ["grok", "xai"])
+    /// Parked: built 2026-12-16, then left out of `all` ("Drop Muse for now", Brian, 2026-12-16).
     static let muse = AssistantKind(id: "muse", name: "Muse", matches: ["muse"])
 
-    /// The rows in page order. Muse joined on 2026-12-16 (Brian: "Add a Muse row in app"); it connects
-    /// with a personal key from the web account page (spec 5.6), not the link.
-    static let all: [AssistantKind] = [.claude, .chatGPT, .grok, .muse]
+    /// The rows in page order. Muse is parked (above) until every account can make a personal key and
+    /// the server reports key connections; adding `.muse` here brings its row and sheet back.
+    static let all: [AssistantKind] = [.claude, .chatGPT, .grok]
 
     /// A connection whose label names no known assistant still gets a row, under its own label.
     static func other(_ label: String) -> AssistantKind {
@@ -227,14 +234,15 @@ struct AssistantLogoTile: View {
     }
 
     private func logoTile(_ logo: AssistantKind.Logo) -> some View {
-        // The whole file fills the tile at its own aspect (both files are square), so nothing is cropped
-        // but the square icon's corners, and the Blossom keeps its full clear space.
+        // The file fills the tile at its own aspect (all are square). Only the square icons' corners are
+        // cut, and the Blossom's surplus margin beyond OpenAI's clear-space box (see `markScale`).
         Image(logo.asset)
             .resizable()
             .renderingMode(.original)
             .interpolation(.high)
             .scaledToFit()
             .frame(width: side, height: side)
+            .scaleEffect(logo.markScale)
             .background(logo.plate == .mono ? AppColors.assistantLogoPlate : Color.clear)
             .clipShape(shape)
             // The white plate on the white card (and black on the dark card) needs its edge drawn.

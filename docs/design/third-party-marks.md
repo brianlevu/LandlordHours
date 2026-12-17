@@ -5,7 +5,7 @@ each assistant. This file records, per mark, where the file came from, what the 
 the app shows.
 
 **Decision, 2026-12-16 (Brian, in chat: "Swap all three now").** The tiles show each company's official mark in
-place of Dormer's "CL / CH / GR" monograms. Brian added Muse as a fourth row the same day, with the file he chose. Brian accepted the App Review 5.2.1 (intellectual property) risk and
+place of Dormer's "CL / CH / GR" monograms. Brian added Muse as a fourth row the same day, with the file he chose, then parked it ("Drop Muse for now"): its code and file stay in the app but no row shows. Brian accepted the App Review 5.2.1 (intellectual property) risk and
 the trademark risk below: none of the three companies has given written permission for this use.
 
 Downloaded 2026-12-16. Re-check before each release: each company says it can change its terms or withdraw
@@ -27,15 +27,20 @@ wordmark only, too wide for a tile) and grok.com's own icons (https://grok.com/i
 - **Claude:** Anthropic's square Claude icon (clay gradient, ivory spark) fills the tile. The tile only rounds its
   corners (radius 12 at 36pt, 16 at 56pt), as iOS does to an app icon. Same file in light and dark: it carries its
   own background, so it reads on both cards.
-- **ChatGPT:** the whole Blossom file (its built-in clear space kept, so the mark is about half the tile) on a
+- **ChatGPT:** the Blossom file drawn at 1.3× inside the tile (`markScale`) on a
   plate of its own colour pair: black file on white in light, white file on black in dark
   (`AppColors.assistantLogoPlate`). Those are the two variants OpenAI ships; the mark is never tinted. A hairline
-  edge separates the plate from a card of nearly the same colour.
+  edge separates the plate from a card of nearly the same colour. Why 1.3×: the file holds more margin than
+  OpenAI's own clear-space figure. In "OpenAI Blossom clear space" (https://images.ctfassets.net/kftzwdyauwt9/40P4hHQOwEslhewGiU5s1l/92cb6dfaf7a5e767ca7c2e63a3ca1fb4/OAI_Public_Guidelines_020.png,
+  11,323 bytes, measured 2026-12-16) the mark is 65.3% of the clear-space box; in the SVG it is 49.3% of the file.
+  At 1.3× the mark is 64% of the tile (Claude's spark is 72%, with open rays) and the clear-space box is 98% of the
+  tile, so only the file's surplus margin outside the box is cut. At 1× the mark read smaller and lighter than the
+  other tiles (observed on the 2026-12-16 board).
 - **Grok:** the composio file fills the tile (it is a full-bleed square with its own dark background), corners
   rounded, with the same hairline edge on the dark card. 240 px covers a 56pt tile at 3x (168 px) and a 60pt tile
   (180 px). The detail page's tile grows with Dynamic Type; above 80pt (AX sizes) the PNG is drawn larger than its
   pixels.
-- **Muse:** the Play icon (white square, blue "m" stroke) fills the tile, corners rounded, with a hairline edge on
+- **Muse (parked):** the Play icon (white square, blue "m" stroke) fills the tile, corners rounded, with a hairline edge on
   the light card. 240 px, the same limits as Grok.
 - No mark is recoloured, stretched (all files are square and drawn at their own aspect), cropped (except the
   square icons' corners), shadowed or animated. A connection none of the three owns keeps Dormer's monogram tile.
@@ -54,7 +59,8 @@ wordmark only, too wide for a tile) and grok.com's own icons (https://grok.com/i
   than OpenAI logos or brand assets" to say a plugin works in ChatGPT. **At risk: the app uses the Blossom without
   that permission.** Contact: partnercomms@openai.com.
 - Use the logo "only when it directly relates to OpenAI services". Met: the row connects to ChatGPT.
-- The clear space is built into the file: never crop it. Met: the whole file fills the tile.
+- The clear space is built into the file: never crop it; "always place the complete logo file". **Partly at risk:**
+  the published clear-space box is kept whole, but the file's extra margin beyond it is cut by the tile (1.3×).
 - No unapproved colours, textures or effects; no old Blossom; never the Blossom and wordmark together. Met: current
   Blossom file, black or white only, no wordmark.
 - Never show the logo more prominently than your own brand. Met: a 36pt tile in a settings list.

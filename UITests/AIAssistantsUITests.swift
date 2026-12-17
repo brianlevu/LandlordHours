@@ -67,9 +67,10 @@ final class AIAssistantsUITests: XCTestCase {
     func testSignedInListsAssistantsAndCopiesTheLink() {
         launchSettings(["-LHOpenAssistants", "-DCDebugSignedIn", "google"])
         XCTAssertTrue(any("assistants.login").waitForExistence(timeout: 5))
-        for id in ["claude", "chatgpt", "grok", "muse"] {
+        for id in ["claude", "chatgpt", "grok"] {
             XCTAssertTrue(any("assistants.row.\(id)").exists, "a row for \(id)")
         }
+        XCTAssertFalse(any("assistants.row.muse").exists, "Muse is parked (Drop Muse for now, 2026-12-16)")
         let link = "https://dormer-connect.altaiventures.co/mcp"
         XCTAssertFalse(any("assistants.link").exists, "the link never shows on the main page")
         XCTAssertFalse(app.staticTexts[link].exists)
@@ -96,25 +97,6 @@ final class AIAssistantsUITests: XCTestCase {
         disconnect.tap()
         XCTAssertTrue(app.buttons["Disconnect"].waitForExistence(timeout: 3), "Disconnect asks first")
         XCTAssertTrue(app.staticTexts["Disconnect Claude?"].exists)
-    }
-
-    /// Muse (2026-12-16): its own row, and a sheet whose steps end in pasting a key from the web
-    /// account page, with Open account page in place of the link and Copy link.
-    func testMuseRowOpensItsAccountKeySheet() {
-        launchSettings(["-LHOpenAssistants", "-DCDebugSignedIn", "google", "-DCDebugConnections", "1"])
-        let muse = any("assistants.row.muse")
-        XCTAssertTrue(muse.waitForExistence(timeout: 5))
-        XCTAssertEqual(muse.label, "Muse")
-        XCTAssertEqual(muse.value as? String, "Connect", "the key is not in the connections list, so Muse shows Connect")
-        if !muse.isHittable { app.swipeUp() }
-        muse.tap()
-        XCTAssertTrue(any("assistants.sheet").waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["Connect Muse"].exists)
-        XCTAssertTrue(any("assistants.sheet.step.2").exists)
-        XCTAssertTrue(app.staticTexts["Paste the key into Muse."].exists)
-        XCTAssertTrue(app.buttons["assistants.openAccount"].exists)
-        XCTAssertFalse(any("assistants.link").exists, "Muse has no link to paste")
-        XCTAssertFalse(app.buttons["assistants.copyLink"].exists)
     }
 
     func testTwoConnectionsOfOneAssistantEachGetARow() {

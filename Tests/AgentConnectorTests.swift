@@ -720,36 +720,31 @@ final class AssistantListTests: XCTestCase {
                           connectedAt: Date(timeIntervalSince1970: 0), lastUsedAt: used)
     }
 
-    func testFourRowsInOrderWithNoConnections() {
-        XCTAssertEqual(AssistantEntry.entries(for: []).map(\.kind.id), ["claude", "chatgpt", "grok", "muse"])
+    func testThreeRowsInOrderWithNoConnections() {
+        XCTAssertEqual(AssistantEntry.entries(for: []).map(\.kind.id), ["claude", "chatgpt", "grok"])
         XCTAssertTrue(AssistantEntry.entries(for: []).allSatisfy { $0.connection == nil })
     }
 
     func testConnectionsMatchByLabelAndUnknownOnesAreKept() {
         let rows = AssistantEntry.entries(for: [connection("Claude Desktop"), connection("ChatGPT"), connection("Perplexity")])
-        XCTAssertEqual(rows.map(\.kind.name), ["Claude", "ChatGPT", "Grok", "Muse", "Perplexity"])
+        XCTAssertEqual(rows.map(\.kind.name), ["Claude", "ChatGPT", "Grok", "Perplexity"])
         XCTAssertEqual(rows[0].connection?.label, "Claude Desktop")
         XCTAssertNotNil(rows[1].connection)
         XCTAssertNil(rows[2].connection)
-        XCTAssertNil(rows[3].connection)
-        XCTAssertEqual(rows[4].connection?.label, "Perplexity")
+        XCTAssertEqual(rows[3].connection?.label, "Perplexity")
     }
 
-    /// Muse is the fourth listed kind. Its key is not in the server's connections list (only OAuth
-    /// grants are), so it shows Connect; a grant labelled "Muse" is claimed once, by Muse.
-    func testMuseIsTheFourthKindAndClaimsOnlyItsOwnConnections() {
-        XCTAssertEqual(AssistantKind.all.last, .muse)
-        XCTAssertEqual(AssistantKind.muse.method, .accountKey)
-        XCTAssertTrue(AssistantKind.all.dropLast().allSatisfy { $0.method == .link })
-        let muse = connection("Muse")
-        let rows = AssistantEntry.entries(for: [connection("Claude"), muse])
+    /// Muse is parked ("Drop Muse for now", 2026-12-16): the page lists exactly the three MCP
+    /// assistants, and a grant labelled "Muse" is an unknown connection like any other.
+    func testMuseIsParkedOutOfTheList() {
+        XCTAssertEqual(AssistantKind.all.map(\.id), ["claude", "chatgpt", "grok"])
+        XCTAssertFalse(AssistantKind.all.contains(.muse))
+        XCTAssertTrue(AssistantKind.all.allSatisfy { $0.method == .link })
+        XCTAssertEqual(AssistantKind.muse.method, .accountKey, "the parked code keeps its key flow")
+        let rows = AssistantEntry.entries(for: [connection("Muse")])
         XCTAssertEqual(rows.map(\.title), ["Claude", "ChatGPT", "Grok", "Muse"])
-        XCTAssertEqual(rows[3].connection, muse)
-        XCTAssertEqual(rows[3].accessibilityID, "assistants.row.muse")
-        // A label naming two assistants is claimed once, by the first listed kind that owns it.
-        let both = AssistantEntry.entries(for: [connection("Grok via Muse")])
-        XCTAssertEqual(both.filter { $0.connection != nil }.map(\.kind.id), ["grok"])
-        XCTAssertEqual(both.count, 4)
+        XCTAssertEqual(rows[3].kind.id, "other.muse")
+        XCTAssertFalse(rows.contains { $0.accessibilityID == "assistants.row.muse" })
     }
 
     func testMuseStepsUseTheAccountPage() {
@@ -770,12 +765,11 @@ final class AssistantListTests: XCTestCase {
     func testTwoConnectionsOfOneAssistantEachGetARow() {
         let first = connection("Claude", used: Date()), second = connection("Claude")
         let rows = AssistantEntry.entries(for: [first, second])
-        XCTAssertEqual(rows.map(\.title), ["Claude", "Claude · 2", "ChatGPT", "Grok", "Muse"])
+        XCTAssertEqual(rows.map(\.title), ["Claude", "Claude · 2", "ChatGPT", "Grok"])
         XCTAssertEqual(rows[0].connection, first)
         XCTAssertEqual(rows[1].connection, second, "the second connection is not dropped")
         XCTAssertEqual(rows.map(\.accessibilityID),
-                       ["assistants.row.claude", "assistants.row.claude.2", "assistants.row.chatgpt", "assistants.row.grok",
-                        "assistants.row.muse"])
+                       ["assistants.row.claude", "assistants.row.claude.2", "assistants.row.chatgpt", "assistants.row.grok"])
         XCTAssertFalse(rows.contains { $0.kind.id == "claude" && $0.connection == nil }, "no Connect row once Claude has a connection")
         XCTAssertEqual(Set(rows.map(\.id)).count, rows.count, "row ids are unique")
     }
@@ -807,18 +801,18 @@ final class AssistantListTests: XCTestCase {
     /// Every listed assistant carries its official mark (docs/design/third-party-marks.md).
     func testEveryListedAssistantShowsItsOfficialMark() {
         XCTAssertEqual(AssistantKind.claude.logo, .init(asset: "AssistantLogos/claude", plate: .own, edged: false))
-        XCTAssertEqual(AssistantKind.chatGPT.logo, .init(asset: "AssistantLogos/chatgpt", plate: .mono, edged: true))
+        XCTAssertEqual(AssistantKind.chatGPT.logo, .init(asset: "AssistantLogos/chatgpt", plate: .mono, edged: true, markScale: 1.3))
         XCTAssertEqual(AssistantKind.grok.logo, .init(asset: "AssistantLogos/grok", plate: .own, edged: true))
         XCTAssertEqual(AssistantKind.muse.logo, .init(asset: "AssistantLogos/muse", plate: .own, edged: true))
         XCTAssertTrue(AssistantKind.all.allSatisfy { $0.logo != nil }, "a listed assistant has no mark")
-        XCTAssertEqual(AssistantKind.all.compactMap { $0.logo?.edged }, [false, true, true, true])
+        XCTAssertEqual(AssistantKind.all.compactMap { $0.logo?.edged }, [false, true, true])
         XCTAssertNil(AssistantKind.other("Perplexity").logo)
     }
 
     /// Every declared mark loads from the app's asset catalog, in light and in dark, as a square.
     /// Fails if an image set is renamed, deleted or left out of the build.
     func testEveryOfficialMarkLoadsInBothAppearances() {
-        let kinds = AssistantKind.all
+        let kinds = AssistantKind.all + [.muse]  // the parked Muse set is checked too
         XCTAssertEqual(kinds.compactMap(\.logo).count, 4)
         for kind in kinds {
             guard let asset = kind.logo?.asset else { XCTFail("\(kind.name) has no mark"); continue }
@@ -832,6 +826,18 @@ final class AssistantListTests: XCTestCase {
                 XCTAssertGreaterThan(image.size.width, 0)
             }
         }
+    }
+
+    /// The Blossom is enlarged only as far as OpenAI's published clear-space box allows: the mark is
+    /// 49.3% of the file and 65.3% of the box (OAI_Public_Guidelines_020), so the box must still fit
+    /// inside the tile, and the mark must end up within 10 points of Claude's 72% spark.
+    func testBlossomScaleKeepsOpenAIsClearSpace() throws {
+        let scale = try XCTUnwrap(AssistantKind.chatGPT.logo?.markScale)
+        let mark = 0.493 * scale, box = mark / 0.653
+        XCTAssertLessThanOrEqual(box, 1.0, "the clear-space box would be cut by the tile")
+        XCTAssertGreaterThanOrEqual(mark, 0.62, "the Blossom reads smaller than the other marks")
+        XCTAssertEqual(AssistantKind.claude.logo?.markScale, 1)
+        XCTAssertEqual(AssistantKind.grok.logo?.markScale, 1)
     }
 
     /// The loader the test above relies on does fail for a missing set, so the test cannot pass vacuously.

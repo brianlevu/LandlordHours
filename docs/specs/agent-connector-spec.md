@@ -715,7 +715,7 @@ A new Settings page built on `.lhDetailScreen` with grouped `LHRow`s:
 4. **Sign out on this iPhone.** Keeps records and Inbox items.
 5. **Delete Dormer account.** See 6.5.
 
-The personal key (5.6) is made and revoked only on the `/account` web page. **Changed 2026-12-16 (Brian: "Add a Muse row in app"):** the AI assistants page lists Muse as a fourth row; its sheet's steps point to that page and its button opens it. `GET /v1/connections` reports OAuth grants only, so the Muse row shows Connect even when a key exists (server gap, not built).
+The personal key (5.6) has no row in the app. It lives on the `/account` web page. (A Muse row was built and parked 2026-12-16, needs personal keys for all accounts + server connection reporting.)
 
 The page needs a look-and-feel prototype and a visual gate before build, per the project rules.
 
