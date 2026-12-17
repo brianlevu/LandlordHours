@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UserNotifications
 
@@ -19,6 +20,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         // Text shared to Dormer while the app was closed waits in the App Group outbox.
         AppModelHost.shared.drainIntakeOutbox()
         startAssistantLink()
+        startNudges()
         return true
     }
 
@@ -97,6 +99,34 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         }
     }
 
+    // MARK: Pace and care nudges (2.3)
+
+    private var nudgeObservers: [NSObjectProtocol] = []
+    private var nudgePlanWatch: AnyCancellable?
+
+    /// Rebuilds the opt-in nudges at launch, on every foreground and background (so the numbers in
+    /// the next weekly note are the latest), and when the time zone changes (quiet hours move).
+    private func startNudges() {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        #if DEBUG
+        NudgeDebug.applyLaunchSeeds()
+        if UserDefaults.standard.bool(forKey: "LHNudgeFireSamples") { Task { await NudgeDebug.postSamples() } }
+        #endif
+        let rebuild: (String) -> Void = { reason in
+            Task { @MainActor in await NudgeScheduler.shared.rebuild(reason: reason) }
+        }
+        let center = NotificationCenter.default
+        nudgeObservers = [
+            center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in rebuild("foreground") },
+            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in rebuild("background") },
+            center.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { _ in rebuild("time-zone") }
+        ]
+        // Pro or a trial starting or ending changes who may get a care nudge: rebuild then.
+        nudgePlanWatch = EntitlementStore.shared.$plan.dropFirst().removeDuplicates()
+            .receive(on: DispatchQueue.main).sink { _ in rebuild("plan") }
+        rebuild("launch")
+    }
+
     func application(
         _ application: UIApplication,
         didReceiveRemoteNotification userInfo: [AnyHashable: Any],
@@ -146,6 +176,13 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
+        // A nudge made for another profile never shows (the profile was switched since).
+        let info = notification.request.content.userInfo
+        if notification.request.content.categoryIdentifier == NudgeNotification.category,
+           let profile = NotificationPayload.profileId(in: info), profile != UserScope.userId {
+            completionHandler([])
+            return
+        }
         #if DEBUG
         completionHandler([.banner, .list])
         #else
